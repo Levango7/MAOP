@@ -2207,3 +2207,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **边界**：仅 MAOP 注册表，本机 CLI 本体与配置不动；models.yaml 定价表不动（引用减少不触发 M1）。
 - **trunk 取消说明（补记）**：#309 的 trunk run `46138016290` 被他线 #305（fix(llm-chat)）push 取消（15 cancelled + CI merge gate 级联 failure，属「cancelled≠failed」第三态，非代码红）。按「继任超集 run 绿才坐实」口径，守候 #305 的超集 run `46139023430`（含 #309 全部改动）。
 - **trunk 终态（补记）**：#305 超集 run `46139023430` 全绿（TRUNK_ALL_GREEN），#309 全部改动随超集坐实。
+
+## 免费编队完整闭环实证（ZCode，2026-11-29，不充值原则）
+
+- **用户决策**：「不用充值，就用能用的吧」——账号充值类遗留一律不做，编队只用免费通道。
+- **完整闭环**：plan(kilo=reflection/beam-free) → exec(codebuddy=hy4flash-free) → verify(kilo)，真实 DAG（local backend，无 Redis）Plan→Execute→Verify 全 success。
+- **产出质量**：codebuddy 独立审计 13 条带行号 finding（连接卫生/事务一致性）；kilo verify 输出 8939 字符真正交叉审（agree/conflict/adjudication，并独立裁决双方报告的对错），明说「both reports are the ones inlined in the prompt」=模板数据流端到端成立（#308 修复生效）。
+- **verify 角色选型**：opencode/pi 对长报告有**预算截断波动**（回答「没有正文」是模型对长 prompt 的截断行为，非数据流缺陷——spy 版 verify task 完整含两家报告已证）；kilo 对长报告稳定 ⇒ **verify 角色用 kilo**，opencode/pi 适合 plan/exec 短任务。
+- **互证价值**：kilo 与 codebuddy 的报告 4 条核心缺陷异源互证（PRAGMA 失败泄漏/池重置 dispose/归还路径异常/缺外键 PRAGMA）。
+- **后续优化（非账号）**：CLI 长任务 stdin/文件传递（减少 prompt 长度波动）、dispatcher 输出后处理（cline 过程日志）、verify 上下文预算按 agent 适配。
