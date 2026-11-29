@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import yaml
@@ -53,7 +54,7 @@ def load_agent_cards(agents_yaml_path: str) -> dict[str, AgentCard]:
     `subagents:` 段声明各应用的 subagent 列表；未声明的应用退化为
     单默认 subagent（capabilities 取该应用的 capabilities 声明）。
     """
-    data = yaml.safe_load(open(agents_yaml_path, encoding="utf-8")) or {}
+    data = yaml.safe_load(Path(agents_yaml_path).read_text(encoding="utf-8")) or {}
     declared: dict[str, list[dict[str, Any]]] = data.get("subagents", {}) or {}
     cards: dict[str, AgentCard] = {}
     for name, cfg in (data.get("agents", {}) or {}).items():
