@@ -222,4 +222,130 @@ async def api_engine_run_distributed(
     }
 
 
+# ── Delegation（治理控制平面：规格编译/审批前置/委托链追溯）─────────────
+
+
+class DelegateRequest(BaseModel):
+    """POST /api/engine/delegate 的委托规格输入。"""
+
+    delegator: str = Field(default="external", max_length=100)
+    delegatee_app: str = Field(..., max_length=100)
+    delegatee_subagent: str = Field(default="", max_length=100)
+    task: str = Field(default="")
+    scopes: list[str] = Field(default_factory=list)
+    approval_required: bool = False
+    timeout: int = Field(default=300, ge=1)
+    depends_on: list[str] = Field(default_factory=list)
+    parent_delegation_id: str = Field(default="", max_length=64)
+    workdir: str = Field(default="", max_length=500)
+    trace_id: str = Field(default="", max_length=64)
+
+
+def _get_ledger() -> Any:
+    from maop.core.agent.delegation.ledger import DelegationLedger
+    from maop.core.backends.db_utils import get_db_path
+
+    return DelegationLedger(get_db_path("delegation_ledger"))
+
+
+async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
+    """把批准的委托规格交给目标应用运行时执行，并登记委托链与产物归属。"""
+    from maop.dashboard.services.execution_service import _default_step_executor
+    from maop.engine_types import StepType, WorkflowStep
+
+    engine = _get_engine(step_executor=_default_step_executor)
+    step = WorkflowStep(
+        id=spec.delegation_id,
+        type=StepType.AGENT,
+        agent=spec.delegatee_app,
+        task=spec.task,
+        timeout=spec.timeout,
+        depends_on=list(spec.depends_on),
+    )
+    ledger.mark_status(spec.delegation_id, "dispatched")
+    result = await engine.run(
+        steps=[step], context={}, workdir=spec.workdir,
+        trace_id=spec.trace_id or spec.delegation_id,
+    )
+    step_result = result.steps[0]
+    output = step_result.output or step_result.error or ""
+    ledger.mark_status(
+        spec.delegation_id,
+        "completed" if result.success else "failed",
+        artifact_output=output,
+        artifact_owner=spec.delegatee_app,
+    )
+    return {
+        "status": "ok" if result.success else "error",
+        "delegation_id": spec.delegation_id,
+        "result": result.model_dump(),
+    }
+
+
+@router.post("/delegate")
+@handle_api_errors("Delegate (control plane)")
+async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any]:
+    """编译委托规格：权限/审批前置，批准后交给目标应用运行时执行。
+
+    scopes 为空表示「未声明权限范围」——跨应用委托默认需审批
+    （pending_approval，不执行）；审批通过走 /delegate/{id}/approve。
+    """
+    require_admin(request)
+    from maop.core.agent.delegation.spec import DelegationSpec
+
+    spec = DelegationSpec(**body.model_dump())
+    ledger = _get_ledger()
+    ledger.record(spec)
+    if spec.requires_approval():
+        return {
+            "status": "pending_approval",
+            "delegation_id": spec.delegation_id,
+            "detail": "Approval required before dispatch. "
+                      "POST /api/engine/delegate/{id}/approve after human approval.",
+        }
+    return await _execute_spec(spec, ledger)
+
+
+@router.post("/delegate/{delegation_id}/approve")
+@handle_api_errors("Delegate approve")
+async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str, Any]:
+    """人工审批通过后执行委托（从账本重建规格）。"""
+    require_admin(request)
+    import json as _json
+
+    from maop.core.agent.delegation.spec import DelegationSpec
+
+    ledger = _get_ledger()
+    row = ledger.get(delegation_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="delegation not found")
+    ledger.set_approval(delegation_id, "approved")
+    spec = DelegationSpec(
+        delegation_id=row["delegation_id"],
+        delegator=row["delegator"],
+        delegatee_app=row["delegatee_app"],
+        delegatee_subagent=row["delegatee_subagent"],
+        task=row["task"],
+        scopes=_json.loads(row["scopes"] or "[]"),
+        timeout=row["timeout"] or 300,
+        depends_on=_json.loads(row["depends_on"] or "[]"),
+        parent_delegation_id=row["parent_delegation_id"] or "",
+        workdir=row["workdir"] or "",
+        trace_id=row["trace_id"] or "",
+    )
+    return await _execute_spec(spec, ledger)
+
+
+@router.get("/delegations/{delegation_id}")
+@handle_api_errors("Delegation query")
+async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, Any]:
+    """委托链查询：单条委托 + 沿 parent 链回溯到根的完整授权路径。"""
+    require_admin(request)
+    ledger = _get_ledger()
+    row = ledger.get(delegation_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="delegation not found")
+    return {"delegation": row, "chain": ledger.chain(delegation_id)}
+
+
 __all__ = ["router", "set_engine_for_tests"]
