@@ -2216,3 +2216,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **verify 角色选型**：opencode/pi 对长报告有**预算截断波动**（回答「没有正文」是模型对长 prompt 的截断行为，非数据流缺陷——spy 版 verify task 完整含两家报告已证）；kilo 对长报告稳定 ⇒ **verify 角色用 kilo**，opencode/pi 适合 plan/exec 短任务。
 - **互证价值**：kilo 与 codebuddy 的报告 4 条核心缺陷异源互证（PRAGMA 失败泄漏/池重置 dispose/归还路径异常/缺外键 PRAGMA）。
 - **后续优化（非账号）**：CLI 长任务 stdin/文件传递（减少 prompt 长度波动）、dispatcher 输出后处理（cline 过程日志）、verify 上下文预算按 agent 适配。
+
+## 治理控制平面委托规格与委托链 — PR #311 合并收口（ZCode，2026-11-29）
+
+- **决策**：MAOP=多 Agent 应用的编排/协调/治理框架（控制平面不执行）——把「任务」升级为「委托规格」、把「执行记录」升级为「委托链」。
+- **DelegationSpec**：delegator/delegatee(app+subagent)/scopes/approval_required/parent_delegation_id；scopes 为空=未声明权限范围⇒默认需审批（防无授权跨应用执行）。
+- **DelegationLedger**：委托链账本（授权范围/审批状态/产物 sha256[:16]+归属应用/parent 链回溯，终态不可改）；旧 delegations 执行日志表不动。
+- **端点**：POST /api/engine/delegate（spec 编译+登记，scopes 非空直接执行+产物归属，scopes 空⇒pending_approval 不执行）+ /delegate/{id}/approve（审批后重建 spec 执行）+ /delegations/{id}（委托记录+完整授权链）。
+- **测试**：11 spec/ledger + 5 端点全绿，111 engine+delegation 回归全绿，五门全绿。
+- **合并**：CI 全绿后 merge commit `bfdc0f10`，head `fa8f7687`；trunk run `46213611480` 守候中，终态后补记。
+- **后续切片**：Agent Card 能力目录（应用→subagent 路由）+ 委托链视图 + 统一事件信封。
+- **trunk 终态（补记）**：run `46213611480` 全绿（TRUNK_ALL_GREEN），#311 超集坐实。
