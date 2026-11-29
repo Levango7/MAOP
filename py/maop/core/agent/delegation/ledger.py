@@ -1,0 +1,151 @@
+"""DelegationLedger — 委托链持久化（谁在什么权限下做了什么决定，可回溯）。
+
+与旧 ``delegations`` 表（执行日志）不同，本表记录**治理链**：每次委托的
+delegator/delegatee、scopes（授权范围）、approval_state（审批状态）、
+artifact_id/owner（产物 hash 与归属应用）、parent_delegation_id（父链）。
+沿 parent 链可回溯任意一次跨应用委托的完整授权与产物路径。
+
+SQL 安全：所有查询均使用参数绑定（? 占位符）；DDL 为常量字符串
+（表名/列名硬编码，无用户输入拼接），用 executescript 执行。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import threading
+from pathlib import Path
+from typing import Any
+
+from maop.core.agent.delegation.spec import DelegationSpec
+from maop.core.backends.db_utils import sqlite_connect
+
+_DDL = """
+CREATE TABLE IF NOT EXISTS delegation_ledger (
+  delegation_id TEXT PRIMARY KEY,
+  parent_delegation_id TEXT,
+  delegator TEXT,
+  delegatee_app TEXT,
+  delegatee_subagent TEXT,
+  task TEXT,
+  scopes TEXT,
+  approval_state TEXT,
+  status TEXT,
+  artifact_id TEXT,
+  artifact_owner TEXT,
+  trace_id TEXT,
+  timeout INT,
+  depends_on TEXT,
+  workdir TEXT,
+  created TEXT DEFAULT (datetime('now')),
+  updated TEXT DEFAULT (datetime('now'))
+);
+"""
+
+# 终态不可再迁移（与 a2a 终态守卫同原则）
+_TERMINAL = frozenset({"completed", "failed", "canceled"})
+
+
+class DelegationLedger:
+    """委托链账本（线程安全，sqlite 后端）。"""
+
+    def __init__(self, db_path: str | Path) -> None:
+        self._db_path = str(db_path)
+        self._lock = threading.RLock()
+        self._init_schema()
+
+    def _conn(self) -> Any:
+        return sqlite_connect(self._db_path)
+
+    def _init_schema(self) -> None:
+        with self._lock, self._conn() as conn:
+            conn.executescript(_DDL)  # DDL 为常量字符串，无用户输入拼接
+
+    def record(self, spec: DelegationSpec, *, status: str = "compiled") -> str:
+        """登记一条委托（初始状态 compiled）。返回 delegation_id。"""
+        approval_state = "pending" if spec.requires_approval() else "not_required"
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
+                "delegator, delegatee_app, delegatee_subagent, task, scopes, "
+                "approval_state, status, artifact_id, artifact_owner, trace_id, "
+                "timeout, depends_on, workdir) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    spec.delegation_id, spec.parent_delegation_id, spec.delegator,
+                    spec.delegatee_app, spec.delegatee_subagent, spec.task,
+                    json.dumps(spec.scopes), approval_state, status, "", "",
+                    spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
+                    spec.workdir,
+                ),
+            )
+        return spec.delegation_id
+
+    def mark_status(
+        self,
+        delegation_id: str,
+        status: str,
+        *,
+        artifact_output: str | None = None,
+        artifact_owner: str = "",
+    ) -> None:
+        """推进状态；完成时登记产物（内容 hash + 归属应用）。终态不可再改。"""
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT status FROM delegation_ledger WHERE delegation_id = ?",
+                (delegation_id,),
+            ).fetchone()
+            if row is None or row["status"] in _TERMINAL:
+                return
+            artifact_id = (
+                hashlib.sha256(artifact_output.encode("utf-8")).hexdigest()[:16]
+                if artifact_output is not None
+                else ""
+            )
+            conn.execute(
+                "UPDATE delegation_ledger SET status = ?, artifact_id = ?, "
+                "artifact_owner = ?, updated = datetime('now') WHERE delegation_id = ?",
+                (status, artifact_id, artifact_owner, delegation_id),
+            )
+
+    def set_approval(self, delegation_id: str, approval_state: str) -> None:
+        """审批状态推进（pending → approved/rejected）。"""
+        with self._lock, self._conn() as conn:
+            conn.execute(
+                "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
+                "WHERE delegation_id = ?",
+                (approval_state, delegation_id),
+            )
+
+    def get(self, delegation_id: str) -> dict | None:
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM delegation_ledger WHERE delegation_id = ?",
+                (delegation_id,),
+            ).fetchone()
+        return dict(row) if row else None
+
+    def chain(self, delegation_id: str) -> list[dict]:
+        """沿 parent 链回溯到根（返回从根到当前的有序链）。"""
+        chain: list[dict] = []
+        current = delegation_id
+        seen: set[str] = set()
+        while current and current not in seen:
+            seen.add(current)
+            row = self.get(current)
+            if row is None:
+                break
+            chain.append(row)
+            current = row.get("parent_delegation_id") or ""
+        chain.reverse()
+        return chain
+
+    def list_recent(self, limit: int = 50) -> list[dict]:
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM delegation_ledger ORDER BY rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+
+__all__ = ["DelegationLedger"]
