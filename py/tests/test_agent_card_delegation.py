@@ -13,7 +13,6 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-
 from maop.core.agent.delegation.agent_card import load_agent_cards
 from maop.core.agent.delegation.ledger import DelegationLedger
 from maop.dashboard.routers import engine_router
