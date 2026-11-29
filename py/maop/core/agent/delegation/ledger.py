@@ -13,9 +13,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sqlite3
 import threading
 from pathlib import Path
+from typing import Any
 
 from maop.core.agent.delegation.spec import DelegationSpec
 from maop.core.backends.db_utils import sqlite_connect
@@ -54,7 +54,7 @@ class DelegationLedger:
         self._lock = threading.RLock()
         self._init_schema()
 
-    def _conn(self) -> sqlite3.Connection:
+    def _conn(self) -> Any:
         return sqlite_connect(self._db_path)
 
     def _init_schema(self) -> None:

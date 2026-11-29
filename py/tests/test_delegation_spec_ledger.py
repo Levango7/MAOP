@@ -18,10 +18,10 @@ def ledger(tmp_path):
 
 
 def _spec(**kw) -> DelegationSpec:
-    base = dict(
-        delegator="zcode", delegatee_app="kilo", task="audit backends",
-        scopes=["read"], timeout=300, trace_id="t-1",
-    )
+    base = {
+        "delegator": "zcode", "delegatee_app": "kilo", "task": "audit backends",
+        "scopes": ["read"], "timeout": 300, "trace_id": "t-1",
+    }
     base.update(kw)
     return DelegationSpec(**base)
 

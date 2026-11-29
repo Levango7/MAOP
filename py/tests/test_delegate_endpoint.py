@@ -107,7 +107,7 @@ def test_approve_then_execute(harness) -> None:
 
 
 def test_delegation_chain_query(harness) -> None:
-    client, ledger, engine = harness
+    client, ledger, _ = harness
     parent = ledger.record(DelegationSpec(
         delegator="zcode", delegatee_app="kilo", task="parent-task", scopes=["read"],
     ))
