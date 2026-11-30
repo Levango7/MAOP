@@ -248,6 +248,45 @@ def _get_ledger() -> Any:
     return DelegationLedger(get_db_path("delegation_ledger"))
 
 
+def _validate_delegatee(spec: Any) -> None:
+    """Agent Card 能力校验：目标应用与 subagent 必须存在且健康。"""
+    from maop.core.agent.delegation.agent_card import load_agent_cards
+    from maop.core.backends.db_utils import find_project_root
+
+    cards = load_agent_cards(str(find_project_root() / "config" / "agents.yaml"))
+    card = cards.get(spec.delegatee_app)
+    if card is None:
+        raise HTTPException(status_code=400, detail=f"unknown delegatee_app: {spec.delegatee_app}")
+    subagent = card.find_subagent(spec.delegatee_subagent)
+    if subagent is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown subagent '{spec.delegatee_subagent}' in app {spec.delegatee_app}",
+        )
+    if not subagent.healthy:
+        raise HTTPException(status_code=409, detail=f"subagent '{subagent.id}' is unhealthy")
+
+
+def _emit(spec: Any, kind: str) -> None:
+    """委托生命周期统一事件（spec_compiled/approval_required/dispatched/artifact_recorded）。"""
+    from maop.core.run_events import record_run_event
+
+    record_run_event(
+        spec.trace_id or spec.delegation_id,
+        kind,
+        agent=spec.delegatee_app,
+        status=kind,
+        payload={
+            "delegation_id": spec.delegation_id,
+            "delegator": spec.delegator,
+            "delegatee_app": spec.delegatee_app,
+            "delegatee_subagent": spec.delegatee_subagent,
+            "scopes": spec.scopes,
+            "parent_delegation_id": spec.parent_delegation_id,
+        },
+    )
+
+
 async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
     """把批准的委托规格交给目标应用运行时执行，并登记委托链与产物归属。"""
     from maop.dashboard.services.execution_service import _default_step_executor
@@ -263,6 +302,7 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
         depends_on=list(spec.depends_on),
     )
     ledger.mark_status(spec.delegation_id, "dispatched")
+    _emit(spec, "dispatched")
     result = await engine.run(
         steps=[step], context={}, workdir=spec.workdir,
         trace_id=spec.trace_id or spec.delegation_id,
@@ -275,6 +315,7 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
         artifact_output=output,
         artifact_owner=spec.delegatee_app,
     )
+    _emit(spec, "artifact_recorded")
     return {
         "status": "ok" if result.success else "error",
         "delegation_id": spec.delegation_id,
@@ -294,9 +335,12 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
     from maop.core.agent.delegation.spec import DelegationSpec
 
     spec = DelegationSpec(**body.model_dump())
+    _validate_delegatee(spec)
     ledger = _get_ledger()
     ledger.record(spec)
+    _emit(spec, "spec_compiled")
     if spec.requires_approval():
+        _emit(spec, "approval_required")
         return {
             "status": "pending_approval",
             "delegation_id": spec.delegation_id,

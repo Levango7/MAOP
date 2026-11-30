@@ -260,6 +260,49 @@ agents:
     driver: cli
     model: deepseek-v4-flash-free
     timeout_s: 120
+subagents:
+  kilo:
+  - id: default
+    capabilities: [codegen, search, review, explain]
+    cost_tier: free
+    free: true
+    healthy: true
+  cline:
+  - id: default
+    capabilities: [codegen, refactor, explain, search, review, fileops]
+    cost_tier: free
+    free: true
+    healthy: true
+  opencode:
+  - id: default
+    capabilities: [codegen, chat, explain, search, fileops]
+    cost_tier: free
+    free: true
+    healthy: true
+  pi:
+  - id: default
+    capabilities: [codegen, chat, quickfix, explain]
+    cost_tier: free
+    free: true
+    healthy: true
+  codebuddy:
+  - id: default
+    capabilities: [codegen, quickfix, explain, chat]
+    cost_tier: free
+    free: true
+    healthy: true
+  qwenpaw:
+  - id: default
+    capabilities: [codegen, search, fileops, planning, review, explain, chat]
+    cost_tier: free
+    free: true
+    healthy: true
+  autoclaw:
+  - id: default
+    capabilities: [codegen]
+    cost_tier: free
+    free: true
+    healthy: true
 loops:
   iterative:
     backoff_ms: 2000
