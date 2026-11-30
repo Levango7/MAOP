@@ -380,6 +380,21 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
     return await _execute_spec(spec, ledger)
 
 
+@router.get("/delegations")
+@handle_api_errors("Delegation list")
+async def api_delegation_list(request: Request, limit: int = 50) -> dict[str, Any]:
+    """委托列表：控制平面追溯，按登记倒序返回最近委托（委托链视图数据面）。
+
+    复用 ``DelegationLedger.list_recent``（SQL 已参数绑定）；limit 收敛到
+    1–200，防无界拉取。
+    """
+    require_admin(request)
+    ledger = _get_ledger()
+    limit = max(1, min(200, int(limit)))
+    rows = ledger.list_recent(limit=limit)
+    return {"status": "ok", "delegations": rows, "count": len(rows)}
+
+
 @router.get("/delegations/{delegation_id}")
 @handle_api_errors("Delegation query")
 async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, Any]:

@@ -125,3 +125,50 @@ def test_delegation_not_found(harness) -> None:
     client, _, _ = harness
     resp = client.get("/api/engine/delegations/no-such-id")
     assert resp.status_code == 404
+
+
+# ── 列表端点（委托链视图数据面）─────────────────────────────────
+
+
+def test_delegation_list_empty(harness) -> None:
+    client, _, _ = harness
+    resp = client.get("/api/engine/delegations")
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert data["delegations"] == []
+    assert data["count"] == 0
+
+
+def test_delegation_list_returns_recorded_newest_first(harness) -> None:
+    client, ledger, _ = harness
+    first = ledger.record(DelegationSpec(
+        delegator="zcode", delegatee_app="kilo", task="task-first", scopes=["read"],
+    ))
+    second = ledger.record(DelegationSpec(
+        delegator="zcode", delegatee_app="cline", task="task-second", scopes=["read"],
+    ))
+    resp = client.get("/api/engine/delegations")
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["count"] == 2
+    ids = [r["delegation_id"] for r in data["delegations"]]
+    # list_recent 按 rowid 倒序：最新登记的在前
+    assert ids == [second, first]
+    # 行内含委托链视图所需字段
+    row = data["delegations"][0]
+    for field in ("delegator", "delegatee_app", "task", "status", "approval_state", "parent_delegation_id"):
+        assert field in row
+
+
+def test_delegation_list_limit_clamped(harness) -> None:
+    client, ledger, _ = harness
+    for i in range(3):
+        ledger.record(DelegationSpec(
+            delegator="zcode", delegatee_app="kilo", task=f"task-{i}", scopes=["read"],
+        ))
+    resp = client.get("/api/engine/delegations?limit=2")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["count"] == 2
+    assert len(data["delegations"]) == 2

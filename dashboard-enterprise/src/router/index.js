@@ -23,6 +23,8 @@ const routes = [
   { path: '/run/agents', name: 'dispatch', component: () => import('../views/ControlPanel.vue') },
   // IA 优化: WorkflowEditor 纳入执行组（原 /workflow-editor 重定向至此）
   { path: '/run/workflow', name: 'workflow', component: () => import('../views/WorkflowEditor.vue') },
+  // 委托链视图：治理控制平面的只读追溯（委托列表 + 授权链回溯 + 生命周期事件）
+  { path: '/run/delegations', name: 'delegations', component: () => import('../views/Delegations.vue') },
 
   // ── 记忆 ──
   { path: '/memory', name: 'memory', component: () => import('../views/ThreeLayerMemory.vue') },

@@ -1,0 +1,431 @@
+<template>
+  <div class="delegations-view">
+    <ListPageLayout>
+      <template #actions>
+        <button class="btn-ghost" :class="{ 'is-busy': loading }" :disabled="loading" @click="loadList">
+          <AppIcon name="refresh" :size="15" />
+          <span>{{ t('view.delegations.list.refresh') }}</span>
+        </button>
+      </template>
+      <template #content>
+        <Card :title="t('view.delegations.list.title')" icon="git-commit" margin-bottom="var(--sp-4)">
+          <div v-if="loading" class="blk">
+            <Skeleton block height="44px" />
+            <Skeleton block height="44px" />
+            <Skeleton block height="44px" />
+          </div>
+          <EmptyState
+            v-else-if="errors.list"
+            icon="alert-triangle"
+            tone="fail"
+            :title="t('view.delegations.list.failedLoad')"
+            :description="errors.list"
+          />
+          <EmptyState
+            v-else-if="!rows.length"
+            icon="route"
+            :title="t('view.delegations.list.empty')"
+            :description="t('view.delegations.list.emptyHint')"
+          />
+          <div v-else class="dl-table" role="table" :aria-label="t('view.delegations.list.title')">
+            <div class="dl-table__head" role="row">
+              <div class="dl-table__th" role="columnheader">{{ t('view.delegations.col.id') }}</div>
+              <div class="dl-table__th" role="columnheader">{{ t('view.delegations.col.route') }}</div>
+              <div class="dl-table__th" role="columnheader">{{ t('view.delegations.col.task') }}</div>
+              <div class="dl-table__th" role="columnheader">{{ t('view.delegations.col.scopes') }}</div>
+              <div class="dl-table__th" role="columnheader">{{ t('view.delegations.col.approval') }}</div>
+              <div class="dl-table__th" role="columnheader">{{ t('view.delegations.col.status') }}</div>
+              <div class="dl-table__th dl-table__th--act" role="columnheader">{{ t('view.delegations.col.actions') }}</div>
+            </div>
+            <div v-for="d in rows" :key="d.delegation_id" class="dl-table__row" role="row">
+              <div class="dl-table__td" role="cell">
+                <span class="dl-table__id mono" :title="d.delegation_id">{{ shortId(d.delegation_id) }}</span>
+              </div>
+              <div class="dl-table__td" role="cell">
+                <span class="dl-table__route">{{ d.delegator }} → {{ d.delegatee_app }}<span v-if="d.delegatee_subagent" class="muted">/{{ d.delegatee_subagent }}</span></span>
+              </div>
+              <div class="dl-table__td" role="cell">
+                <span class="dl-table__task" :title="d.task">{{ d.task || '—' }}</span>
+              </div>
+              <div class="dl-table__td" role="cell">
+                <span class="dl-table__scopes muted">{{ scopesLabel(d.scopes) }}</span>
+              </div>
+              <div class="dl-table__td" role="cell">
+                <Badge :tone="approvalTone(d.approval_state)">{{ approvalLabel(d.approval_state) }}</Badge>
+              </div>
+              <div class="dl-table__td" role="cell">
+                <Badge :tone="statusTone(d.status)">{{ statusLabel(d.status) }}</Badge>
+              </div>
+              <div class="dl-table__td dl-table__td--act" role="cell">
+                <button
+                  class="icon-btn"
+                  type="button"
+                  :aria-label="t('view.delegations.action.chain')"
+                  @click="openDetail(d)"
+                >
+                  <AppIcon name="file-text" :size="14" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </template>
+    </ListPageLayout>
+
+    <!-- ── Detail drawer: spec + authorization chain + lifecycle events ── -->
+    <DetailDrawer
+      :open="showDetail"
+      :title="t('view.delegations.detail.title')"
+      icon="git-commit"
+      @close="closeDetail"
+    >
+      <div v-if="detailLoading" class="blk">
+        <Skeleton block height="20px" />
+        <Skeleton block height="20px" />
+        <Skeleton block height="20px" />
+      </div>
+      <EmptyState
+        v-else-if="detailError"
+        icon="alert-triangle"
+        tone="fail"
+        :title="t('view.delegations.detail.failedLoad')"
+        :description="detailError"
+      />
+      <div v-else-if="detail" class="dd">
+        <!-- Spec -->
+        <section class="dd__section">
+          <h4 class="dd__h">{{ t('view.delegations.detail.section.info') }}</h4>
+          <dl class="dd__grid">
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.delegator') }}</dt><dd>{{ detail.delegator }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.delegatee') }}</dt><dd>{{ detail.delegatee_app }}<span v-if="detail.delegatee_subagent">/{{ detail.delegatee_subagent }}</span></dd></div>
+            <div class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.field.task') }}</dt><dd>{{ detail.task || '—' }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.scopes') }}</dt><dd>{{ scopesLabel(detail.scopes) }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.approval') }}</dt><dd><Badge :tone="approvalTone(detail.approval_state)">{{ approvalLabel(detail.approval_state) }}</Badge></dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.status') }}</dt><dd><Badge :tone="statusTone(detail.status)">{{ statusLabel(detail.status) }}</Badge></dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.artifactOwner') }}</dt><dd>{{ detail.artifact_owner || '—' }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.artifactId') }}</dt><dd class="mono">{{ detail.artifact_id || '—' }}</dd></div>
+            <div class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.field.traceId') }}</dt><dd class="mono">{{ detail.trace_id || detail.delegation_id }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.created') }}</dt><dd class="muted">{{ detail.created || '—' }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.updated') }}</dt><dd class="muted">{{ detail.updated || '—' }}</dd></div>
+          </dl>
+        </section>
+
+        <!-- Authorization chain (root → current) -->
+        <section class="dd__section">
+          <h4 class="dd__h">{{ t('view.delegations.detail.section.chain') }}</h4>
+          <ol class="dd-chain">
+            <li v-for="(node, i) in chain" :key="node.delegation_id" class="dd-chain__node">
+              <div class="dd-chain__marker" :class="{ 'is-current': i === chain.length - 1 }"></div>
+              <div class="dd-chain__body">
+                <div class="dd-chain__route">
+                  {{ node.delegator }} → {{ node.delegatee_app }}<span v-if="node.delegatee_subagent" class="muted">/{{ node.delegatee_subagent }}</span>
+                  <span class="dd-chain__tag muted">{{ i === 0 ? t('view.delegations.detail.chain.root') : (i === chain.length - 1 ? t('view.delegations.detail.chain.current') : '') }}</span>
+                </div>
+                <div class="dd-chain__task muted">{{ node.task || '—' }}</div>
+                <div class="dd-chain__meta">
+                  <Badge :tone="statusTone(node.status)">{{ statusLabel(node.status) }}</Badge>
+                  <span class="dd-chain__scopes muted">{{ scopesLabel(node.scopes) }}</span>
+                </div>
+              </div>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Lifecycle events -->
+        <section class="dd__section">
+          <h4 class="dd__h">{{ t('view.delegations.detail.section.events') }}</h4>
+          <EmptyState
+            v-if="eventsError"
+            icon="alert-triangle"
+            tone="fail"
+            :title="t('view.delegations.detail.events.failedLoad')"
+            :description="eventsError"
+          />
+          <EmptyState
+            v-else-if="!events.length"
+            icon="clock"
+            :title="t('view.delegations.detail.events.empty')"
+          />
+          <ol v-else class="dd-events">
+            <li v-for="(e, i) in events" :key="i" class="dd-events__row">
+              <span class="dd-events__kind">{{ e.kind }}</span>
+              <Badge :tone="statusTone(e.status)">{{ e.status }}</Badge>
+              <span class="dd-events__agent muted">{{ e.agent || '—' }}</span>
+            </li>
+          </ol>
+        </section>
+      </div>
+    </DetailDrawer>
+  </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue';
+import { useApiStore } from '../stores/api.js';
+import { useI18n } from '../i18n';
+import ListPageLayout from '../components/ListPageLayout.vue';
+import AppIcon from '../components/AppIcon.vue';
+import Card from '../components/Card.vue';
+import Badge from '../components/Badge.vue';
+import Skeleton from '../components/Skeleton.vue';
+import EmptyState from '../components/EmptyState.vue';
+import DetailDrawer from '../components/DetailDrawer.vue';
+
+const api = useApiStore();
+const { t } = useI18n();
+
+// ── List state ────────────────────────────────────────────────────
+const loading = ref(false);
+const errors = ref({ list: null });
+const rows = ref([]);
+
+async function loadList() {
+  loading.value = true;
+  errors.value = { list: null };
+  try {
+    const data = await api.get('/api/engine/delegations?limit=100');
+    rows.value = data.delegations || [];
+  } catch (err) {
+    rows.value = [];
+    errors.value = { list: (err && err.message) || t('view.delegations.list.failedLoad') };
+  } finally {
+    loading.value = false;
+  }
+}
+
+// ── Detail drawer state ───────────────────────────────────────────
+const showDetail = ref(false);
+const detailLoading = ref(false);
+const detailError = ref('');
+const detail = ref(null);
+const chain = ref([]);
+const events = ref([]);
+const eventsError = ref('');
+
+async function openDetail(d) {
+  showDetail.value = true;
+  detailLoading.value = true;
+  detailError.value = '';
+  detail.value = null;
+  chain.value = [];
+  events.value = [];
+  eventsError.value = '';
+  const traceId = d.trace_id || d.delegation_id;
+  try {
+    const data = await api.get(`/api/engine/delegations/${encodeURIComponent(d.delegation_id)}`);
+    detail.value = data.delegation || d;
+    chain.value = data.chain || [];
+  } catch (err) {
+    detailError.value = (err && err.message) || t('view.delegations.detail.failedLoad');
+  } finally {
+    detailLoading.value = false;
+  }
+  // Lifecycle events are best-effort: a delegation that has not been
+  // dispatched records no run_events (endpoint answers 404) — that is a
+  // normal empty state, not an error.
+  try {
+    const runData = await api.get(`/api/runs/${encodeURIComponent(traceId)}`);
+    events.value = (runData && runData.data && runData.data.events) || [];
+  } catch (err) {
+    if (err && err.status === 404) {
+      events.value = [];
+    } else {
+      eventsError.value = (err && err.message) || t('view.delegations.detail.events.failedLoad');
+    }
+  }
+}
+
+function closeDetail() {
+  showDetail.value = false;
+  detail.value = null;
+  chain.value = [];
+  events.value = [];
+  eventsError.value = '';
+}
+
+// ── Formatters ────────────────────────────────────────────────────
+function shortId(id) {
+  const s = String(id || '');
+  return s.length > 12 ? `${s.slice(0, 12)}…` : s;
+}
+
+function scopesLabel(scopes) {
+  let arr = scopes;
+  if (typeof scopes === 'string') {
+    try { arr = JSON.parse(scopes || '[]'); } catch { arr = []; }
+  }
+  if (!Array.isArray(arr) || !arr.length) return '—';
+  return arr.join(', ');
+}
+
+function normalizeStatus(s) {
+  return String(s || '').toLowerCase();
+}
+
+function statusLabel(s) {
+  const n = normalizeStatus(s);
+  const key = `view.delegations.status.${n}`;
+  const label = t(key);
+  return label === key ? t('view.delegations.status.unknown') : label;
+}
+
+function statusTone(s) {
+  const n = normalizeStatus(s);
+  if (n === 'completed') return 'success';
+  if (n === 'failed') return 'fail';
+  if (n === 'dispatched') return 'info';
+  return 'neutral';
+}
+
+function approvalLabel(s) {
+  const n = String(s || '').toLowerCase();
+  const key = `view.delegations.approval.${n}`;
+  const label = t(key);
+  return label === key ? t('view.delegations.approval.unknown') : label;
+}
+
+function approvalTone(s) {
+  const n = String(s || '').toLowerCase();
+  if (n === 'approved') return 'success';
+  if (n === 'pending') return 'info';
+  return 'neutral';
+}
+
+onMounted(() => {
+  loadList();
+});
+</script>
+
+<style scoped>
+.blk { display: flex; flex-direction: column; gap: var(--sp-2); }
+.muted { color: var(--text-muted); }
+.mono { font-family: var(--font-mono); font-size: var(--fs-xs); }
+
+.btn-ghost {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: var(--r-md);
+  padding: 7px var(--sp-3); font-size: var(--fs-sm); font-weight: 600;
+  cursor: pointer; transition: opacity var(--motion) var(--ease);
+}
+.btn-ghost:hover { opacity: .9; }
+.btn-ghost:disabled { opacity: .5; cursor: not-allowed; }
+.icon-btn {
+  display: grid; place-items: center;
+  width: 28px; height: 28px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: var(--r-sm); color: var(--text-muted); cursor: pointer;
+  transition: color var(--motion) var(--ease), border-color var(--motion) var(--ease);
+}
+.icon-btn:hover { color: var(--text); border-color: var(--border-strong); }
+
+/* ── Delegation table ──────────────────────────────────────────── */
+.dl-table {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  overflow: hidden;
+}
+.dl-table__head,
+.dl-table__row {
+  display: grid;
+  grid-template-columns: 130px 1.3fr 1.5fr 1fr 120px 110px 70px;
+  align-items: center;
+  gap: var(--sp-2);
+}
+.dl-table__head {
+  background: var(--surface-2);
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--border-strong);
+}
+.dl-table__th {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .03em;
+  color: var(--text-muted);
+}
+.dl-table__th--act { text-align: right; }
+.dl-table__row {
+  padding: var(--sp-3);
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background var(--motion) var(--ease);
+}
+.dl-table__row:hover { background: var(--surface-2); }
+.dl-table__row:last-child { border-bottom: none; }
+.dl-table__td { min-width: 0; }
+.dl-table__id { color: var(--text-faint); }
+.dl-table__route { font-weight: 600; color: var(--text); font-size: var(--fs-sm); }
+.dl-table__task {
+  color: var(--text-muted); font-size: var(--fs-sm);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dl-table__scopes {
+  font-size: var(--fs-xs);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dl-table__td--act { display: flex; gap: var(--sp-1); justify-content: flex-end; }
+
+/* ── Detail drawer ─────────────────────────────────────────────── */
+.dd { display: flex; flex-direction: column; gap: var(--sp-5); }
+.dd__section { display: flex; flex-direction: column; gap: var(--sp-2); }
+.dd__h { margin: 0; font-size: var(--fs-sm); font-weight: 700; color: var(--text); }
+.dd__grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3);
+  margin: 0;
+}
+.dd__field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dd__field--wide { grid-column: 1 / -1; }
+.dd__field dt { font-size: var(--fs-xs); color: var(--text-muted); }
+.dd__field dd { margin: 0; font-size: var(--fs-sm); color: var(--text); word-break: break-word; }
+
+/* authorization chain */
+.dd-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.dd-chain__node { display: flex; gap: var(--sp-3); position: relative; padding-bottom: var(--sp-4); }
+.dd-chain__node:last-child { padding-bottom: 0; }
+.dd-chain__node::before {
+  content: ''; position: absolute; left: 5px; top: 14px; bottom: 0;
+  width: 1px; background: var(--border);
+}
+.dd-chain__node:last-child::before { display: none; }
+.dd-chain__marker {
+  flex: none; width: 11px; height: 11px; margin-top: 4px;
+  border-radius: 50%; background: var(--surface-2);
+  border: 2px solid var(--border-strong);
+}
+.dd-chain__marker.is-current { border-color: var(--brand); background: var(--brand); }
+.dd-chain__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dd-chain__route { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.dd-chain__tag { font-size: var(--fs-xs); margin-left: var(--sp-1); }
+.dd-chain__task { font-size: var(--fs-xs); }
+.dd-chain__meta { display: flex; align-items: center; gap: var(--sp-2); margin-top: 2px; }
+.dd-chain__scopes { font-size: var(--fs-xs); }
+
+/* lifecycle events */
+.dd-events { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.dd-events__row {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2); border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+}
+.dd-events__kind { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.dd-events__agent { font-size: var(--fs-xs); margin-left: auto; }
+
+@media (max-width: 1100px) {
+  .dl-table__head,
+  .dl-table__row { grid-template-columns: 110px 1.3fr 1fr 110px 70px; }
+  .dl-table__th:nth-child(4),
+  .dl-table__td:nth-child(4),
+  .dl-table__th:nth-child(3),
+  .dl-table__td:nth-child(3) { display: none; }
+}
+@media (max-width: 640px) {
+  .dl-table__head,
+  .dl-table__row { grid-template-columns: 1.3fr 110px 70px; }
+  .dl-table__th:nth-child(1),
+  .dl-table__td:nth-child(1),
+  .dl-table__th:nth-child(5),
+  .dl-table__td:nth-child(5) { display: none; }
+}
+</style>

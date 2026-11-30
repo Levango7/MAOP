@@ -29,6 +29,7 @@ export const nav = [
   { to: '/run', label: 'nav.run', icon: 'play', subtitle: 'nav.run.subtitle', matchPaths: ['/control', '/chat'] },
   { to: '/run/agents', label: 'nav.dispatch', icon: 'route', subtitle: 'nav.dispatch.subtitle', matchPaths: ['/agents'] },
   { to: '/run/workflow', label: 'nav.workflow', icon: 'layers', subtitle: 'nav.workflow.subtitle', matchPaths: ['/workflow-editor'] },
+  { to: '/run/delegations', label: 'nav.delegations', icon: 'git-commit', subtitle: 'nav.delegations.subtitle' },
 
   // ── 记忆 ─────────────────────────────────────────────────────
   { section: 'nav.group.memory' },
