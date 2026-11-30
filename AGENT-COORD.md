@@ -2227,3 +2227,15 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **合并**：CI 全绿后 merge commit `bfdc0f10`，head `fa8f7687`；trunk run `46213611480` 守候中，终态后补记。
 - **后续切片**：Agent Card 能力目录（应用→subagent 路由）+ 委托链视图 + 统一事件信封。
 - **trunk 终态（补记）**：run `46213611480` 全绿（TRUNK_ALL_GREEN），#311 超集坐实。
+
+## Agent Card 能力目录与委托统一事件 — PR #312 合并收口（ZCode，2026-11-30）
+
+- **切片3**：Agent Card 能力目录（应用→subagent 路由）+ 委托能力校验 + 统一生命周期事件。
+- **AgentCard/SubagentCard**：agents.yaml 顶层 `subagents:` 段声明各应用 subagent（id/capabilities/cost_tier/free/healthy）；未声明的应用退化为单默认卡（id=default，capabilities 取应用声明）。为 kilo/cline/opencode/pi/codebuddy/qwenpaw/autoclaw 注册免费卡。
+- **能力校验**：`_validate_delegatee` 在 delegate 端点前置——unknown app→400、unknown subagent→400、unhealthy→409。
+- **统一事件**：`_emit` 把委托生命周期（spec_compiled/approval_required/dispatched/artifact_recorded）经 record_run_event 写入 run_events，trace_id=delegation_id 串联。
+- **测试**：6 钉测（卡加载/默认退化/by-id/unknown app/unknown subagent/生命周期事件/approval_required 不派发）+ 89 回归全绿。
+- **CI 坑**：本机 ruff 0.17.6 与 CI ruff 对 third-party/first-party import 分组空行判据相反（CI 要空行、本机不要）⇒ 以 CI 为准手动加空行分组；守候脚本误盯旧 head 报 CI_FAILED，实为旧 run 残留，重查 headRefOid=`78ee29e9` CI 全绿。
+- **合并**：CI 全绿（Lint/CI merge gate/8 平台 pytest 全 SUCCESS）后 squash merge commit `2291d96c`，head `78ee29e9`。
+- **trunk 终态**：run `46333612509` 全绿（30 项全 completed，26 success + 4 skipped，0 失败），#312 超集坐实。
+- **后续切片**：委托链视图（dashboard 前端页）。
