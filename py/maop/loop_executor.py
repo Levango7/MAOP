@@ -386,6 +386,10 @@ class ExecuteMixin:
                         routing_key=routing_key, workdir=workdir,
                         timeout_seconds=timeout, trace_id=trace_id,
                         dry_run=dry_run,
+                        # ADR-031：MaopLoop 在 execute phase 对聚合结果统一记账
+                        # （maop_loop_phases.py → _budget_reconciliation），
+                        # 派发层默认会记一次 —— 这里关掉，避免同一轮重复计费。
+                        reconcile_cost=False,
                     )
                     result = dispatch_result.result
 
