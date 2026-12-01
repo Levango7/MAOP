@@ -19,8 +19,11 @@ import unittest
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from maop.core.agent.delegation import subagent_lifecycle
 from maop.core.agent.delegation.subagent_lifecycle import (
     AgentConfig,
     AgentResult,
@@ -29,6 +32,17 @@ from maop.core.agent.delegation.subagent_lifecycle import (
     SubAgentManager,
     SubagentManager,
 )
+
+
+@pytest.fixture(autouse=True)
+def _enable_llm_subagent(monkeypatch):
+    """本文件测的是拆分后的**机制**（生命周期 / 委派 / 别名兼容），不是策略。
+
+    ADR-031（2026-12-01）之后，用 MAOP 自带 LLM 跑子 agent 的路径默认停用
+    （``MAOP_SUBAGENT_LLM=1`` 可临时恢复）。这里显式 opt-in；
+    策略本身由 ``tests/test_adr031_subagent.py`` 钉住。
+    """
+    monkeypatch.setattr(subagent_lifecycle, "llm_subagent_enabled", lambda: True)
 
 
 def _config(name="test-agent", model="test-model") -> AgentConfig:

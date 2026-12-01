@@ -39,6 +39,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 定位落文：新增 ADR-031（取代 ADR-013），自研 LLM 子 agent 默认停用（2026-12-01）
+
+把"MAOP 是外部 CLI agent 的编排与治理层、不提供 agent 运行时"从散文变成**决策记录**。
+新增 `docs/adr/031-governance-layer-positioning.md`（Accepted），**取代 ADR-013** 的
+"LLM 直连主路径 + CLI 降级"决策 —— `driver: cli` 是唯一执行路径，CLI 驱动不删除，
+LLM 直连仅保留为 provider 抽象（对话 / 分析 / 建议生成）；ADR-013 正文保留并加指向标记。
+
+自研 LLM 子 agent 执行路径（`SubAgentManager.spawn` → `_execute_agent` → `_invoke_llm`）
+**默认停用**（`MAOP_SUBAGENT_LLM=1` 可临时恢复，该路径已标记废弃）；
+`POST /api/subagent/spawn` 默认返回 503 + 明确提示，不再抛裸异常。
+派发链使用的 `spawn_child()`（只登记子 agent 行与深度控制、**不调用 LLM**）行为不变。
+`core/agent/lifecycle/runtime.py`（MAOP 自研运行时，无生产调用方）标注 `DEPRECATED per ADR-031`。
+
 ### 成本页明细按 tokens_source 可辨（GAP-2 审计发现 A，2026-11-14）
 
 `tokens_source`（measured/mixed/estimated）已全链写入（cost_entries.metadata
