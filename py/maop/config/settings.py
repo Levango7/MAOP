@@ -387,6 +387,14 @@ class MAOPSettings(BaseSettings):
                     "seeding allow rules — unmatched agent/action defaults to 'ask'.",
     )
 
+    # 自研 LLM 子 agent 开关（ADR-031）。默认 0 = 停用 MAOP 自带的 LLM 子 agent 执行路径，
+    # 委派一律交给外部 CLI agent。设 1 可临时恢复（该路径已标记废弃）。
+    subagent_llm: bool = Field(
+        default=False,
+        description="Enable MAOP's own LLM sub-agent execution path (DEPRECATED per ADR-031). "
+                    "Default off; delegate to external CLI agents instead.",
+    )
+
     # ── Logging ───────────────────────────────────────────────────
     json_log_file: str = Field(default="", description="Path to JSON log file (default: stdout)")
 
