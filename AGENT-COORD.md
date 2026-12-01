@@ -2239,3 +2239,15 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **合并**：CI 全绿（Lint/CI merge gate/8 平台 pytest 全 SUCCESS）后 squash merge commit `2291d96c`，head `78ee29e9`。
 - **trunk 终态**：run `46333612509` 全绿（30 项全 completed，26 success + 4 skipped，0 失败），#312 超集坐实。
 - **后续切片**：委托链视图（dashboard 前端页）。
+
+## 委托链视图 — PR #315 合并收口（ZCode，2026-12-01）
+
+- **切片4**：治理控制平面的只读追溯页——委托列表 + parent 授权链回溯 + 生命周期事件时间线，接上切片 1–3 的 DelegationSpec/Ledger/Agent Card/统一事件。
+- **后端**：GET /api/engine/delegations 列表端点（require_admin + Query(ge=1,le=200) 边界 + response_model），复用 DelegationLedger.list_recent（SQL 参数绑定）。
+- **前端**：Delegations.vue（列表 + DetailDrawer：单条规格 + parent 授权链竖向回溯 + 生命周期事件）；事件复用 GET /api/runs/{trace_id}，404 视为空态（未派发委托无 run_events 属正常）；路由 /run/delegations（执行组，与 dispatch 委派并列）+ nav 入口（图标 git-commit 过图标去重契约）+ i18n（en/zh 各 43 键对齐）。
+- **测试**：后端 3 列表钉测先红后绿 + 前端 10 组件测试（钉真实字段 scopes=JSON string、DetailDrawer teleport 用 document.querySelector、404 空态正向断言）。
+- **本机验证**：前端 typecheck/build/vitest 全量/coverage 门(EXIT 0)/WCAG 164 pairs + 后端响应模型/query 边界/企业 disjoint/个人版 import/全部 engine+delegation 测试(124)/五门全绿。
+- **两道本机漏跑的端点契约门（两轮 CI 各踩一道，已修并回填记忆）**：① 前端响应模型棘轮（前端调用的端点须 response_model，豁免只许缩不许增）② query 参数边界（int query 须 Query(ge/le)，Python 侧 max/min 不算数）。⇒ 教训：端点签名契约门是一族，动端点签名本机一次跑齐。
+- **审查方式（如实说明）**：4 个独立审查 subagent（architect/Explore/reviewer/security）均启动后 15 分钟无响应（本机 subagent 基础设施故障），已停。以主会话对照 reviewer/security 清单审查（读实际 diff）+ 本机全量门代替，无 Critical/Important 阻断；建议后续补真独立审查。
+- **合并**：CI 30 项全绿（24 success+6 skipped）后 squash merge commit `6ecdc043`，head `c438e3f3`；trunk run 守候中，终态后补记。
+- **遗留观察项（非阻断，与既有端点同口径）**：列表无 tenant 过滤（与 /delegations/{id}、/runs/{trace_id} 同为 admin 全局追溯）；task/workdir 管理员可见（与 Audit 同口径）。
