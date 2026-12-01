@@ -20,11 +20,21 @@ class TestPermissionManager:
         assert check.allowed is False
         assert check.decision == "deny"
 
-    def test_check_ask_default(self, tmp_path):
+    def test_check_default_allow_implicit(self, tmp_path):
+        """ADR-031：无匹配规则默认 allow + implicit 记账（不再默认 ask）。"""
         pm = PermissionManager(root_dir=str(tmp_path))
+        check = pm.check(agent="unknown", action="anything")
+        assert check.decision == "allow"
+        assert check.allowed is True
+        assert check.implicit is True
+
+    def test_default_decision_ask_strict_opt_in(self, tmp_path):
+        """企业版严格语义：构造时 default_decision="ask" 恢复「无规则即问」。"""
+        pm = PermissionManager(root_dir=str(tmp_path), default_decision="ask")
         check = pm.check(agent="unknown", action="anything")
         assert check.decision == "ask"
         assert check.allowed is False
+        assert check.implicit is True
 
     def test_wildcard_agent(self, tmp_path):
         pm = PermissionManager(root_dir=str(tmp_path))
@@ -44,7 +54,9 @@ class TestPermissionManager:
         rid = pm.add_rule(agent="test", action="test", decision="allow")
         assert pm.remove_rule(rid) is True
         check = pm.check(agent="test", action="test")
-        assert check.decision == "ask"
+        # 规则删除后回落默认语义（ADR-031：allow + implicit）。
+        assert check.decision == "allow"
+        assert check.implicit is True
 
     def test_list_rules(self, tmp_path):
         pm = PermissionManager(root_dir=str(tmp_path))

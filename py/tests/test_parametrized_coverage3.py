@@ -191,13 +191,15 @@ class TestPermissionManagerParametrized:
         ],
         ids=["claude", "kimi", "codex", "gpt4"],
     )
-    def test_unknown_returns_ask(self, tmp_path, agent, action):
+    def test_unknown_returns_allow(self, tmp_path, agent, action):
+        """ADR-031：无匹配规则默认 allow + implicit（严格语义用 default_decision="ask"）。"""
         from maop.core.security.permission import PermissionManager
 
         pm = PermissionManager(root_dir=str(tmp_path))
         check = pm.check(agent=agent, action=action)
-        assert check.decision == "ask"
-        assert check.allowed is False
+        assert check.decision == "allow"
+        assert check.allowed is True
+        assert check.implicit is True
 
 
 # ── 4. model.schema 枚举参数化 ────────────────────────────────

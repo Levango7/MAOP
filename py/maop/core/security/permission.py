@@ -4,6 +4,14 @@ Provides fine-grained permission control for agent actions.
 Rules are stored in SQLite and matched by agent + action patterns.
 When a rule matches 'ask', the action is deferred to HumanProxy
 for interactive approval.
+
+**默认语义（ADR-031，2026-12-01）**：无匹配规则时默认 **allow + 记账**（``implicit=True``），
+不再默认 ``ask``。原因：原默认值会让"没配过规则"的普通用户每一次派发都被挂起待人工批准，
+从而让"权限门默认开"等同于"产品不可用"（实测：门默认开时 ``tests/test_budget_gate.py``
+5 个用例由 -6 变 126 全红）。现在"能否被派发"由 agent 解析层负责（未注册/未安装 → not found），
+权限门只负责"允许做什么动作"。
+
+企业版（私有仓库 MAOS）若需要"无规则即拒绝"，构造时传 ``default_decision="ask"`` 或 ``"deny"``。
 """
 
 from __future__ import annotations
@@ -35,6 +43,9 @@ class PermissionCheck(BaseModel):
     decision: str  # allow | ask | deny
     matched_rule: str = ""
     reason: str = ""
+    #: True = 本次放行不是由显式规则决定，而是"无匹配规则"的默认放行（ADR-031）。
+    #: 审计用：区分"规则允许"与"默认允许"，后者说明该 agent 还没有被治理规则覆盖。
+    implicit: bool = False
 
 
 class PermissionManager:
@@ -50,9 +61,12 @@ class PermissionManager:
             ...
     """
 
-    def __init__(self, root_dir: str | Path) -> None:
+    def __init__(self, root_dir: str | Path, default_decision: str = "allow") -> None:
         self._root = Path(root_dir)
         self._db_path = get_db_path("permission")
+        #: 无匹配规则时的默认判定（ADR-031）。默认 "allow" = 放行并记账；
+        #: 企业版可传 "ask"/"deny" 恢复"无规则即挂起/拒绝"的严格语义。
+        self._default_decision = default_decision
         self._ensure_db()
 
     def _ensure_db(self) -> None:
@@ -132,7 +146,12 @@ class PermissionManager:
                     reason=row["reason"],
                 )
 
-        return PermissionCheck(allowed=False, decision="ask", reason="No matching rule; default=ask")
+        return PermissionCheck(
+            allowed=(self._default_decision == "allow"),
+            decision=self._default_decision,
+            reason=f"No matching rule; default={self._default_decision} (ADR-031)",
+            implicit=True,
+        )
 
     def _match(self, value: str, pattern: str) -> bool:
         if pattern == "*":
