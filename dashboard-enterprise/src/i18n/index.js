@@ -101,6 +101,8 @@ export const coreMessages = {
     // ── IA 扩展：13 新页面 + workflow/evolve 归组 + analysis/feedback ──
     'nav.workflow': 'Workflow',
     'nav.workflow.subtitle': 'Compose agent workflows as a draggable DAG',
+    'nav.delegations': 'Delegations',
+    'nav.delegations.subtitle': 'Trace cross-app delegation specs and authorization chains',
     'nav.mcp': 'MCP Tools',
     'nav.mcp.subtitle': 'Model Context Protocol tool registry and sandboxing',
     'nav.plugins': 'Plugins',
@@ -438,6 +440,8 @@ export const coreMessages = {
     // ── IA 扩展：13 新页面 + workflow/evolve 归组 + analysis/feedback ──
     'nav.workflow': '工作流',
     'nav.workflow.subtitle': '可拖拽 DAG 编排智能体工作流',
+    'nav.delegations': '委托链',
+    'nav.delegations.subtitle': '追溯跨应用委托规格与授权链',
     'nav.mcp': 'MCP 工具',
     'nav.mcp.subtitle': '模型上下文协议工具注册与沙箱管理',
     'nav.plugins': '插件',

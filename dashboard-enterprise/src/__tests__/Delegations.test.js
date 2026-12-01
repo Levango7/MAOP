@@ -1,0 +1,257 @@
+// Tests for Delegations.vue — delegation chain read-only trace view.
+//
+// The payloads mirror the real endpoints:
+//   GET /api/engine/delegations?limit=100  → {status, delegations[], count}
+//   GET /api/engine/delegations/{id}       → {delegation, chain[]}
+//   GET /api/runs/{trace_id}               → {status, data:{events[]}} (404 when none)
+// Every row is a delegation_ledger row: scopes/depends_on are JSON strings
+// (the ledger stores json.dumps), created/updated are ISO-ish text columns.
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { mount, flushPromises } from '@vue/test-utils';
+import { createPinia, setActivePinia } from 'pinia';
+import Delegations from '../views/Delegations.vue';
+
+const mountOptions = {
+  global: {
+    stubs: {
+      PageHeader: { template: '<slot />' },
+    },
+  },
+};
+
+function producerRow(overrides = {}) {
+  return {
+    delegation_id: 'd-1',
+    parent_delegation_id: '',
+    delegator: 'zcode',
+    delegatee_app: 'kilo',
+    delegatee_subagent: 'default',
+    task: 'audit backends',
+    scopes: '["read"]',
+    approval_state: 'not_required',
+    status: 'completed',
+    artifact_id: 'abc123def456',
+    artifact_owner: 'kilo',
+    trace_id: 'd-1',
+    timeout: 300,
+    depends_on: '[]',
+    workdir: '',
+    created: '2026-11-30 10:00:00',
+    updated: '2026-11-30 10:00:01',
+    ...overrides,
+  };
+}
+
+describe('Delegations.vue', () => {
+  let originalFetch;
+
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    originalFetch = global.fetch;
+    global.__VITEST__ = true;
+    if (typeof window !== 'undefined') window.__VITEST__ = true;
+  });
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    delete global.__VITEST__;
+    if (typeof window !== 'undefined') delete window.__VITEST__;
+  });
+
+  function mockFetch(routes, statusByUrl = {}) {
+    const calls = [];
+    global.fetch = vi.fn((url, init) => {
+      const u = String(url);
+      calls.push({ url: u, method: (init && init.method) || 'GET' });
+      const body = routes[u] ?? {};
+      const status = statusByUrl[u] ?? 200;
+      return Promise.resolve({
+        ok: status >= 200 && status < 300,
+        status,
+        json: () => Promise.resolve(body),
+        text: () => Promise.resolve(JSON.stringify(body)),
+      });
+    });
+    return calls;
+  }
+
+  function defaultRoutes(overrides = {}) {
+    return {
+      '/api/engine/delegations?limit=100': { status: 'ok', delegations: [], count: 0 },
+      ...overrides,
+    };
+  }
+
+  async function mountView() {
+    const wrapper = mount(Delegations, mountOptions);
+    await flushPromises();
+    await flushPromises();
+    return wrapper;
+  }
+
+  it('renders the delegations-view root element', async () => {
+    mockFetch(defaultRoutes());
+    const wrapper = await mountView();
+    expect(wrapper.find('.delegations-view').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('shows empty state when there are no delegations', async () => {
+    mockFetch(defaultRoutes());
+    const wrapper = await mountView();
+    expect(wrapper.text()).toContain('No delegations yet');
+    wrapper.unmount();
+  });
+
+  it('renders delegation rows when the list endpoint returns data', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok',
+        delegations: [
+          producerRow(),
+          producerRow({ delegation_id: 'd-2', delegatee_app: 'cline', task: 'review PR', status: 'dispatched' }),
+        ],
+        count: 2,
+      },
+    }));
+    const wrapper = await mountView();
+    const rows = wrapper.findAll('.dl-table__row');
+    expect(rows.length).toBe(2);
+    expect(wrapper.text()).toContain('kilo');
+    expect(wrapper.text()).toContain('cline');
+    expect(wrapper.text()).toContain('audit backends');
+    wrapper.unmount();
+  });
+
+  it('parses the JSON-string scopes the ledger stores', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok',
+        delegations: [producerRow({ scopes: '["read","write"]' })],
+        count: 1,
+      },
+    }));
+    const wrapper = await mountView();
+    expect(wrapper.find('.dl-table__scopes').text()).toBe('read, write');
+    wrapper.unmount();
+  });
+
+  it('shows empty scopes as a dash', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok',
+        delegations: [producerRow({ scopes: '[]' })],
+        count: 1,
+      },
+    }));
+    const wrapper = await mountView();
+    expect(wrapper.find('.dl-table__scopes').text()).toBe('—');
+    wrapper.unmount();
+  });
+
+  it('renders status and approval badges', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok',
+        delegations: [
+          producerRow({ delegation_id: 'd-1', status: 'completed', approval_state: 'not_required' }),
+          producerRow({ delegation_id: 'd-2', status: 'failed', approval_state: 'pending' }),
+        ],
+        count: 2,
+      },
+    }));
+    const wrapper = await mountView();
+    const badges = wrapper.findAll('.badge');
+    const texts = badges.map((b) => b.text());
+    expect(texts).toContain('Completed');
+    expect(texts).toContain('Failed');
+    expect(texts).toContain('Pending');
+    wrapper.unmount();
+  });
+
+  it('opens the detail drawer and requests the chain and the run timeline', async () => {
+    const calls = mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok', delegations: [producerRow()], count: 1,
+      },
+      '/api/engine/delegations/d-1': {
+        delegation: producerRow(),
+        chain: [
+          producerRow({ delegation_id: 'd-0', task: 'parent-task', parent_delegation_id: '' }),
+          producerRow({ delegation_id: 'd-1', parent_delegation_id: 'd-0' }),
+        ],
+      },
+      '/api/runs/d-1': {
+        status: 'ok',
+        data: { events: [{ kind: 'dispatched', status: 'dispatched', agent: 'kilo' }] },
+      },
+    }));
+    const wrapper = await mountView();
+    await wrapper.find('button[aria-label="Chain"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    const chainCall = calls.find((c) => c.url === '/api/engine/delegations/d-1');
+    const runCall = calls.find((c) => c.url === '/api/runs/d-1');
+    expect(chainCall).toBeTruthy();
+    expect(runCall).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('renders the authorization chain from root to current', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok', delegations: [producerRow()], count: 1,
+      },
+      '/api/engine/delegations/d-1': {
+        delegation: producerRow(),
+        chain: [
+          producerRow({ delegation_id: 'd-0', task: 'parent-task' }),
+          producerRow({ delegation_id: 'd-1', parent_delegation_id: 'd-0' }),
+        ],
+      },
+      '/api/runs/d-1': { status: 'ok', data: { events: [] } },
+    }));
+    const wrapper = await mountView();
+    await wrapper.find('button[aria-label="Chain"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    // DetailDrawer teleports to document.body — query outside the wrapper subtree.
+    const nodes = document.querySelectorAll('.dd-chain__node');
+    expect(nodes.length).toBe(2);
+    expect(document.body.textContent).toContain('parent-task');
+    wrapper.unmount();
+  });
+
+  it('treats a 404 run timeline as an empty event list, not an error', async () => {
+    mockFetch(
+      defaultRoutes({
+        '/api/engine/delegations?limit=100': {
+          status: 'ok', delegations: [producerRow()], count: 1,
+        },
+        '/api/engine/delegations/d-1': { delegation: producerRow(), chain: [producerRow()] },
+      }),
+      { '/api/runs/d-1': 404 },
+    );
+    const wrapper = await mountView();
+    await wrapper.find('button[aria-label="Chain"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    // DetailDrawer teleports to document.body — query outside the wrapper subtree.
+    expect(document.body.textContent).toContain('No lifecycle events recorded');
+    expect(document.body.textContent).not.toContain('Failed to load events');
+    wrapper.unmount();
+  });
+
+  it('does not crash when the list endpoint fails', async () => {
+    global.fetch = vi.fn(() => Promise.resolve({
+      ok: false, status: 500,
+      json: () => Promise.resolve({}),
+      text: () => Promise.resolve(''),
+    }));
+    const wrapper = await mountView();
+    expect(wrapper.find('.delegations-view').exists()).toBe(true);
+    expect(wrapper.text()).toContain('Failed to load delegations');
+    wrapper.unmount();
+  });
+});
