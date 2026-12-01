@@ -2249,5 +2249,6 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **本机验证**：前端 typecheck/build/vitest 全量/coverage 门(EXIT 0)/WCAG 164 pairs + 后端响应模型/query 边界/企业 disjoint/个人版 import/全部 engine+delegation 测试(124)/五门全绿。
 - **两道本机漏跑的端点契约门（两轮 CI 各踩一道，已修并回填记忆）**：① 前端响应模型棘轮（前端调用的端点须 response_model，豁免只许缩不许增）② query 参数边界（int query 须 Query(ge/le)，Python 侧 max/min 不算数）。⇒ 教训：端点签名契约门是一族，动端点签名本机一次跑齐。
 - **审查方式（如实说明）**：4 个独立审查 subagent（architect/Explore/reviewer/security）均启动后 15 分钟无响应（本机 subagent 基础设施故障），已停。以主会话对照 reviewer/security 清单审查（读实际 diff）+ 本机全量门代替，无 Critical/Important 阻断；建议后续补真独立审查。
-- **合并**：CI 30 项全绿（24 success+6 skipped）后 squash merge commit `6ecdc043`，head `c438e3f3`；trunk run 守候中，终态后补记。
+- **合并**：CI 30 项全绿（24 success+6 skipped）后 squash merge commit `6ecdc043`，head `c438e3f3`。
+- **trunk 终态**：run `46564350307` rerun 后全绿（30 项全 completed，26 success+4 skipped，0 失败），#315 超集坐实。**流程坑（已回填记忆）**：合并后太早推 docs-only 回执（ae2e797d）触发 ci.yml 取消正在跑的代码 trunk run（12 cancelled + merge gate 级联 failure，第三态非代码红），`gh run rerun --failed` 补跑后全绿；正确顺序=先等代码 trunk 全绿再推回执。
 - **遗留观察项（非阻断，与既有端点同口径）**：列表无 tenant 过滤（与 /delegations/{id}、/runs/{trace_id} 同为 admin 全局追溯）；task/workdir 管理员可见（与 Audit 同口径）。
