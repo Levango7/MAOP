@@ -20,7 +20,7 @@ import logging
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from maop.core.security.middleware import require_admin
@@ -425,15 +425,17 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
 
 @router.get("/delegations", response_model=DelegationListResponse)
 @handle_api_errors("Delegation list")
-async def api_delegation_list(request: Request, limit: int = 50) -> dict[str, Any]:
+async def api_delegation_list(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, Any]:
     """委托列表：控制平面追溯，按登记倒序返回最近委托（委托链视图数据面）。
 
-    复用 ``DelegationLedger.list_recent``（SQL 已参数绑定）；limit 收敛到
-    1–200，防无界拉取。
+    复用 ``DelegationLedger.list_recent``（SQL 已参数绑定）；``limit`` 经
+    ``Query(ge=1, le=200)`` 在 schema 层强制边界，防无界拉取。
     """
     require_admin(request)
     ledger = _get_ledger()
-    limit = max(1, min(200, int(limit)))
     rows = ledger.list_recent(limit=limit)
     return {"status": "ok", "delegations": rows, "count": len(rows)}
 
