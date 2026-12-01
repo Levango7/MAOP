@@ -241,6 +241,49 @@ class DelegateRequest(BaseModel):
     trace_id: str = Field(default="", max_length=64)
 
 
+class DelegationRow(BaseModel):
+    """delegation_ledger 行（只读追溯视图）。extra=allow 容忍动态列。"""
+
+    model_config = {"extra": "allow"}
+
+    delegation_id: str = ""
+    parent_delegation_id: str | None = None
+    delegator: str = ""
+    delegatee_app: str = ""
+    delegatee_subagent: str | None = None
+    task: str = ""
+    scopes: str | None = None      # ledger 存 JSON string
+    approval_state: str = ""
+    status: str = ""
+    artifact_id: str | None = None
+    artifact_owner: str | None = None
+    trace_id: str | None = None
+    timeout: int | None = None
+    depends_on: str | None = None  # JSON string
+    workdir: str | None = None
+    created: str | None = None
+    updated: str | None = None
+
+
+class DelegationListResponse(BaseModel):
+    """GET /api/engine/delegations 响应。"""
+
+    model_config = {"extra": "allow"}
+
+    status: str = "ok"
+    delegations: list[DelegationRow] = Field(default_factory=list)
+    count: int = 0
+
+
+class DelegationDetailResponse(BaseModel):
+    """GET /api/engine/delegations/{id} 响应：单条 + parent 授权链。"""
+
+    model_config = {"extra": "allow"}
+
+    delegation: DelegationRow = Field(default_factory=DelegationRow)
+    chain: list[DelegationRow] = Field(default_factory=list)
+
+
 def _get_ledger() -> Any:
     from maop.core.agent.delegation.ledger import DelegationLedger
     from maop.core.backends.db_utils import get_db_path
@@ -380,7 +423,7 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
     return await _execute_spec(spec, ledger)
 
 
-@router.get("/delegations")
+@router.get("/delegations", response_model=DelegationListResponse)
 @handle_api_errors("Delegation list")
 async def api_delegation_list(request: Request, limit: int = 50) -> dict[str, Any]:
     """委托列表：控制平面追溯，按登记倒序返回最近委托（委托链视图数据面）。
@@ -395,7 +438,7 @@ async def api_delegation_list(request: Request, limit: int = 50) -> dict[str, An
     return {"status": "ok", "delegations": rows, "count": len(rows)}
 
 
-@router.get("/delegations/{delegation_id}")
+@router.get("/delegations/{delegation_id}", response_model=DelegationDetailResponse)
 @handle_api_errors("Delegation query")
 async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, Any]:
     """委托链查询：单条委托 + 沿 parent 链回溯到根的完整授权路径。"""
