@@ -2277,3 +2277,15 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   - 不安全随机数 LOW：非安全场景随机 ⇒ 可接受。
 - **结论**：切片 1–4 改动无新增安全风险；61 findings 逐类分诊全为误报/已防护/已接受，无新增真缺口需修。
 - **覆盖边界（如实）**：normal 档只静态扫描无业务逻辑验证（threatModel/validation/pathAnalysis 全 not_applicable）；deep 档 120s 超时（大项目引擎边界）。不宣称项目安全。
+
+## 审批工作流闭环 — PR #320 合并收口（ZCode，2026-12-03）
+
+- **切片5**：委托链视图从「只读追溯」升级为「可操作治理台」——pending 委托直接批准/拒绝，闭环审批工作流（切片 1–4 的审批前置终于有了 UI 落点）。
+- **后端**：新增 POST /delegate/{id}/reject（拒绝→approval_state=rejected + status=canceled 终态，不执行）；**加固 approve 状态机**（只 pending 可批准，杜绝「重复批准导致重复执行」的真实治理缺陷）；两者挂 response_model。
+- **前端**：DetailDrawer 审批操作区（仅 pending 显示批准/拒绝）；批准调 approve、拒绝经确认对话框调 reject，成功后刷新详情+列表。
+- **测试**：后端 5 钉测（先红后绿：reject pending/404/非pending 409、approve 非pending 409 不重复执行、reject 后 approve 阻断）+ 前端 5 审批测试（共 15 全绿）。
+- **真实栈验证**：pending→approve 真调 kilo 执行(completed+artifact)、approve 非pending 409、reject→canceled、reject 后 approve 409、reject 非pending 409——审批状态机真实贯通。
+- **本机验证**：前端 typecheck/build/vitest 全量/coverage(EXIT 0)/WCAG + 后端端点契约门族28/委托回归30/个人版import/五门 全绿。
+- **CI 坑（已回填记忆，两步）**：① 特性分支 push 不触发 CI（push.branches 只含 main/master/develop），靠 PR 事件；GitHub 偶发 pull_request webhook 不触发 ⇒ 手动 dispatch 确认代码绿；② **但手动 dispatch 的 check 不关联 PR required 门**（gh pr checks 只 Macroscope，required 4 条不在）⇒ PR BLOCKED；**正规解法=close+reopen PR** 重触发 pull_request 事件，required checks 出现在 PR 视角后正常合并（不用 --admin）。
+- **合并**：PR 视角 CI 全绿（close-reopen 后 run 46972787224）后 squash merge commit `6e9a3342`，head `0077dca7`。
+- **trunk 终态**：run `46988211181` 全绿（30 项全 completed，0 失败），#320 超集坐实。
