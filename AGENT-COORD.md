@@ -2262,3 +2262,18 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **合并**：CI 30 项全绿（24 success+6 skipped）后 squash merge commit `9689181a`，head `39726134`。
 - **trunk 终态**：run `46811926333` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#319 超集坐实。
 - **流程纪律**：本次严格按「CI 全绿→合并→trunk 全绿→再推回执」顺序（不踩 #315 合并后早推回执取消 trunk run 的坑）。
+
+## 切片4补独立审查 + 发布前完整安全审计（ZCode，2026-12-02）
+
+- **补独立审查**：subagent 基础设施仍故障（第 5 个 agent 启动后 15 分钟无响应，已停）⇒ 以主会话对照清单审查 + Mimosa 扫描代替，如实标注降级。
+- **Mimosa normal 扫描**（scan-2026-12-02T07-25-27）：覆盖 complete（1615 文件全解析 0 失败），61 findings **全部为既存代码**，切片 1–4 改动文件（engine_router/delegation/spec/ledger/agent_card/Delegations.vue/冒烟脚本）均不在其中。
+- **逐类分诊（读上下文定性，不机械全信）**：
+  - SQL 注入 HIGH：均为「标识符白名单校验（rls.py:86 validate_identifier）/ PRAGMA 无法参数化但值经 int 校验（db_utils.py:124）/ DDL 常量拼接（data.py fts5）/ 列名白名单（subagent_db.py:406）」⇒ 已防护/误报。我的 delegation/ledger SQL 全参数绑定（不在 findings）。
+  - 命令注入 HIGH（sandbox_executor.py:405）：模块未接线（生产零引用）+ 威胁模型说明 + nosec 标注 ⇒ 已接受。
+  - 硬编码凭据 HIGH：dist-enterprise 为构建产物（示例 key）、credential_vault 为枚举类型标签（OAUTH_TOKEN="oauth_token"）⇒ 误报。
+  - 路径穿越 HIGH：scripts/migrations 含 ../，操作者即信任边界 ⇒ 已接受。
+  - SSRF HIGH：scripts/mcp，操作者信任边界 ⇒ 已接受。
+  - 跨文件污点 MEDIUM ×2：一指向不存在文件、一为 Docker secrets 环境变量读取 ⇒ 误报。
+  - 不安全随机数 LOW：非安全场景随机 ⇒ 可接受。
+- **结论**：切片 1–4 改动无新增安全风险；61 findings 逐类分诊全为误报/已防护/已接受，无新增真缺口需修。
+- **覆盖边界（如实）**：normal 档只静态扫描无业务逻辑验证（threatModel/validation/pathAnalysis 全 not_applicable）；deep 档 120s 超时（大项目引擎边界）。不宣称项目安全。
