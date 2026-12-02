@@ -32,6 +32,14 @@ export const messages = {
 
     // ── Actions ───────────────────────────────────────────────────
     'view.delegations.action.chain': 'Chain',
+    'view.delegations.action.approve': 'Approve',
+    'view.delegations.action.reject': 'Reject',
+    'view.delegations.action.approving': 'Approving…',
+    'view.delegations.action.rejecting': 'Rejecting…',
+    'view.delegations.action.approveSuccess': 'Delegation approved and dispatched',
+    'view.delegations.action.rejectSuccess': 'Delegation rejected',
+    'view.delegations.action.failed': 'Action failed',
+    'view.delegations.action.confirmReject': 'Reject this delegation? This cannot be undone.',
 
     // ── Detail drawer ─────────────────────────────────────────────
     'view.delegations.detail.title': 'Delegation Detail',
@@ -88,6 +96,14 @@ export const messages = {
 
     // ── Actions ───────────────────────────────────────────────────
     'view.delegations.action.chain': '授权链',
+    'view.delegations.action.approve': '批准',
+    'view.delegations.action.reject': '拒绝',
+    'view.delegations.action.approving': '批准中…',
+    'view.delegations.action.rejecting': '拒绝中…',
+    'view.delegations.action.approveSuccess': '委托已批准并派发',
+    'view.delegations.action.rejectSuccess': '委托已拒绝',
+    'view.delegations.action.failed': '操作失败',
+    'view.delegations.action.confirmReject': '确认拒绝该委托？此操作不可撤销。',
 
     // ── Detail drawer ─────────────────────────────────────────────
     'view.delegations.detail.title': '委托详情',

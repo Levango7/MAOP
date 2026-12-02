@@ -110,6 +110,18 @@
           </dl>
         </section>
 
+        <!-- Approval actions (only while pending approval) -->
+        <section v-if="detail.approval_state === 'pending'" class="dd__section dd-actions">
+          <button class="btn-primary" type="button" :disabled="!!actionBusy" @click="doApprove">
+            <AppIcon name="check" :size="14" />
+            <span>{{ actionBusy === 'approve' ? t('view.delegations.action.approving') : t('view.delegations.action.approve') }}</span>
+          </button>
+          <button class="btn-danger" type="button" :disabled="!!actionBusy" @click="doReject">
+            <AppIcon name="x" :size="14" />
+            <span>{{ actionBusy === 'reject' ? t('view.delegations.action.rejecting') : t('view.delegations.action.reject') }}</span>
+          </button>
+        </section>
+
         <!-- Authorization chain (root → current) -->
         <section class="dd__section">
           <h4 class="dd__h">{{ t('view.delegations.detail.section.chain') }}</h4>
@@ -163,6 +175,8 @@
 import { ref, onMounted } from 'vue';
 import { useApiStore } from '../stores/api.js';
 import { useI18n } from '../i18n';
+import { useToast } from '../composables/useToast.js';
+import { useConfirm } from '../composables/useConfirm.js';
 import ListPageLayout from '../components/ListPageLayout.vue';
 import AppIcon from '../components/AppIcon.vue';
 import Card from '../components/Card.vue';
@@ -173,6 +187,8 @@ import DetailDrawer from '../components/DetailDrawer.vue';
 
 const api = useApiStore();
 const { t } = useI18n();
+const toast = useToast();
+const { showConfirm } = useConfirm();
 
 // ── List state ────────────────────────────────────────────────────
 const loading = ref(false);
@@ -241,6 +257,44 @@ function closeDetail() {
   chain.value = [];
   events.value = [];
   eventsError.value = '';
+}
+
+// ── Approval actions (pending → approved / rejected) ──────────────
+const actionBusy = ref('');
+
+async function doApprove() {
+  if (!detail.value) return;
+  actionBusy.value = 'approve';
+  try {
+    await api.post(`/api/engine/delegate/${encodeURIComponent(detail.value.delegation_id)}/approve`);
+    toast.success(t('view.delegations.action.approveSuccess'));
+    await openDetail(detail.value);
+    await loadList();
+  } catch (err) {
+    toast.error((err && err.message) || t('view.delegations.action.failed'));
+  } finally {
+    actionBusy.value = '';
+  }
+}
+
+async function doReject() {
+  if (!detail.value) return;
+  const ok = await showConfirm({
+    message: t('view.delegations.action.confirmReject'),
+    tone: 'danger',
+  });
+  if (!ok) return;
+  actionBusy.value = 'reject';
+  try {
+    await api.post(`/api/engine/delegate/${encodeURIComponent(detail.value.delegation_id)}/reject`);
+    toast.success(t('view.delegations.action.rejectSuccess'));
+    await openDetail(detail.value);
+    await loadList();
+  } catch (err) {
+    toast.error((err && err.message) || t('view.delegations.action.failed'));
+  } finally {
+    actionBusy.value = '';
+  }
 }
 
 // ── Formatters ────────────────────────────────────────────────────
@@ -378,6 +432,27 @@ onMounted(() => {
 .dd__field--wide { grid-column: 1 / -1; }
 .dd__field dt { font-size: var(--fs-xs); color: var(--text-muted); }
 .dd__field dd { margin: 0; font-size: var(--fs-sm); color: var(--text); word-break: break-word; }
+
+/* approval actions */
+.dd-actions { flex-direction: row; gap: var(--sp-3); }
+.btn-primary {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  background: var(--brand); color: var(--brand-contrast);
+  border: none; border-radius: var(--r-md);
+  padding: 7px var(--sp-4); font-size: var(--fs-sm); font-weight: 600;
+  cursor: pointer; transition: opacity var(--motion) var(--ease);
+}
+.btn-primary:hover { opacity: .9; }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-danger {
+  display: inline-flex; align-items: center; gap: var(--sp-1);
+  background: var(--fail); color: var(--brand-contrast);
+  border: none; border-radius: var(--r-md);
+  padding: 7px var(--sp-4); font-size: var(--fs-sm); font-weight: 600;
+  cursor: pointer; transition: opacity var(--motion) var(--ease);
+}
+.btn-danger:hover { opacity: .9; }
+.btn-danger:disabled { opacity: .5; cursor: not-allowed; }
 
 /* authorization chain */
 .dd-chain { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }

@@ -172,3 +172,49 @@ def test_delegation_list_limit_clamped(harness) -> None:
     data = resp.json()
     assert data["count"] == 2
     assert len(data["delegations"]) == 2
+
+
+# ── 审批工作流闭环（reject + approve 状态机加固）─────────────────
+
+
+def test_reject_pending_delegation(harness) -> None:
+    client, ledger, engine = harness
+    did = client.post("/api/engine/delegate", json=_body(scopes=[])).json()["delegation_id"]
+    resp = client.post(f"/api/engine/delegate/{did}/reject")
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["status"] == "rejected"
+    row = ledger.get(did)
+    assert row["approval_state"] == "rejected"
+    assert row["status"] == "canceled"
+    assert engine.calls == 0  # 拒绝不执行
+
+
+def test_reject_not_found(harness) -> None:
+    client, _, _ = harness
+    resp = client.post("/api/engine/delegate/no-such-id/reject")
+    assert resp.status_code == 404
+
+
+def test_reject_non_pending_conflict(harness) -> None:
+    client, _, _ = harness
+    did = client.post("/api/engine/delegate", json=_body()).json()["delegation_id"]
+    resp = client.post(f"/api/engine/delegate/{did}/reject")
+    assert resp.status_code == 409
+
+
+def test_approve_non_pending_conflict(harness) -> None:
+    client, _, engine = harness
+    did = client.post("/api/engine/delegate", json=_body()).json()["delegation_id"]
+    calls_before = engine.calls
+    resp = client.post(f"/api/engine/delegate/{did}/approve")
+    assert resp.status_code == 409
+    assert engine.calls == calls_before  # 不得重复执行
+
+
+def test_reject_then_approve_blocked(harness) -> None:
+    client, _, engine = harness
+    did = client.post("/api/engine/delegate", json=_body(scopes=[])).json()["delegation_id"]
+    client.post(f"/api/engine/delegate/{did}/reject")
+    resp = client.post(f"/api/engine/delegate/{did}/approve")
+    assert resp.status_code == 409
+    assert engine.calls == 0  # 拒绝后不得再批准执行

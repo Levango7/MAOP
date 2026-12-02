@@ -284,6 +284,15 @@ class DelegationDetailResponse(BaseModel):
     chain: list[DelegationRow] = Field(default_factory=list)
 
 
+class DelegationActionResponse(BaseModel):
+    """approve/reject 响应（extra=allow 容忍 result 等附加字段）。"""
+
+    model_config = {"extra": "allow"}
+
+    status: str = ""
+    delegation_id: str = ""
+
+
 def _get_ledger() -> Any:
     from maop.core.agent.delegation.ledger import DelegationLedger
     from maop.core.backends.db_utils import get_db_path
@@ -393,7 +402,7 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
     return await _execute_spec(spec, ledger)
 
 
-@router.post("/delegate/{delegation_id}/approve")
+@router.post("/delegate/{delegation_id}/approve", response_model=DelegationActionResponse)
 @handle_api_errors("Delegate approve")
 async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str, Any]:
     """人工审批通过后执行委托（从账本重建规格）。"""
@@ -406,6 +415,13 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
     row = ledger.get(delegation_id)
     if row is None:
         raise HTTPException(status_code=404, detail="delegation not found")
+    # 状态机加固：只有 pending（待审批）的委托可被批准——completed/canceled/
+    # not_required 的一律 409，杜绝「重复批准导致重复执行」。
+    if row["approval_state"] != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"delegation is not pending approval (state={row['approval_state']})",
+        )
     ledger.set_approval(delegation_id, "approved")
     spec = DelegationSpec(
         delegation_id=row["delegation_id"],
@@ -421,6 +437,29 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
         trace_id=row["trace_id"] or "",
     )
     return await _execute_spec(spec, ledger)
+
+
+@router.post("/delegate/{delegation_id}/reject", response_model=DelegationActionResponse)
+@handle_api_errors("Delegate reject")
+async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str, Any]:
+    """人工拒绝待审批委托：approval_state=rejected + status=canceled（终态），不执行。
+
+    与 approve 对称，同样只允许 pending（待审批）状态——已批准/已完成/已拒绝
+    的一律 409，保证审批状态机单向、不可回绕。
+    """
+    require_admin(request)
+    ledger = _get_ledger()
+    row = ledger.get(delegation_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="delegation not found")
+    if row["approval_state"] != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail=f"delegation is not pending approval (state={row['approval_state']})",
+        )
+    ledger.set_approval(delegation_id, "rejected")
+    ledger.mark_status(delegation_id, "canceled")
+    return {"status": "rejected", "delegation_id": delegation_id}
 
 
 @router.get("/delegations", response_model=DelegationListResponse)

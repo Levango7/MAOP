@@ -12,6 +12,12 @@ import { mount, flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import Delegations from '../views/Delegations.vue';
 
+// Mock the confirm dialog composable so reject flows can be driven deterministically.
+const { mockShowConfirm } = vi.hoisted(() => ({ mockShowConfirm: vi.fn() }));
+vi.mock('../composables/useConfirm.js', () => ({
+  useConfirm: () => ({ showConfirm: mockShowConfirm }),
+}));
+
 const mountOptions = {
   global: {
     stubs: {
@@ -51,6 +57,8 @@ describe('Delegations.vue', () => {
     originalFetch = global.fetch;
     global.__VITEST__ = true;
     if (typeof window !== 'undefined') window.__VITEST__ = true;
+    mockShowConfirm.mockReset();
+    mockShowConfirm.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -252,6 +260,89 @@ describe('Delegations.vue', () => {
     const wrapper = await mountView();
     expect(wrapper.find('.delegations-view').exists()).toBe(true);
     expect(wrapper.text()).toContain('Failed to load delegations');
+    wrapper.unmount();
+  });
+
+  // ── Approval actions (pending → approved / rejected) ─────────────
+
+  function pendingRoutes() {
+    const pendingRow = producerRow({ delegation_id: 'd-pending', approval_state: 'pending', status: 'compiled' });
+    return defaultRoutes({
+      '/api/engine/delegations?limit=100': { status: 'ok', delegations: [pendingRow], count: 1 },
+      '/api/engine/delegations/d-pending': { delegation: pendingRow, chain: [pendingRow] },
+      '/api/runs/d-pending': { status: 'ok', data: { events: [] } },
+      '/api/engine/delegate/d-pending/approve': { status: 'ok', delegation_id: 'd-pending' },
+      '/api/engine/delegate/d-pending/reject': { status: 'rejected', delegation_id: 'd-pending' },
+    });
+  }
+
+  async function openPendingDetail(wrapper) {
+    await wrapper.find('button[aria-label="Chain"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+  }
+
+  it('shows approve/reject buttons only while pending approval', async () => {
+    mockFetch(pendingRoutes());
+    const wrapper = await mountView();
+    await openPendingDetail(wrapper);
+    const actions = document.querySelector('.dd-actions');
+    expect(actions).toBeTruthy();
+    expect(actions.textContent).toContain('Approve');
+    expect(actions.textContent).toContain('Reject');
+    wrapper.unmount();
+  });
+
+  it('hides approval actions for non-pending delegations', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': { status: 'ok', delegations: [producerRow()], count: 1 },
+      '/api/engine/delegations/d-1': { delegation: producerRow(), chain: [producerRow()] },
+      '/api/runs/d-1': { status: 'ok', data: { events: [] } },
+    }));
+    const wrapper = await mountView();
+    await wrapper.find('button[aria-label="Chain"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(document.querySelector('.dd-actions')).toBeNull();
+    wrapper.unmount();
+  });
+
+  it('calls the approve endpoint on approve', async () => {
+    const calls = mockFetch(pendingRoutes());
+    const wrapper = await mountView();
+    await openPendingDetail(wrapper);
+    const approveBtn = [...document.querySelectorAll('.dd-actions button')].find((b) => b.textContent.includes('Approve'));
+    await approveBtn.click();
+    await flushPromises();
+    const approveCall = calls.find((c) => c.url === '/api/engine/delegate/d-pending/approve');
+    expect(approveCall).toBeTruthy();
+    expect(approveCall.method).toBe('POST');
+    wrapper.unmount();
+  });
+
+  it('calls the reject endpoint only after confirm', async () => {
+    const calls = mockFetch(pendingRoutes());
+    const wrapper = await mountView();
+    await openPendingDetail(wrapper);
+    const rejectBtn = [...document.querySelectorAll('.dd-actions button')].find((b) => b.textContent.includes('Reject'));
+    await rejectBtn.click();
+    await flushPromises();
+    expect(mockShowConfirm).toHaveBeenCalled();
+    const rejectCall = calls.find((c) => c.url === '/api/engine/delegate/d-pending/reject');
+    expect(rejectCall).toBeTruthy();
+    wrapper.unmount();
+  });
+
+  it('does not call reject when the confirm is cancelled', async () => {
+    mockShowConfirm.mockResolvedValue(false);
+    const calls = mockFetch(pendingRoutes());
+    const wrapper = await mountView();
+    await openPendingDetail(wrapper);
+    const rejectBtn = [...document.querySelectorAll('.dd-actions button')].find((b) => b.textContent.includes('Reject'));
+    await rejectBtn.click();
+    await flushPromises();
+    expect(mockShowConfirm).toHaveBeenCalled();
+    expect(calls.find((c) => c.url === '/api/engine/delegate/d-pending/reject')).toBeFalsy();
     wrapper.unmount();
   });
 });
