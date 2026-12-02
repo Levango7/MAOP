@@ -35,9 +35,10 @@ sys.path.insert(0, str(_PY_DIR))
 _TMP = tempfile.mkdtemp(prefix="maop-delegation-e2e-")
 os.environ["MAOP_DATA_DIR"] = _TMP
 
-import maop.engine_utils as _eu
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+
+import maop.engine_utils as _eu
 from maop.dashboard.routers import engine_router, runs
 
 
