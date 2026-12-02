@@ -2252,3 +2252,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **合并**：CI 30 项全绿（24 success+6 skipped）后 squash merge commit `6ecdc043`，head `c438e3f3`。
 - **trunk 终态**：run `46564350307` rerun 后全绿（30 项全 completed，26 success+4 skipped，0 失败），#315 超集坐实。**流程坑（已回填记忆）**：合并后太早推 docs-only 回执（ae2e797d）触发 ci.yml 取消正在跑的代码 trunk run（12 cancelled + merge gate 级联 failure，第三态非代码红），`gh run rerun --failed` 补跑后全绿；正确顺序=先等代码 trunk 全绿再推回执。
 - **遗留观察项（非阻断，与既有端点同口径）**：列表无 tenant 过滤（与 /delegations/{id}、/runs/{trace_id} 同为 admin 全局追溯）；task/workdir 管理员可见（与 Audit 同口径）。
+
+## 委托链数据流端到端冒烟归档 — PR #319 合并收口（ZCode，2026-12-02）
+
+- **切片4收尾**：归档可复跑真实栈端到端冒烟脚本（py/scripts/delegation_e2e_smoke.py），固化「委托→列表→授权链→生命周期事件」数据流验证。
+- **真实栈**：真实 engine（_default_step_executor + Dispatcher(ConfigLoader.load())）+ 真实 DelegationLedger + 真实 run_events + 真调 agent CLI（默认 kilo 免费通道）；仅 admin 注入与 HTTP 传输层为测试便利。本机两次真跑通过：委托 completed + 产物哈希、列表 count=1、授权链可回溯、三个生命周期事件（spec_compiled/dispatched/artifact_recorded）齐全。
+- **DB 隔离**：MAOP_DATA_DIR=临时目录（get_db_path 读它），不设 MAOP_ROOT_DIR（那会误改 find_project_root 致 config/agents.yaml 找不到——首跑踩到已修）。
+- **import 判据真因纠正**：CI 与本机 ruff 同为 0.17.6，I001 判据差真因是 **cwd 不同**（CI 在 py/ 下跑、maop 被识别为 first-party；仓根跑则 maop 与 fastapi 混排）⇒ 本机 ruff 一律 `cd py && ruff check --config pyproject.toml`（CI 确切 cwd+命令）。
+- **合并**：CI 30 项全绿（24 success+6 skipped）后 squash merge commit `9689181a`，head `39726134`。
+- **trunk 终态**：run `46811926333` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#319 超集坐实。
+- **流程纪律**：本次严格按「CI 全绿→合并→trunk 全绿→再推回执」顺序（不踩 #315 合并后早推回执取消 trunk run 的坑）。
