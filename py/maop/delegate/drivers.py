@@ -14,7 +14,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 import re
 import shlex
 import shutil
@@ -23,17 +22,17 @@ import time
 from pathlib import Path
 from typing import Any
 
-from maop.core.agent.delegation.depth import next_depth_env
 from maop.core.agent.usage_protocol import parse_usage_line
 from maop.core.reliability.error_schema import MaopResult, new_result
 from maop.delegate.cli_invocation import discard_usage_dir, prepare_argv, resolve_usage
+from maop.delegate.env_policy import build_agent_env, record_env_policy
 from maop.delegate.models import AgentConfig, _escape_for_cmd, _escape_for_ps_command
 
 logger = logging.getLogger(__name__)
 
 
 def _agent_env(config: AgentConfig) -> dict[str, str]:
-    """Agent 级环境变量：``config.env`` 叠加在进程环境之上（agent 侧优先）。
+    """Agent 级环境变量（构造逻辑见 ``maop.delegate.env_policy``）。
 
     返回的环境**总是**包含 ``MAOP_DELEGATION_DEPTH``（父深度 + 1）：
     CLI agent 可能再次进入 ``maop run``，而新进程的进程内计数从零开始；
@@ -45,12 +44,11 @@ def _agent_env(config: AgentConfig) -> dict[str, str]:
     全都忽略它 —— 同一个 agent 配置走适配器生效、走 delegate 静默失效。现补齐，
     合并口径与既有 4 处保持一致。
 
-    注意这里**不缩减**继承面（仍以进程环境为底）：agent CLI 普遍依赖
-    PATH/HOME 等基础变量，砍掉会直接打挂现网 agent。收窄继承面是独立的安全议题，
-    需要单独评估与回归，不在本改动范围内。
+    ADR-031：环境构造收敛到 ``env_policy``，默认仍是"完整继承"（不缩减继承面，
+    agent CLI 普遍依赖 PATH/HOME 等基础变量，砍掉会直接打挂现网 agent）；
+    严格模式是**可选**收紧能力（``MAOP_ENV_STRICT=1``）。
     """
-    merged = {**os.environ, **config.env} if config.env else None
-    return next_depth_env(merged)
+    return build_agent_env(config)
 
 
 async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
@@ -97,12 +95,16 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
     start = time.monotonic()
     proc = None
     try:
+        _env = _agent_env(config)
+        # ADR-031：把"给了外部 CLI 什么环境"记进 run.policy（只记变量名）。
+        record_env_policy(trace_id, config.name, _env)
         proc = await asyncio.create_subprocess_exec(
             base_cmd, *pre_args, *cli_args,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
-            env=_agent_env(config),
+            env=_env,
         )
 
         if streamer is not None:
@@ -209,6 +211,7 @@ async def _run_wrapper(config: AgentConfig, prompt: str, timeout: int,
 
         proc = await asyncio.create_subprocess_exec(
             *args,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
@@ -369,6 +372,7 @@ async def _run_powershell(config: AgentConfig, prompt: str, timeout: int,
         proc = await asyncio.create_subprocess_exec(
             ps_bin, "-NoProfile", "-Command",
             full_command,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
@@ -466,6 +470,7 @@ async def _run_cmd(config: AgentConfig, prompt: str, timeout: int,
     try:
         proc = await asyncio.create_subprocess_exec(
             "cmd", "/c", *cmd_args,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
@@ -589,6 +594,7 @@ async def _run_python(config: AgentConfig, prompt: str, timeout: int,
     try:
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", cli, *extra_args,
+            stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,

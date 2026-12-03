@@ -6,7 +6,8 @@
 
 本文件有两层，缺一不可：
 
-* **策略层**：开关语义（默认关 = 不改变行为）、deny/ask/异常一律 fail-closed、钩子否决。
+* **策略层**：开关语义（**默认开** = ADR-031 之后；`MAOP_PERMISSION_ENFORCE=0` 可关闭）、
+  无规则命中 = 放行并记账（implicit）、deny/ask/异常一律 fail-closed、钩子否决。
 * **接线层**：`Dispatcher.dispatch` 真的会调用它，且在门拒绝时**根本不进入
   `_dispatch_impl`**（= 不落任何 driver / 子进程）。只测策略层的话，把 dispatch 里那几行
   删掉照样全绿 —— 本仓栽过同形的坑（函数对但没人调用）。
@@ -57,12 +58,11 @@ def _gate(**kw):
 # ── 策略层 ───────────────────────────────────────────────────────────
 
 
-def test_gate_is_inert_by_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    """默认（未设 MAOP_PERMISSION_ENFORCE）门挂载但不改变行为。
+def test_gate_is_bypassed_when_enforcement_is_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """逃生舱：``MAOP_PERMISSION_ENFORCE=0`` 时门完全不动任何行为。
 
-    这条是"不把产品打死"的保证：`PermissionManager` 的无匹配规则默认是 `ask`
-    （= 挂起待批准 ⇒ 拒绝），若默认就启用，开箱即用（个人版、零规则）的**所有**
-    派发都会被拒。实测依据见 `core/security/permission.py` 的默认返回。
+    ADR-031（2026-12-01）把默认改成了"门默认开"，但**必须**保留一键回退：
+    显式 deny 规则会在升级后立即生效，没有逃生舱就等于把用户锁死。
     """
     _set_enforce(monkeypatch, False)
     # 即便存在一条 deny 规则，关闭时也必须放行（门不动任何行为）
@@ -116,29 +116,37 @@ def test_gate_allows_when_rule_allows(monkeypatch: pytest.MonkeyPatch) -> None:
     assert _gate(permission_manager=_FakePM("allow")) is None
 
 
-def test_gate_is_fail_closed_when_no_rule_matches(monkeypatch: pytest.MonkeyPatch) -> None:
-    """真实 PermissionManager：无匹配规则 = ask = 拒绝。
+def test_gate_allows_by_default_when_no_rule_matches(monkeypatch: pytest.MonkeyPatch) -> None:
+    """真实 PermissionManager：无匹配规则 = **放行（隐式）**，不是拒绝。
 
-    这条同时是**启用前的说明书**：置 `MAOP_PERMISSION_ENFORCE=1` 之前必须先给要用的
-    agent 加 allow 规则，否则第一批派发会全被拒。
+    ADR-031（2026-12-01）改了默认语义：原先"无匹配规则 → ask → 拒绝"会让
+    "权限门默认开"等同于"开箱即用的派发全被拒"（实测：门默认开时
+    ``tests/test_budget_gate.py`` 5 个用例由期望 -6 变成 126 全红）。
+    现在"能否被派发"交回 agent 解析层（未注册/未安装 → not found），
+    权限门只管"允许做什么动作"：无规则 = 放行，但**必须记账**（implicit）。
     """
     _set_enforce(monkeypatch, True)
     from maop.core.security.permission import PermissionManager
 
     pm = PermissionManager(root_dir=".")
-    blocked = _gate(agent="never-configured-agent", permission_manager=pm)
-    assert blocked is not None and blocked.exit_code == PERMISSION_DENIED_EXIT_CODE
-    assert "pending human approval" in (blocked.error or "")
+    assert _gate(agent="never-configured-agent", permission_manager=pm) is None
+    # 语义断言：无规则命中时判定为 allow + implicit（便于审计区分"规则允许"与"默认允许"）
+    check = pm.check(agent="never-configured-agent", action="execute")
+    assert check.decision == "allow"
+    assert check.implicit is True
 
 
 def test_gate_allows_after_an_allow_rule_is_added(monkeypatch: pytest.MonkeyPatch) -> None:
-    """补上 allow 规则后同一 agent 放行 —— 证明上一条不是"永远拒绝"。"""
+    """补上 allow 规则后同一 agent 放行 —— 证明上一条不是"永远放行"。"""
     _set_enforce(monkeypatch, True)
     from maop.core.security.permission import PermissionManager
 
     pm = PermissionManager(root_dir=".")
     pm.add_rule(agent="configured-agent", action="*", decision="allow", reason="seed")
     assert _gate(agent="configured-agent", permission_manager=pm) is None
+    check = pm.check(agent="configured-agent", action="*")
+    assert check.decision == "allow"
+    assert check.implicit is False  # 显式规则命中，不是隐式放行
 
 
 def test_rule_action_matches_the_routing_key_not_the_agent(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -151,7 +159,7 @@ def test_rule_action_matches_the_routing_key_not_the_agent(monkeypatch: pytest.M
     _set_enforce(monkeypatch, True)
     from maop.core.security.permission import PermissionManager
 
-    pm = PermissionManager(root_dir=".")
+    pm = PermissionManager(root_dir=".", default_decision="ask")
     pm.add_rule(
         agent="rk-agent", action="code.generate", decision="allow", reason="按 routing_key 放行",
     )
@@ -171,7 +179,7 @@ def test_default_action_is_execute_when_routing_key_empty(monkeypatch: pytest.Mo
     _set_enforce(monkeypatch, True)
     from maop.core.security.permission import PermissionManager
 
-    pm = PermissionManager(root_dir=".")
+    pm = PermissionManager(root_dir=".", default_decision="ask")
     pm.add_rule(agent="nokey-agent", action="execute", decision="allow", reason="默认动作放行")
 
     assert _gate(agent="nokey-agent", routing_key="", permission_manager=pm) is None
