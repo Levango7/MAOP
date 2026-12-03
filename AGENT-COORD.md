@@ -2289,3 +2289,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI 坑（已回填记忆，两步）**：① 特性分支 push 不触发 CI（push.branches 只含 main/master/develop），靠 PR 事件；GitHub 偶发 pull_request webhook 不触发 ⇒ 手动 dispatch 确认代码绿；② **但手动 dispatch 的 check 不关联 PR required 门**（gh pr checks 只 Macroscope，required 4 条不在）⇒ PR BLOCKED；**正规解法=close+reopen PR** 重触发 pull_request 事件，required checks 出现在 PR 视角后正常合并（不用 --admin）。
 - **合并**：PR 视角 CI 全绿（close-reopen 后 run 46972787224）后 squash merge commit `6e9a3342`，head `0077dca7`。
 - **trunk 终态**：run `46988211181` 全绿（30 项全 completed，0 失败），#320 超集坐实。
+
+## 多步委托 DAG — PR #321 合并收口（ZCode，2026-12-03）
+
+- **切片6**：把「单步委托」升级成「多步委托编排」——多个 DelegationSpec 节点经 depends_on 组成 DAG，整链审批后按拓扑执行、节点间数据流贯通（此前 /delegate 单步、/run-distributed 多步是两套）。
+- **数据模型**：DelegationSpec 加 dag_id/node_id（同 DAG 节点共享 dag_id，node_id 供 depends_on/模板 {{node_id}} 引用；单步委托为空，向后兼容）；DelegationLedger DDL 加两列 + 旧库 ALTER 幂等升级 + list_by_dag。
+- **端点**：POST /delegate-dag（节点唯一性/依赖引用校验 + 整链审批前置，任一节点 scopes 空→整链 pending 不执行）+ /delegate-dag/{dag_id}/approve（仅 pending 节点审批后拓扑执行）+ GET /delegate-dags/{dag_id}（整链查询）。
+- **_execute_dag**：按 StepResult.id 映射回节点，部分失败如实登记 failed，不整链谎报成功。
+- **测试**：8 条 DAG 钉测（整链审批前置/all-scoped 执行/重复 node_id 400/未知依赖 400/未知 agent 400/approve 执行/查询/404）+ 委托全回归 38 + engine 全回归 110。
+- **真实栈验证**：两节点 DAG（plan→exec 真调 kilo）拓扑执行两节点 completed + 产物 hash；**关键证据 plan/exec 的 artifact 相同** ⇒ exec 复述了 plan token ⇒ 数据流 {{plan}} 注入真实贯通；整链审批 pending→approve→completed。
+- **合并**：PR 事件 CI 正常触发（本次无需 close-reopen）全绿后 squash merge commit `6b66364d`，head `2bb0d5a9`。
+- **trunk 终态**：run `47017599535` 全绿（30 项全 completed，0 失败），#321 超集坐实。
