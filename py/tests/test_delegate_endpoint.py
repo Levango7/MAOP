@@ -21,10 +21,11 @@ from maop.dashboard.routers import engine_router
 
 
 class _FakeResult:
-    def __init__(self) -> None:
+    def __init__(self, steps: list[Any] | None = None) -> None:
         self.success = True
         self.trace_id = "t-delegate"
-        self.steps = [SimpleNamespace(output="report-body", error="")]
+        # 每步带 id + exit_code（_execute_dag 按 StepResult.id 映射回节点）。
+        self.steps = steps or [SimpleNamespace(id="step", output="report", error="", exit_code=0)]
 
     def model_dump(self) -> dict[str, Any]:
         return {"success": True, "trace_id": self.trace_id}
@@ -36,7 +37,12 @@ class _FakeEngine:
 
     async def run(self, **kwargs: Any) -> _FakeResult:
         self.calls += 1
-        return _FakeResult()
+        steps = kwargs.get("steps") or []
+        step_results = [
+            SimpleNamespace(id=s.id, output=f"{s.id}-out", error="", exit_code=0)
+            for s in steps
+        ]
+        return _FakeResult(step_results)
 
 
 @pytest.fixture
@@ -218,3 +224,105 @@ def test_reject_then_approve_blocked(harness) -> None:
     resp = client.post(f"/api/engine/delegate/{did}/approve")
     assert resp.status_code == 409
     assert engine.calls == 0  # 拒绝后不得再批准执行
+
+
+# ── 多步委托 DAG（切片6）──────────────────────────────────────
+
+
+def _node(node_id: str, **kw: Any) -> dict[str, Any]:
+    base = {
+        "node_id": node_id, "delegatee_app": "kilo",
+        "task": f"task-{node_id}", "scopes": ["read"],
+    }
+    base.update(kw)
+    return base
+
+
+def _dag_body(nodes: list[dict[str, Any]], **kw: Any) -> dict[str, Any]:
+    base = {"delegator": "zcode", "nodes": nodes}
+    base.update(kw)
+    return base
+
+
+def test_delegate_dag_pending_when_any_node_needs_approval(harness) -> None:
+    client, ledger, engine = harness
+    resp = client.post("/api/engine/delegate-dag", json=_dag_body([
+        _node("a", scopes=["read"]),
+        _node("b", scopes=[]),  # 未声明权限 → 整链需审批
+    ]))
+    data = resp.json()
+    assert data["status"] == "pending_approval"
+    assert len(data["nodes"]) == 2
+    assert engine.calls == 0
+    rows = ledger.list_by_dag(data["dag_id"])
+    assert all(r["status"] == "compiled" for r in rows)
+    assert [r["approval_state"] for r in rows] == ["not_required", "pending"]
+
+
+def test_delegate_dag_executes_when_all_scoped(harness) -> None:
+    client, ledger, engine = harness
+    resp = client.post("/api/engine/delegate-dag", json=_dag_body([
+        _node("plan"),
+        _node("exec", depends_on=["plan"]),
+    ]))
+    data = resp.json()
+    assert data["status"] == "ok", data
+    assert engine.calls == 1  # 整个 DAG 一次 engine.run
+    rows = ledger.list_by_dag(data["dag_id"])
+    assert [r["node_id"] for r in rows] == ["plan", "exec"]
+    assert all(r["status"] == "completed" for r in rows)
+    assert all(r["artifact_owner"] == "kilo" for r in rows)
+    assert rows[0]["artifact_id"] != ""  # 产物 hash 已登记
+
+
+def test_delegate_dag_duplicate_node_rejected(harness) -> None:
+    client, _, _ = harness
+    resp = client.post("/api/engine/delegate-dag", json=_dag_body([_node("a"), _node("a")]))
+    assert resp.status_code == 400
+
+
+def test_delegate_dag_unknown_dependency_rejected(harness) -> None:
+    client, _, _ = harness
+    resp = client.post("/api/engine/delegate-dag", json=_dag_body([
+        _node("a", depends_on=["ghost"]),
+    ]))
+    assert resp.status_code == 400
+
+
+def test_delegate_dag_unknown_agent_rejected(harness) -> None:
+    client, _, _ = harness
+    resp = client.post("/api/engine/delegate-dag", json=_dag_body([
+        _node("a", delegatee_app="no-such-app"),
+    ]))
+    assert resp.status_code == 400
+
+
+def test_delegate_dag_approve_executes(harness) -> None:
+    client, ledger, engine = harness
+    dag_id = client.post(
+        "/api/engine/delegate-dag", json=_dag_body([_node("a", scopes=[])])
+    ).json()["dag_id"]
+    assert engine.calls == 0
+    resp = client.post(f"/api/engine/delegate-dag/{dag_id}/approve")
+    data = resp.json()
+    assert data["status"] == "ok", data
+    assert engine.calls == 1
+    rows = ledger.list_by_dag(dag_id)
+    assert rows[0]["status"] == "completed"
+    assert rows[0]["approval_state"] == "approved"
+
+
+def test_delegate_dag_query(harness) -> None:
+    client, _, _ = harness
+    dag_id = client.post("/api/engine/delegate-dag", json=_dag_body([_node("a")])).json()["dag_id"]
+    resp = client.get(f"/api/engine/delegate-dags/{dag_id}")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["dag_id"] == dag_id
+    assert len(data["nodes"]) == 1
+
+
+def test_delegate_dag_not_found(harness) -> None:
+    client, _, _ = harness
+    resp = client.get("/api/engine/delegate-dags/no-such-dag")
+    assert resp.status_code == 404

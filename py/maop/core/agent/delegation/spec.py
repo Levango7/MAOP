@@ -32,6 +32,10 @@ class DelegationSpec(BaseModel):
     parent_delegation_id: str = ""  # 委托链父节点（空 = 根委托）
     workdir: str = ""
     trace_id: str = ""
+    # 多步委托 DAG：同一 DAG 的所有节点共享 dag_id；node_id 是 DAG 内的
+    # 节点名（供 depends_on / 模板 {{node_id}} 引用）。单步委托两者均为空。
+    dag_id: str = ""
+    node_id: str = ""
 
     def requires_approval(self) -> bool:
         """是否需要 human_proxy 审批（显式声明或 scopes 为空时的保守默认）。

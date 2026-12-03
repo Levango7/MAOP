@@ -293,6 +293,38 @@ class DelegationActionResponse(BaseModel):
     delegation_id: str = ""
 
 
+class DelegationDAGNode(BaseModel):
+    """委托 DAG 内的一个节点（一步委托）。"""
+
+    node_id: str = Field(..., min_length=1, max_length=100)
+    delegatee_app: str = Field(..., max_length=100)
+    delegatee_subagent: str = Field(default="", max_length=100)
+    task: str = ""
+    scopes: list[str] = Field(default_factory=list)
+    depends_on: list[str] = Field(default_factory=list)
+    timeout: int = Field(default=300, ge=1)
+
+
+class DelegationDAGRequest(BaseModel):
+    """POST /api/engine/delegate-dag 请求：一个多步委托 DAG。"""
+
+    delegator: str = Field(default="external", max_length=100)
+    nodes: list[DelegationDAGNode] = Field(..., min_length=1, max_length=50)
+    workdir: str = Field(default="", max_length=500)
+    trace_id: str = Field(default="", max_length=64)
+
+
+class DelegationDAGResponse(BaseModel):
+    """委托 DAG 提交/审批/查询响应。"""
+
+    model_config = {"extra": "allow"}
+
+    status: str = ""
+    dag_id: str = ""
+    node_ids: list[str] = Field(default_factory=list)
+    nodes: list[DelegationRow] = Field(default_factory=list)
+
+
 def _get_ledger() -> Any:
     from maop.core.agent.delegation.ledger import DelegationLedger
     from maop.core.backends.db_utils import get_db_path
@@ -460,6 +492,150 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
     ledger.set_approval(delegation_id, "rejected")
     ledger.mark_status(delegation_id, "canceled")
     return {"status": "rejected", "delegation_id": delegation_id}
+
+
+# ── 多步委托 DAG（切片6：多个委托节点 + depends_on + 整链审批 + 拓扑执行）──
+
+
+async def _execute_dag(dag_id: str, ledger: Any) -> dict[str, Any]:
+    """按 DAG 拓扑执行一个委托 DAG，逐节点登记状态与产物归属。
+
+    节点间数据流经 engine 的 context（下游 task 用 ``{{node_id}}`` 引用上游
+    产物）。executor 错误按 StepResult.id 映射回节点，保证部分失败也如实登记
+    failed 而不是整链谎报成功。
+    """
+    import json as _json
+
+    from maop.dashboard.services.execution_service import _default_step_executor
+    from maop.engine_types import StepType, WorkflowStep
+
+    rows = ledger.list_by_dag(dag_id)
+    engine = _get_engine(step_executor=_default_step_executor)
+    steps = [
+        WorkflowStep(
+            id=r["node_id"],
+            type=StepType.AGENT,
+            agent=r["delegatee_app"],
+            task=r["task"],
+            depends_on=_json.loads(r["depends_on"] or "[]"),
+            timeout=r["timeout"] or 300,
+        )
+        for r in rows
+    ]
+    for r in rows:
+        ledger.mark_status(r["delegation_id"], "dispatched")
+    result = await engine.run(
+        steps=steps,
+        context={},
+        workdir=(rows[0]["workdir"] if rows else "") or "",
+        trace_id=(rows[0]["trace_id"] if rows else "") or dag_id,
+    )
+    by_id = {sr.id: sr for sr in result.steps}
+    for r in rows:
+        sr = by_id.get(r["node_id"])
+        output = (sr.output or sr.error or "") if sr is not None else ""
+        ok = sr is not None and sr.exit_code == 0
+        ledger.mark_status(
+            r["delegation_id"],
+            "completed" if ok else "failed",
+            artifact_output=output,
+            artifact_owner=r["delegatee_app"],
+        )
+    return {
+        "status": "ok" if result.success else "error",
+        "dag_id": dag_id,
+        "nodes": ledger.list_by_dag(dag_id),
+        "result": result.model_dump(),
+    }
+
+
+@router.post("/delegate-dag", response_model=DelegationDAGResponse)
+@handle_api_errors("Delegate DAG (control plane)")
+async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict[str, Any]:
+    """编译一个多步委托 DAG：节点唯一性/依赖引用校验 + 整链审批前置。
+
+    任一节点未声明 scopes（需审批）⇒ 整链 pending_approval，不执行；
+    全部节点有 scopes ⇒ 直接按拓扑执行。
+    """
+    require_admin(request)
+    from maop.core.agent.delegation.spec import DelegationSpec
+
+    node_ids = [n.node_id for n in body.nodes]
+    if len(set(node_ids)) != len(node_ids):
+        raise HTTPException(status_code=400, detail="duplicate node_id in delegation DAG")
+    idset = set(node_ids)
+    for n in body.nodes:
+        unknown = [d for d in n.depends_on if d not in idset]
+        if unknown:
+            raise HTTPException(
+                status_code=400,
+                detail=f"node '{n.node_id}' depends on unknown node(s): {unknown}",
+            )
+
+    dag_id = uuid.uuid4().hex
+    ledger = _get_ledger()
+    specs = []
+    for n in body.nodes:
+        spec = DelegationSpec(
+            delegator=body.delegator,
+            delegatee_app=n.delegatee_app,
+            delegatee_subagent=n.delegatee_subagent,
+            task=n.task,
+            scopes=list(n.scopes),
+            depends_on=list(n.depends_on),
+            timeout=n.timeout,
+            workdir=body.workdir,
+            trace_id=body.trace_id,
+            dag_id=dag_id,
+            node_id=n.node_id,
+        )
+        _validate_delegatee(spec)
+        ledger.record(spec)
+        _emit(spec, "spec_compiled")
+        specs.append(spec)
+
+    if any(s.requires_approval() for s in specs):
+        for s in specs:
+            _emit(s, "approval_required")
+        return {
+            "status": "pending_approval",
+            "dag_id": dag_id,
+            "node_ids": node_ids,
+            "nodes": ledger.list_by_dag(dag_id),
+        }
+    return await _execute_dag(dag_id, ledger)
+
+
+@router.post("/delegate-dag/{dag_id}/approve", response_model=DelegationDAGResponse)
+@handle_api_errors("Delegate DAG approve")
+async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, Any]:
+    """审批整链后按拓扑执行委托 DAG。"""
+    require_admin(request)
+    ledger = _get_ledger()
+    rows = ledger.list_by_dag(dag_id)
+    if not rows:
+        raise HTTPException(status_code=404, detail="delegation DAG not found")
+    pending = [r for r in rows if r["approval_state"] == "pending"]
+    if not pending:
+        raise HTTPException(
+            status_code=409,
+            detail="delegation DAG has no pending nodes (already approved/rejected)",
+        )
+    for r in pending:
+        ledger.set_approval(r["delegation_id"], "approved")
+    return await _execute_dag(dag_id, ledger)
+
+
+@router.get("/delegate-dags/{dag_id}", response_model=DelegationDAGResponse)
+@handle_api_errors("Delegation DAG query")
+async def api_delegate_dag_get(dag_id: str, request: Request) -> dict[str, Any]:
+    """查询一个委托 DAG 的全部节点（含状态/审批/产物归属）。"""
+    require_admin(request)
+    ledger = _get_ledger()
+    rows = ledger.list_by_dag(dag_id)
+    if not rows:
+        raise HTTPException(status_code=404, detail="delegation DAG not found")
+    return {"status": "ok", "dag_id": dag_id, "nodes": rows}
 
 
 @router.get("/delegations", response_model=DelegationListResponse)
