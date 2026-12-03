@@ -36,6 +36,8 @@ class DelegationSpec(BaseModel):
     # 节点名（供 depends_on / 模板 {{node_id}} 引用）。单步委托两者均为空。
     dag_id: str = ""
     node_id: str = ""
+    # 幂等键：非空时同键的重复提交返回已有委托（不重复登记/执行）。
+    idempotency_key: str = ""
 
     def requires_approval(self) -> bool:
         """是否需要 human_proxy 审批（显式声明或 scopes 为空时的保守默认）。

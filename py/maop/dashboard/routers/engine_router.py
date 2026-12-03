@@ -239,6 +239,7 @@ class DelegateRequest(BaseModel):
     parent_delegation_id: str = Field(default="", max_length=64)
     workdir: str = Field(default="", max_length=500)
     trace_id: str = Field(default="", max_length=64)
+    idempotency_key: str = Field(default="", max_length=200)
 
 
 class DelegationRow(BaseModel):
@@ -431,9 +432,19 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
     require_admin(request)
     from maop.core.agent.delegation.spec import DelegationSpec
 
+    ledger = _get_ledger()
+    # 幂等（切片9）：非空 idempotency_key 且已有同键委托 ⇒ 返回已有，
+    # 不重复登记/执行（网络重试安全）。空键不参与幂等（每次新委托）。
+    if body.idempotency_key:
+        existing = ledger.find_by_idempotency_key(body.idempotency_key)
+        if existing is not None:
+            return {
+                "status": "duplicate",
+                "delegation_id": existing["delegation_id"],
+                "detail": "idempotent replay: same idempotency_key already exists",
+            }
     spec = DelegationSpec(**body.model_dump())
     _validate_delegatee(spec)
-    ledger = _get_ledger()
     ledger.record(spec)
     _emit(spec, "spec_compiled")
     if spec.requires_approval():
