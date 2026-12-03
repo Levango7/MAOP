@@ -358,3 +358,32 @@ def test_delegate_dag_rejects_unauthorized_scope(harness) -> None:
     ]))
     assert resp.status_code == 403
     assert engine.calls == 0
+
+
+# ── 委托幂等（切片9：同 idempotency_key 重复提交不重复执行）─────────
+
+
+def test_delegate_idempotent_replay(harness) -> None:
+    client, _, engine = harness
+    d1 = client.post("/api/engine/delegate", json=_body(idempotency_key="k1")).json()
+    d2 = client.post("/api/engine/delegate", json=_body(idempotency_key="k1")).json()
+    assert d1["status"] == "ok"
+    assert d2["status"] == "duplicate"
+    assert d2["delegation_id"] == d1["delegation_id"]
+    assert engine.calls == 1  # 只真正执行一次
+
+
+def test_delegate_different_idempotency_key(harness) -> None:
+    client, _, engine = harness
+    d1 = client.post("/api/engine/delegate", json=_body(idempotency_key="k1")).json()
+    d2 = client.post("/api/engine/delegate", json=_body(idempotency_key="k2")).json()
+    assert d1["delegation_id"] != d2["delegation_id"]
+    assert engine.calls == 2
+
+
+def test_delegate_without_idempotency_key(harness) -> None:
+    client, _, engine = harness
+    d1 = client.post("/api/engine/delegate", json=_body()).json()
+    d2 = client.post("/api/engine/delegate", json=_body()).json()
+    assert d1["delegation_id"] != d2["delegation_id"]
+    assert engine.calls == 2

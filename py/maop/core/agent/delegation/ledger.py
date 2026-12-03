@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
   workdir TEXT,
   dag_id TEXT,
   node_id TEXT,
+  idempotency_key TEXT,
   created TEXT DEFAULT (datetime('now')),
   updated TEXT DEFAULT (datetime('now'))
 );
@@ -72,6 +73,8 @@ class DelegationLedger:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN dag_id TEXT")
             if "node_id" not in existing:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN node_id TEXT")
+            if "idempotency_key" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN idempotency_key TEXT")
 
     def record(self, spec: DelegationSpec, *, status: str = "compiled") -> str:
         """登记一条委托（初始状态 compiled）。返回 delegation_id。"""
@@ -81,17 +84,29 @@ class DelegationLedger:
                 "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
                 "delegator, delegatee_app, delegatee_subagent, task, scopes, "
                 "approval_state, status, artifact_id, artifact_owner, trace_id, "
-                "timeout, depends_on, workdir, dag_id, node_id) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "timeout, depends_on, workdir, dag_id, node_id, idempotency_key) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     spec.delegation_id, spec.parent_delegation_id, spec.delegator,
                     spec.delegatee_app, spec.delegatee_subagent, spec.task,
                     json.dumps(spec.scopes), approval_state, status, "", "",
                     spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
-                    spec.workdir, spec.dag_id, spec.node_id,
+                    spec.workdir, spec.dag_id, spec.node_id, spec.idempotency_key,
                 ),
             )
         return spec.delegation_id
+
+    def find_by_idempotency_key(self, key: str) -> dict | None:
+        """按幂等键查已有委托（空键返回 None，不参与幂等）。"""
+        if not key:
+            return None
+        with self._lock, self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM delegation_ledger WHERE idempotency_key = ? "
+                "ORDER BY rowid ASC LIMIT 1",
+                (key,),
+            ).fetchone()
+        return dict(row) if row is not None else None
 
     def list_by_dag(self, dag_id: str) -> list[dict]:
         """取同一委托 DAG 的全部节点（按登记顺序；dag_id 为空返回空）。"""
