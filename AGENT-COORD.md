@@ -2300,3 +2300,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **真实栈验证**：两节点 DAG（plan→exec 真调 kilo）拓扑执行两节点 completed + 产物 hash；**关键证据 plan/exec 的 artifact 相同** ⇒ exec 复述了 plan token ⇒ 数据流 {{plan}} 注入真实贯通；整链审批 pending→approve→completed。
 - **合并**：PR 事件 CI 正常触发（本次无需 close-reopen）全绿后 squash merge commit `6b66364d`，head `2bb0d5a9`。
 - **trunk 终态**：run `47017599535` 全绿（30 项全 completed，0 失败），#321 超集坐实。
+
+## DAG 前端可视化 — PR #322 合并收口（ZCode，2026-12-03）
+
+- **切片7**：把 #321 的多步委托 DAG 后端能力在前端露出来（此前「能力不可达」）。
+- **后端**：DelegationRow 显式声明 dag_id/node_id（此前靠 extra=allow 隐式保留，显式化 API 契约）。
+- **前端**：列表 dag_id 非空显示 DAG:<node_id> 徽标；详情抽屉 Spec 区显示 DAG ID/节点名 + 新增「委托 DAG」section（调 GET /delegate-dags/{dag_id} 展示同 DAG 所有节点：node_id/路由/状态/depends_on 依赖）；单步委托不请求 DAG 端点（best-effort）。
+- **测试**：前端 18 全绿（原 15 + DAG 3：列表徽标/详情加载渲染 DAG 节点/单步不请求 DAG）。
+- **本机验证**：前端 typecheck/build/coverage(EXIT 0，Delegations.vue 90.6%)/WCAG + 后端 ruff/mypy/契约门族28/委托回归38/五门/个人版import 全绿。
+- **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `41f74b0f`，head `cda81b51`。
+- **trunk 终态**：run `47034062779` 全绿（30 项全 completed，0 失败），#322 超集坐实。
