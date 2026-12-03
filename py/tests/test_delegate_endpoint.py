@@ -326,3 +326,35 @@ def test_delegate_dag_not_found(harness) -> None:
     client, _, _ = harness
     resp = client.get("/api/engine/delegate-dags/no-such-dag")
     assert resp.status_code == 404
+
+
+# ── scope 强制语义（切片8：委托 scopes 必须是 subagent 可授权范围的子集）──
+
+
+def test_delegate_rejects_unauthorized_scope(harness) -> None:
+    client, _, engine = harness
+    # autoclaw 只授权 read；请求 write 应被拒绝（403），且不执行
+    resp = client.post(
+        "/api/engine/delegate", json=_body(delegatee_app="autoclaw", scopes=["write"])
+    )
+    assert resp.status_code == 403, resp.text
+    assert engine.calls == 0
+
+
+def test_delegate_allows_declared_scope(harness) -> None:
+    client, _, engine = harness
+    # kilo 授权 read/write/exec；请求 write 应放行并执行
+    resp = client.post(
+        "/api/engine/delegate", json=_body(delegatee_app="kilo", scopes=["write"])
+    )
+    assert resp.status_code == 200, resp.text
+    assert engine.calls == 1
+
+
+def test_delegate_dag_rejects_unauthorized_scope(harness) -> None:
+    client, _, engine = harness
+    resp = client.post("/api/engine/delegate-dag", json=_dag_body([
+        _node("a", delegatee_app="autoclaw", scopes=["write"]),
+    ]))
+    assert resp.status_code == 403
+    assert engine.calls == 0

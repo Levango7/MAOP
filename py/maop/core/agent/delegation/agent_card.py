@@ -19,10 +19,17 @@ from pydantic import BaseModel, Field
 
 
 class SubagentCard(BaseModel):
-    """一个 subagent 的能力声明。"""
+    """一个 subagent 的能力声明。
+
+    ``capabilities``（能做什么：codegen/search/review）与 ``scopes``（允许什么
+    权限：read/write/exec/network）是两回事——前者是能力标签，后者是治理层的
+    **权限边界**。委托声明的 scopes 必须是这里的子集，否则拒绝（切片8 强制语义）。
+    未声明 scopes 时保守默认 ``["read"]``（只读），写/执行需显式声明。
+    """
 
     id: str
     capabilities: list[str] = Field(default_factory=list)
+    scopes: list[str] = Field(default_factory=lambda: ["read"])
     cost_tier: str = "free"  # free / low / high
     free: bool = True
     healthy: bool = True
@@ -65,6 +72,7 @@ def load_agent_cards(agents_yaml_path: str) -> dict[str, AgentCard]:
             SubagentCard(
                 id=str(s.get("id", "default")),
                 capabilities=list(s.get("capabilities", [])),
+                scopes=list(s.get("scopes", ["read"])),
                 cost_tier=str(s.get("cost_tier", "free")),
                 free=bool(s.get("free", True)),
                 healthy=bool(s.get("healthy", True)),
@@ -75,6 +83,7 @@ def load_agent_cards(agents_yaml_path: str) -> dict[str, AgentCard]:
             subagents = [SubagentCard(
                 id="default",
                 capabilities=list(cfg.get("capabilities", [])),
+                scopes=["read"],  # 未声明 scopes 的应用保守只读
                 free=True,
             )]
         cards[name] = AgentCard(
