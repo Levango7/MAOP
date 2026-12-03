@@ -2310,3 +2310,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **本机验证**：前端 typecheck/build/coverage(EXIT 0，Delegations.vue 90.6%)/WCAG + 后端 ruff/mypy/契约门族28/委托回归38/五门/个人版import 全绿。
 - **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `41f74b0f`，head `cda81b51`。
 - **trunk 终态**：run `47034062779` 全绿（30 项全 completed，0 失败），#322 超集坐实。
+
+## scopes 强制语义 — PR #323 合并收口（ZCode，2026-12-03）
+
+- **切片8**：治理层从「记录声明」到「强制约束」——Agent Card 声明每个 subagent 可授权的 scope 范围，delegate/DAG 时强制校验 spec.scopes ⊆ subagent.scopes，超出即 403。
+- **数据模型**：SubagentCard 加 scopes（保守默认 ["read"]——未声明只读，写/执行需显式声明）；load_agent_cards 读 scopes；退化默认卡同样只读。
+- **配置**：agents.yaml 顶层 subagents 段声明 7 应用 scopes（kilo/cline/opencode/pi/codebuddy/qwenpaw = read/write/exec；autoclaw = read）。
+- **强制校验**：_validate_delegatee 加 scope 校验（单步 delegate 与 DAG 节点共用），越权 403 带 allowed 提示；空 scopes（审批场景）恒通过。
+- **测试**：3 scope 钉测 + 变异验证（临时让校验恒不拒绝 → 2 个越权测试转红 → 还原，证明有射程）+ 委托全回归 41 + engine/agent 广回归 232 全绿。
+- **真实栈验证**：autoclaw（只 read）+ write → 403 越权拒绝；kilo（read/write/exec）+ write → 200 放行；DAG 节点越权 → 403。
+- **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `cd4cfbcc`，head `16289251`。
+- **trunk 终态**：run `47059751150` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#323 超集坐实。
