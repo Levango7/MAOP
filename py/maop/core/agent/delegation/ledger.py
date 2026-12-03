@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
   timeout INT,
   depends_on TEXT,
   workdir TEXT,
+  dag_id TEXT,
+  node_id TEXT,
   created TEXT DEFAULT (datetime('now')),
   updated TEXT DEFAULT (datetime('now'))
 );
@@ -60,6 +62,16 @@ class DelegationLedger:
     def _init_schema(self) -> None:
         with self._lock, self._conn() as conn:
             conn.executescript(_DDL)  # DDL 为常量字符串，无用户输入拼接
+            # 旧库升级（切片 6）：补 dag_id/node_id 两列。列名为代码常量、
+            # ALTER 语句字面量（不用 f-string 拼接），幂等。
+            existing = {
+                row[1]
+                for row in conn.execute("PRAGMA table_info(delegation_ledger)").fetchall()
+            }
+            if "dag_id" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN dag_id TEXT")
+            if "node_id" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN node_id TEXT")
 
     def record(self, spec: DelegationSpec, *, status: str = "compiled") -> str:
         """登记一条委托（初始状态 compiled）。返回 delegation_id。"""
@@ -69,16 +81,28 @@ class DelegationLedger:
                 "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
                 "delegator, delegatee_app, delegatee_subagent, task, scopes, "
                 "approval_state, status, artifact_id, artifact_owner, trace_id, "
-                "timeout, depends_on, workdir) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "timeout, depends_on, workdir, dag_id, node_id) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     spec.delegation_id, spec.parent_delegation_id, spec.delegator,
                     spec.delegatee_app, spec.delegatee_subagent, spec.task,
                     json.dumps(spec.scopes), approval_state, status, "", "",
                     spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
-                    spec.workdir,
+                    spec.workdir, spec.dag_id, spec.node_id,
                 ),
             )
         return spec.delegation_id
+
+    def list_by_dag(self, dag_id: str) -> list[dict]:
+        """取同一委托 DAG 的全部节点（按登记顺序；dag_id 为空返回空）。"""
+        if not dag_id:
+            return []
+        with self._lock, self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM delegation_ledger WHERE dag_id = ? ORDER BY rowid ASC",
+                (dag_id,),
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def mark_status(
         self,
