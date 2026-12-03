@@ -2321,3 +2321,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **真实栈验证**：autoclaw（只 read）+ write → 403 越权拒绝；kilo（read/write/exec）+ write → 200 放行；DAG 节点越权 → 403。
 - **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `cd4cfbcc`，head `16289251`。
 - **trunk 终态**：run `47059751150` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#323 超集坐实。
+
+## 委托幂等 — PR #324 合并收口（ZCode，2026-12-04）
+
+- **切片9**：API 幂等——网络重试/重复提交不重复执行。此前 /delegate 每次提交都新建委托并执行；本切片加 idempotency_key，同键重复提交返回已有委托（不重复登记/执行）。
+- **数据模型**：DelegationSpec 加 idempotency_key（空=不参与幂等，向后兼容）；ledger DDL 加列 + 旧库 ALTER 幂等升级 + find_by_idempotency_key。
+- **端点**：DelegateRequest 加 idempotency_key；api_delegate 在编译/登记前检查——非空 key 且已有同键委托 → 返回 {"status":"duplicate","delegation_id":已有}，不重复登记/执行。
+- **测试**：3 幂等钉测 + 变异验证（跳过幂等查找→replay 转红）+ 委托全回归 44 全绿。
+- **真实栈验证**：同 key 两次 POST /delegate → 第二次 duplicate + 同一 delegation_id、列表只登记一条、只执行一次（真调 kilo 一次）；idempotency_key 正确落库。
+- **注**：原计划「跨项目委托」需 Interaction/Modulo 侧暴露接收端点（桌面应用非 agent CLI），属跨仓集成、非 MAOP 单仓确定可行，暂缓；幂等是治理层真缺口且单仓可完整交付。
+- **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `483f96dd`，head `95219e3c`。
+- **trunk 终态**：run `47179345596` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#324 超集坐实。
