@@ -345,4 +345,56 @@ describe('Delegations.vue', () => {
     expect(calls.find((c) => c.url === '/api/engine/delegate/d-pending/reject')).toBeFalsy();
     wrapper.unmount();
   });
+
+  // ── DAG display (multi-step delegations) ─────────────────────────
+
+  function dagRoutes() {
+    const planRow = producerRow({ delegation_id: 'd-plan', node_id: 'plan', dag_id: 'dag-1', status: 'completed' });
+    const execRow = producerRow({
+      delegation_id: 'd-exec', node_id: 'exec', dag_id: 'dag-1',
+      status: 'completed', depends_on: '["plan"]',
+    });
+    return defaultRoutes({
+      '/api/engine/delegations?limit=100': { status: 'ok', delegations: [planRow, execRow], count: 2 },
+      '/api/engine/delegations/d-plan': { delegation: planRow, chain: [planRow] },
+      '/api/runs/d-plan': { status: 'ok', data: { events: [] } },
+      '/api/engine/delegate-dags/dag-1': { status: 'ok', dag_id: 'dag-1', nodes: [planRow, execRow] },
+    });
+  }
+
+  it('shows a DAG badge for delegations that belong to a DAG', async () => {
+    mockFetch(dagRoutes());
+    const wrapper = await mountView();
+    const badges = wrapper.findAll('.dl-dag-badge');
+    expect(badges.length).toBe(2);
+    expect(badges[0].text()).toContain('DAG:plan');
+    wrapper.unmount();
+  });
+
+  it('loads and renders DAG nodes in the detail drawer', async () => {
+    const calls = mockFetch(dagRoutes());
+    const wrapper = await mountView();
+    await wrapper.findAll('button[aria-label="Chain"]')[0].trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(calls.find((c) => c.url === '/api/engine/delegate-dags/dag-1')).toBeTruthy();
+    const rows = document.querySelectorAll('.dd-dag__row');
+    expect(rows.length).toBe(2);
+    expect(document.body.textContent).toContain('plan');
+    wrapper.unmount();
+  });
+
+  it('does not request DAG nodes for single delegations', async () => {
+    const calls = mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': { status: 'ok', delegations: [producerRow()], count: 1 },
+      '/api/engine/delegations/d-1': { delegation: producerRow(), chain: [producerRow()] },
+      '/api/runs/d-1': { status: 'ok', data: { events: [] } },
+    }));
+    const wrapper = await mountView();
+    await wrapper.find('button[aria-label="Chain"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    expect(calls.find((c) => c.url.includes('/delegate-dags/'))).toBeFalsy();
+    wrapper.unmount();
+  });
 });

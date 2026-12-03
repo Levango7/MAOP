@@ -40,6 +40,9 @@
             <div v-for="d in rows" :key="d.delegation_id" class="dl-table__row" role="row">
               <div class="dl-table__td" role="cell">
                 <span class="dl-table__id mono" :title="d.delegation_id">{{ shortId(d.delegation_id) }}</span>
+                <span v-if="d.dag_id" class="dl-dag-badge" :title="d.dag_id">
+                  {{ t('view.delegations.dag.badge') }}:{{ d.node_id }}
+                </span>
               </div>
               <div class="dl-table__td" role="cell">
                 <span class="dl-table__route">{{ d.delegator }} → {{ d.delegatee_app }}<span v-if="d.delegatee_subagent" class="muted">/{{ d.delegatee_subagent }}</span></span>
@@ -105,6 +108,7 @@
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.artifactOwner') }}</dt><dd>{{ detail.artifact_owner || '—' }}</dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.artifactId') }}</dt><dd class="mono">{{ detail.artifact_id || '—' }}</dd></div>
             <div class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.field.traceId') }}</dt><dd class="mono">{{ detail.trace_id || detail.delegation_id }}</dd></div>
+            <div v-if="detail.dag_id" class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.dag.id') }}</dt><dd class="mono">{{ detail.dag_id }}<span v-if="detail.node_id"> / {{ detail.node_id }}</span></dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.created') }}</dt><dd class="muted">{{ detail.created || '—' }}</dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.updated') }}</dt><dd class="muted">{{ detail.updated || '—' }}</dd></div>
           </dl>
@@ -139,6 +143,26 @@
                   <span class="dd-chain__scopes muted">{{ scopesLabel(node.scopes) }}</span>
                 </div>
               </div>
+            </li>
+          </ol>
+        </section>
+
+        <!-- Delegation DAG (multi-step) -->
+        <section v-if="detail.dag_id" class="dd__section">
+          <h4 class="dd__h">{{ t('view.delegations.detail.section.dag') }}</h4>
+          <EmptyState
+            v-if="dagError"
+            icon="alert-triangle"
+            tone="fail"
+            :title="t('view.delegations.detail.dag.failedLoad')"
+            :description="dagError"
+          />
+          <ol v-else class="dd-dag">
+            <li v-for="n in dagNodes" :key="n.delegation_id" class="dd-dag__row">
+              <span class="dd-dag__node mono">{{ n.node_id }}</span>
+              <span class="dd-dag__route muted">{{ n.delegator }} → {{ n.delegatee_app }}</span>
+              <Badge :tone="statusTone(n.status)">{{ statusLabel(n.status) }}</Badge>
+              <span v-if="depsLabel(n.depends_on)" class="dd-dag__dep muted">← {{ depsLabel(n.depends_on) }}</span>
             </li>
           </ol>
         </section>
@@ -217,6 +241,8 @@ const detail = ref(null);
 const chain = ref([]);
 const events = ref([]);
 const eventsError = ref('');
+const dagNodes = ref([]);
+const dagError = ref('');
 
 async function openDetail(d) {
   showDetail.value = true;
@@ -249,6 +275,18 @@ async function openDetail(d) {
       eventsError.value = (err && err.message) || t('view.delegations.detail.events.failedLoad');
     }
   }
+  // DAG nodes — only when this delegation belongs to a multi-step DAG.
+  dagNodes.value = [];
+  dagError.value = '';
+  const dagId = (detail.value && detail.value.dag_id) || d.dag_id || '';
+  if (dagId) {
+    try {
+      const dagData = await api.get(`/api/engine/delegate-dags/${encodeURIComponent(dagId)}`);
+      dagNodes.value = (dagData && dagData.nodes) || [];
+    } catch (err) {
+      dagError.value = (err && err.message) || t('view.delegations.detail.dag.failedLoad');
+    }
+  }
 }
 
 function closeDetail() {
@@ -257,6 +295,8 @@ function closeDetail() {
   chain.value = [];
   events.value = [];
   eventsError.value = '';
+  dagNodes.value = [];
+  dagError.value = '';
 }
 
 // ── Approval actions (pending → approved / rejected) ──────────────
@@ -301,6 +341,15 @@ async function doReject() {
 function shortId(id) {
   const s = String(id || '');
   return s.length > 12 ? `${s.slice(0, 12)}…` : s;
+}
+
+function depsLabel(dependsOn) {
+  let arr = dependsOn;
+  if (typeof dependsOn === 'string') {
+    try { arr = JSON.parse(dependsOn || '[]'); } catch { arr = []; }
+  }
+  if (!Array.isArray(arr) || !arr.length) return '';
+  return arr.join(', ');
 }
 
 function scopesLabel(scopes) {
@@ -486,6 +535,24 @@ onMounted(() => {
 }
 .dd-events__kind { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
 .dd-events__agent { font-size: var(--fs-xs); margin-left: auto; }
+
+/* DAG */
+.dl-dag-badge {
+  display: inline-block; margin-left: var(--sp-1);
+  font-size: var(--fs-xs); color: var(--brand);
+  border: 1px solid var(--brand); border-radius: var(--r-sm);
+  padding: 0 4px;
+}
+.dd-dag { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.dd-dag__row {
+  display: flex; align-items: center; gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2); border: 1px solid var(--border-subtle);
+  border-radius: var(--r-sm);
+}
+.dd-dag__node { color: var(--brand); font-weight: 600; }
+.dd-dag__route { font-size: var(--fs-xs); }
+.dd-dag__dep { font-size: var(--fs-xs); margin-left: auto; }
 
 @media (max-width: 1100px) {
   .dl-table__head,
