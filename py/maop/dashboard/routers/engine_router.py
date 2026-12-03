@@ -351,6 +351,17 @@ def _validate_delegatee(spec: Any) -> None:
         )
     if not subagent.healthy:
         raise HTTPException(status_code=409, detail=f"subagent '{subagent.id}' is unhealthy")
+    # scope 强制语义（切片8）：委托声明的 scopes 必须是 subagent 可授权范围的子集，
+    # 超出即拒绝——治理层从「记录声明」变成「强制约束」。空 scopes 恒通过（审批场景）。
+    unauthorized = [s for s in spec.scopes if s not in subagent.scopes]
+    if unauthorized:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"scopes {unauthorized} not permitted for subagent '{subagent.id}' "
+                f"(allowed: {subagent.scopes})"
+            ),
+        )
 
 
 def _emit(spec: Any, kind: str) -> None:
