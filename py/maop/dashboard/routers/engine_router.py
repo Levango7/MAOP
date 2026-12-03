@@ -261,6 +261,8 @@ class DelegationRow(BaseModel):
     timeout: int | None = None
     depends_on: str | None = None  # JSON string
     workdir: str | None = None
+    dag_id: str | None = None       # 非空 = 属于某个多步委托 DAG
+    node_id: str | None = None      # DAG 内节点名
     created: str | None = None
     updated: str | None = None
 

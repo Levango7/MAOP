@@ -30,6 +30,13 @@ export const messages = {
     'view.delegations.approval.approved': 'Approved',
     'view.delegations.approval.unknown': '—',
 
+    // ── DAG ───────────────────────────────────────────────────────
+    'view.delegations.dag.badge': 'DAG',
+    'view.delegations.dag.node': 'Node',
+    'view.delegations.detail.section.dag': 'Delegation DAG',
+    'view.delegations.detail.dag.id': 'DAG ID',
+    'view.delegations.detail.dag.failedLoad': 'Failed to load DAG nodes',
+
     // ── Actions ───────────────────────────────────────────────────
     'view.delegations.action.chain': 'Chain',
     'view.delegations.action.approve': 'Approve',
@@ -93,6 +100,13 @@ export const messages = {
     'view.delegations.approval.pending': '待审批',
     'view.delegations.approval.approved': '已批准',
     'view.delegations.approval.unknown': '—',
+
+    // ── DAG ───────────────────────────────────────────────────────
+    'view.delegations.dag.badge': 'DAG',
+    'view.delegations.dag.node': '节点',
+    'view.delegations.detail.section.dag': '委托 DAG',
+    'view.delegations.detail.dag.id': 'DAG ID',
+    'view.delegations.detail.dag.failedLoad': 'DAG 节点加载失败',
 
     // ── Actions ───────────────────────────────────────────────────
     'view.delegations.action.chain': '授权链',
