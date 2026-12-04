@@ -2387,7 +2387,7 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 
 ## #294/#318 DONE — vue-chartjs 5.3.7 修复（Qoder-CN 会话 17ef022a，2026-12-02）
 
-- **PR**：[#318](https://github.com/Levango7/MAOP/pull/318)；head `83a02258`，base `4835f3d3`。
-- **CI**：25 success / 7 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；`mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`。
+- **PR**：[#318](https://github.com/Levango7/MAOP/pull/318)；代码 head `0eb0a8ab`，base `f241efb0`；本 DONE 回执提交紧随其后，不改代码。
+- **CI**：代码 run `47502007568` conclusion=success，25 success / 6 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；重基线至 `f241efb0` 后 docs-only 复验中。
 - **状态**：CI 全绿，未合并、未打 tag、未删分支；等待用户合并指令。
 - **收板口径**：append-only 追加，不覆盖他线行。
