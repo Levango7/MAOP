@@ -2332,3 +2332,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **注**：原计划「跨项目委托」需 Interaction/Modulo 侧暴露接收端点（桌面应用非 agent CLI），属跨仓集成、非 MAOP 单仓确定可行，暂缓；幂等是治理层真缺口且单仓可完整交付。
 - **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `483f96dd`，head `95219e3c`。
 - **trunk 终态**：run `47179345596` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#324 超集坐实。
+
+## 编队生产力：CLI stdin 传递 — PR #325 合并收口（ZCode，2026-12-04）
+
+- **切片10**：用本机 agent CLI 实测驱动的编队生产力优化——长 task 经 stdin 传递，消除 argv 命令行上限（此前长报告 6000 字符截断是权宜手段丢内容）。
+- **实测依据**：kilo `echo task | kilo run` 正确读 stdin；40000 字符 task：stdin 模式完整传递（LEN:40000）/ argv 模式 WinError 206「文件名或扩展名太长」（Windows CreateProcess 上限）。
+- **实现**：AgentConfig/AgentDef 加 task_via_stdin；agent_resolver 透传；drivers._run_cli stdin 传递（streamer + 非 streamer 双路径；argv 模式保持 communicate() 无参向后兼容）；stdin 辅助抽到 cli_invocation（prepare_stdin_template + feed_stdin，drivers 795 行 < 800 门禁）；agents.yaml kilo 启用（实测支持 stdin 的 agent 才启用）。
+- **测试**：3 钉测（prepare_argv 无 {task} / stdin 真实传递 / argv 真实传递）+ 变异验证（禁用 stdin→转红→还原）+ 157 回归 + 五门全绿。
+- **实测附注（编队可用性）**：kilo stdin ✓；cline 当前代理报 reasoning_effort 错（两方式都挂，编队可用性问题，记录待查）；opencode/codebuddy/qwenpaw/pi/autoclaw stdin 未实测，保持 argv。
+- **file-size 处理**：drivers.py 803→795 行（stdin 辅助按职责抽到 cli_invocation，非压缩注释——memory 纪律）。
+- **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `497e609a`，head `edbf686d`。
+- **trunk 终态**：run `47298903320` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#325 超集坐实。
