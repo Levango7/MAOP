@@ -91,6 +91,7 @@ agents:
     category: specialized
     cli: codebuddy
     cli_args: -p --model hy4flash-free '{task}'
+    task_via_stdin: true
     description: CodeBuddy CLI v2.187.0 (腾讯, hy4flash-free 免费模型实测可用, headless -p)
     driver: cli
     model: auto
@@ -241,6 +242,7 @@ agents:
     category: specialized
     cli: pi
     cli_args: '-p "{task}"'
+    task_via_stdin: true
     description: Pi CLI v1.7.0 (Earendil Works, 实测 2026-11-27 headless -p 可用)
     driver: cli
     model: auto
@@ -256,7 +258,7 @@ agents:
     - chat
     category: general
     cli: qwenpaw
-    cli_args: '{task}'
+    cli_args: task -i '{task}'
     description: QwenPaw v2.0.1b1 (AgentScope framework, ~1.6s)
     driver: cli
     model: deepseek-v4-flash-free
