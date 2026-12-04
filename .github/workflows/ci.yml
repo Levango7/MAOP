@@ -33,9 +33,12 @@ on:
         default: ''
 
 # F-P1-4 fix: cancel superseded CI runs on the same ref to save runner time.
+# 2026-12-05 修正：只在 PR 上 cancel。push 到 master 的 run 不互相取消——
+# #326 合并后 4 分钟就推了 docs-only 回执，concurrency 把仍在跑的 9 个
+# pytest 腿全部 cancelled（第三态），代码验证 run 永远等不到结论。
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # F-P1-5 fix: least-privilege default token (contents: read only).
 permissions:
