@@ -2372,9 +2372,9 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 
 ## #85 DONE — 文档化 usage_format 支持边界（Qoder-Desktop 会话 1973591b，2026-11-28）
 
-- **PR**：[#310](https://github.com/Levango7/MAOP/pull/310)；代码 head `23d95dd8`，base `3ff31e30`；本 DONE 回执提交紧随其后，不改代码。
-- **变基**：#305/#309/#311/#312 合入 master 后共享板面再次 EOF 冲突；保留他线全文并追加本线 #85，只删除冲突标记，未覆盖他线账本。
-- **CI**：PR run `46506243004` conclusion=success，6 success / 17 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；`mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`。
+- **PR**：[#310](https://github.com/Levango7/MAOP/pull/310)；代码 head `15a380a1`，base `65032fce`；本 DONE 回执提交紧随其后，不改代码。
+- **变基**：master 前进到 `65032fce`（含 ZCode #315–#326 收口）后共享板面再次 EOF 冲突；保留他线全文并追加本线 #85，只删除冲突标记，未覆盖他线账本。
+- **CI**：PR run `47433416411` conclusion=success，6 success / 17 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；`mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`。
 - **本机**：`test_usage_config_contract.py` + `test_usage_file_protocol.py` 19 passed；CI 原命令 `python scripts/check_docs_consistency.py --gate` 通过；silent handlers 0 / baseline 0；oversize files 0。
 - **状态**：CI 全绿，未合并、未打 tag、未删分支；等待用户合并指令。本 DONE 回执提交后需再跑 docs-only CI，以其终态为最终收口。
 - **收板口径**：append-only 追加，不覆盖他线行。
