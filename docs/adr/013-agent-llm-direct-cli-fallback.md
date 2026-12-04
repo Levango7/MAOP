@@ -1,7 +1,13 @@
 # ADR-013: Agent 机制 — LLM 直连主路径 + CLI 降级保留（双路径并存）
 
+> ⚠️ **Superseded by ADR-031（2026-12-01）** — 本文"LLM 直连主路径 + CLI 降级"的决策
+> 与"`driver: cli` 标记 deprecated"的表述**已作废**：MAOP 定位为外部 CLI agent 的
+> 编排与治理层，不提供 agent 运行时，`driver: cli` 是唯一执行路径。
+> 本文正文保持原样以保留历史决策链路；有效结论（CLI 驱动不删除、LLM 直连仅用于
+> 对话/分析/建议生成）见 [ADR-031](031-governance-layer-positioning.md) 的 "Supersession" 一节。
+
 ## Status
-**Accepted (2026-07-22)** — Phase F 决策记录。
+**Accepted (2026-07-22)** — Phase F 决策记录。**已由 ADR-031 取代（部分保留）。**
 
 ## Context
 

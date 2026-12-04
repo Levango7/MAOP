@@ -5,6 +5,8 @@
 
 > **定位说明**：MAOP 是**多 Agent 编排与治理层**——通过 Plan-Execute-Verify 循环编排**外部 CLI agent**（`config/agents.yaml` 共 16 个条目：14 个开箱可派发的第三方 CLI 适配器 + 1 个自研适配器 + 1 个自引用），而非自研 agent 运行时。内置 LLM provider 用于对话、分析与建议生成，不承担 agent 执行引擎角色。
 >
+> **定位的决策记录**：[ADR-031](docs/adr/031-governance-layer-positioning.md)（2026-12-01，取代 ADR-013 的"LLM 直连主路径"决策）。该 ADR 同时确立了治理默认生效的原则（权限门默认开、无规则放行并记账、每次派发留 `run.policy` 审计）。
+>
 > **适配器计数口径**（2026-11-28 用脚本核对 `config/agents.yaml`）：顶层共 **16** 个条目 = **14 个开箱可派发的第三方 CLI 适配器** + **1 个自研适配器**（`doc-pipeline`，`driver: python`，不是第三方 CLI）+ **1 个 MAOP 自引用**（`max_self_ref_depth=3` 防递归）。另注意 `omniroute` 虽 `enabled: true` 但 `cli: ''`，派发时直接返回 `exit_code=-1`，故不计入"开箱可用"。**2026-11-28 清理 16 个「需收费且无免费额度」的 provider**：云厂商（qwen/qoder/meoo）、付费代理（codex/kimi/openclaw/hermes/goose/gemini/claude）、付费订阅/模型（copilot/cursor/mmx/deepcode/langcli/mimo）——保留项全部有免费通道或未实证收费（codebuddy=hy4flash-free、kilo=reflection/beam-free、opencode=seaglass-alpha-free、qwenpaw=deepseek-v4-flash-free、cline=cline-free 官方免费、pi=NIM 免费层等）。能力矩阵/超时/SLA 见该文件。
 
 ## Architecture

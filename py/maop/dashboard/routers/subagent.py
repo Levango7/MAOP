@@ -13,6 +13,10 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from maop.core.agent.delegation.subagent_lifecycle import (
+    LLM_SUBAGENT_DISABLED_MESSAGE,
+    llm_subagent_enabled,
+)
 from maop.core.security.middleware import require_admin
 from maop.dashboard.error_handler import handle_api_errors
 from maop.dashboard.services import agent_service
@@ -88,6 +92,10 @@ async def api_subagent_spawn(body: SubAgentSpawnRequest, request: Request) -> di
     context = body.context
     if not agent_name or not task:
         raise HTTPException(400, "missing agent or task")
+    # ADR-031：MAOP 不提供 agent 运行时，自研 LLM 子 agent 默认停用。
+    # 明确返回 503 + 可读原因，而不是让底层抛裸 RuntimeError。
+    if not llm_subagent_enabled():
+        raise HTTPException(503, LLM_SUBAGENT_DISABLED_MESSAGE)
     mgr = _get_subagent_mgr()
     agent_id = await agent_service.subagent_spawn(
         mgr, agent_name=agent_name, task=task, context=context, model=body.model

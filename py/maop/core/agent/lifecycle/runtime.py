@@ -1,5 +1,11 @@
 """MAOP Runtime - Unified execution environment abstraction.
 
+⚠️ DEPRECATED per **ADR-031**（2026-12-01）：MAOP 定位为**外部 CLI agent 的编排与治理层**，
+不提供 agent 运行时。本模块是 MAOP **自研**的执行环境抽象（Local / Isolated / Container），
+当前**没有生产调用方**（仅 ``maop.delegate.dispatch_tools._get_runtime`` 与
+``maop.dashboard.routers.state`` 的惰性引用）。外部 CLI agent 的执行统一走
+``maop.delegate.drivers``；保留本模块仅为兼容既有导入路径。
+
 Provides a common interface for running commands in different environments:
   - Local: Direct subprocess execution on the host
   - Isolated: Sandbox directory with restricted access
