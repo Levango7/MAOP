@@ -26,7 +26,13 @@ from typing import Any
 from maop.core.agent.delegation.depth import next_depth_env
 from maop.core.agent.usage_protocol import parse_usage_line
 from maop.core.reliability.error_schema import MaopResult, new_result
-from maop.delegate.cli_invocation import discard_usage_dir, prepare_argv, resolve_usage
+from maop.delegate.cli_invocation import (
+    discard_usage_dir,
+    feed_stdin,
+    prepare_argv,
+    prepare_stdin_template,
+    resolve_usage,
+)
 from maop.delegate.models import AgentConfig, _escape_for_cmd, _escape_for_ps_command
 
 logger = logging.getLogger(__name__)
@@ -82,15 +88,11 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
         if resolved:
             base_cmd = resolved
     usage_format = getattr(config, "usage_format", "") or ""
-    # 编队生产力（切片10）：task 经 stdin 传递（不拼 argv）——长 task 不再撞
-    # Windows CreateProcess 命令行上限。启用时从 cli_args 模板剥掉 {task}
-    # 占位符，prompt 走 stdin（实测 kilo `echo task | kilo run` 生效）。
+    # 编队生产力（切片10）：task 经 stdin 传递（长 task 不撞命令行上限）。
     stdin_data = prompt if getattr(config, "task_via_stdin", False) else None
-    args_template = config.cli_args or "-p '{task}'"
-    if stdin_data is not None:
-        for ph in ("'{task}'", '"{task}"', "{task}", "{{safePrompt}}"):
-            args_template = args_template.replace(ph, "")
-        args_template = args_template.strip()
+    args_template = prepare_stdin_template(
+        config.cli_args or "-p '{task}'", stdin_data is not None
+    )
     try:
         cli_args, usage_dir, usage_file = prepare_argv(
             args_template, prompt,
@@ -118,17 +120,7 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
         if streamer is not None:
             from maop.core.reliability.streaming import SubprocessStreamer
             if isinstance(streamer, SubprocessStreamer):
-                if stdin_data is not None and proc.stdin is not None:
-                    try:
-                        proc.stdin.write(stdin_data.encode("utf-8"))
-                        await proc.stdin.drain()
-                        proc.stdin.close()
-                    except (BrokenPipeError, ConnectionResetError) as exc:
-                        # 子进程提前退出/关管道导致 stdin 写失败——不是静默，
-                        # 记 debug 便于排查；任务仍按子进程实际输出结算。
-                        logger.debug(
-                            "[drivers] stdin write failed for %s: %s", config.name, exc
-                        )
+                await feed_stdin(proc, stdin_data)
                 try:
                     exit_code = await streamer.pipe(proc, timeout=timeout)
                 except asyncio.TimeoutError:
