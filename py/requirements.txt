@@ -12,6 +12,9 @@
 # 与 pyproject.toml [project.dependencies] 对齐。
 
 fastapi==0.162.5
+# 2026-12-04: otel 1.46.0 的 _logs.get_logger 改 kw-only，fastapi 0.162.x 未适配
+# ⇒ 必须排除（详见 pyproject.toml 同条注释）。
+opentelemetry-api>=1.44.0,!=1.46.0
 uvicorn[standard]==0.54.0
 pydantic>=2.9.0,<3.0
 pydantic-settings==2.15.0
