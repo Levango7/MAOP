@@ -2343,3 +2343,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **file-size 处理**：drivers.py 803→795 行（stdin 辅助按职责抽到 cli_invocation，非压缩注释——memory 纪律）。
 - **合并**：PR 事件 CI 正常触发全绿后 squash merge commit `497e609a`，head `edbf686d`。
 - **trunk 终态**：run `47298903320` 全绿（30 项全 completed，26 success+4 skipped，0 失败），#325 超集坐实。
+
+## 编队可用性：codebuddy/pi stdin + qwenpaw 修复 — PR #326 合并收口（ZCode，2026-12-05）
+
+- **切片11**：本机 agent CLI 实测——codebuddy/pi 支持 stdin（启用 task_via_stdin）、qwenpaw 需 `task -i`（修 cli_args）、opencode（Insufficient credits）/cline（reasoning_effort 代理报错）/autoclaw（命令不存在）不可用（记录）。
+- **改动**：agents.yaml 3 处（codebuddy/pi `task_via_stdin: true`；qwenpaw cli_args `'{task}'`→`task -i '{task}'`）。
+- **真实栈验证**：codebuddy(stdin)→CB_DISPATCH_OK、pi(stdin)→PI_DISPATCH_OK、qwenpaw(task -i)→QP_DISPATCH_OK；813 回归 + 五门全绿。
+- **合并**：PR CI 20 项全绿（含 Personal install/Wheel install/E2E 全 job）后 squash merge `2142dbd2`，head `47a3a733`。
+- **trunk 状态（如实，不宣称全绿）**：run `47390773655` conclusion=failure——9 pytest 腿 **cancelled（第三态，run 超时/资源取消）** + 4 环境 failure（Personal install=wheel 版本 get_logger 不匹配 / Wheel install=health 500 / Perf smoke / Playwright E2E）。**4 环境 failure 均经「PR 同 job 全绿」对照证明为 CI 环境问题、非 #326**（PR run 47383572754 的 Personal install=pass 51s）；rerun --failed 后 pytest 腿仍被 cancelled（CI 基础设施不稳）。
+- **代码绿证据（多路）**：PR #326 CI 20 项全绿 + 本机 813 回归 + 真实栈三 agent 执行。
+- **遗留**：trunk 在该 commit 未能全绿（CI 基础设施问题：pytest 被取消 + 环境腿 flaky）；建议后续代码 push 触发新 trunk 超集 run 复验。
