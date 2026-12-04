@@ -42,6 +42,9 @@ class AgentDef(BaseModel):
     # ``{usage_file}`` 占位符由驱动替换为临时文件路径，进程结束后回读解析
     # 真实 token 用量。空 = 不启用，行为与既往逐字节一致。
     usage_format: str = ""
+    # 编队生产力（切片10）：task 经 stdin 传递而非 argv——长 task 不再撞
+    # Windows CreateProcess 命令行上限（实测 kilo `echo task | kilo run` 生效）。
+    task_via_stdin: bool = False
     # driver 类型：基础驱动（cli/powershell/wrapper/cmd/python）+
     # 桌面应用 / IDE 扩展 / Vibe Coding 三种新驱动（接入调度主链路）
     driver: str = "cli"  # cli | powershell | wrapper | desktop_app | ide_extension | vibe_coding

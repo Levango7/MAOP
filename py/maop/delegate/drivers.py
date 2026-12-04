@@ -82,9 +82,18 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
         if resolved:
             base_cmd = resolved
     usage_format = getattr(config, "usage_format", "") or ""
+    # 编队生产力（切片10）：task 经 stdin 传递（不拼 argv）——长 task 不再撞
+    # Windows CreateProcess 命令行上限。启用时从 cli_args 模板剥掉 {task}
+    # 占位符，prompt 走 stdin（实测 kilo `echo task | kilo run` 生效）。
+    stdin_data = prompt if getattr(config, "task_via_stdin", False) else None
+    args_template = config.cli_args or "-p '{task}'"
+    if stdin_data is not None:
+        for ph in ("'{task}'", '"{task}"', "{task}", "{{safePrompt}}"):
+            args_template = args_template.replace(ph, "")
+        args_template = args_template.strip()
     try:
         cli_args, usage_dir, usage_file = prepare_argv(
-            config.cli_args or "-p '{task}'", prompt,
+            args_template, prompt,
             agent_name=config.name, usage_format=usage_format,
         )
     except ValueError as exc:
@@ -99,6 +108,7 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
     try:
         proc = await asyncio.create_subprocess_exec(
             base_cmd, *pre_args, *cli_args,
+            stdin=asyncio.subprocess.PIPE if stdin_data is not None else None,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
@@ -108,6 +118,17 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
         if streamer is not None:
             from maop.core.reliability.streaming import SubprocessStreamer
             if isinstance(streamer, SubprocessStreamer):
+                if stdin_data is not None and proc.stdin is not None:
+                    try:
+                        proc.stdin.write(stdin_data.encode("utf-8"))
+                        await proc.stdin.drain()
+                        proc.stdin.close()
+                    except (BrokenPipeError, ConnectionResetError) as exc:
+                        # 子进程提前退出/关管道导致 stdin 写失败——不是静默，
+                        # 记 debug 便于排查；任务仍按子进程实际输出结算。
+                        logger.debug(
+                            "[drivers] stdin write failed for %s: %s", config.name, exc
+                        )
                 try:
                     exit_code = await streamer.pipe(proc, timeout=timeout)
                 except asyncio.TimeoutError:
@@ -137,7 +158,14 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
                     usage=resolve_usage(usage_file, usage_format, streamer.stdout),
                 )
 
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        if stdin_data is not None:
+            stdout, stderr = await asyncio.wait_for(
+                proc.communicate(stdin_data.encode("utf-8")), timeout=timeout
+            )
+        else:
+            stdout, stderr = await asyncio.wait_for(
+                proc.communicate(), timeout=timeout
+            )
         duration_ms = int((time.monotonic() - start) * 1000)
         ansi_re = re.compile(r"\x1b\[[0-9;]*m")
         out = ansi_re.sub("", stdout.decode("utf-8", errors="replace")).strip()

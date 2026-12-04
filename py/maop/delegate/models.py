@@ -21,6 +21,9 @@ class AgentConfig(BaseModel):
     cli_args: str = ""
     # 原生 usage 出口格式（见 config.loader.AgentDef.usage_format）。
     usage_format: str = ""
+    # 编队生产力（切片10）：task 经 stdin 传递而非 argv——长 task 不再撞
+    # Windows CreateProcess 命令行上限（实测 kilo 支持 `echo task | kilo run`）。
+    task_via_stdin: bool = False
     capabilities: list[str] = Field(default_factory=list)
     timeout_s: int = 180
     model: str | None = None

@@ -171,6 +171,7 @@ agents:
     driver: cli
     model: auto
     timeout_s: 600
+    task_via_stdin: true
   lh:
     capabilities:
     - codegen

@@ -239,6 +239,7 @@ class AgentResolver:
             driver=defn.driver,
             cli_args=getattr(defn, 'cli_args', ''),
             usage_format=str(getattr(defn, 'usage_format', None) or ""),
+            task_via_stdin=bool(getattr(defn, 'task_via_stdin', False)),
             capabilities=cast(list[str], getattr(defn, 'capabilities', None) or []),
             timeout_s=defn.timeout_s,
             model=getattr(defn, 'model', ''),
