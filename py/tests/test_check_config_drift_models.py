@@ -60,10 +60,11 @@ def test_real_tree_clean():
 
 def test_reference_census_pinned():
     """agents.yaml model 引用 census 钉死（批 7 CLAIM 口径）：
-    6 distinct（2026-11-28 清理「收费且无免费额度」provider：云厂商
+    5 distinct（2026-11-28 清理「收费且无免费额度」provider：云厂商
     （qwen/qoder/meoo）+ 付费代理（codex/kimi/openclaw/hermes/goose/
     gemini/claude）+ 付费订阅（copilot/cursor/mmx/deepcode/langcli/mimo）
-    共 16 项退出 ⇒ 仅余免费通道与控制值）。"""
+    共 16 项退出 ⇒ 仅余免费通道与控制值；2026-12-05 autoclaw 移除后
+    built-in 不再被任何 agent 引用）。"""
     data = yaml.safe_load((REPO / "config" / "agents.yaml").read_text(encoding="utf-8"))
     refs = set()
     for group in ("agents", "workflows"):
@@ -71,7 +72,7 @@ def test_reference_census_pinned():
             if isinstance(entry, dict) and entry.get("model"):
                 refs.add(str(entry["model"]))
     assert refs == {
-        "auto", "native", "built-in", "n/a",
+        "auto", "native", "n/a",
         "deepseek-v4-flash-free", "omniroute-auto-coding",
     }
 

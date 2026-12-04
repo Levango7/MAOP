@@ -333,9 +333,9 @@ def test_delegate_dag_not_found(harness) -> None:
 
 def test_delegate_rejects_unauthorized_scope(harness) -> None:
     client, _, engine = harness
-    # autoclaw 只授权 read；请求 write 应被拒绝（403），且不执行
+    # kilo 授权 read/write/exec，但没有 admin；请求 admin 应被拒绝（403），且不执行
     resp = client.post(
-        "/api/engine/delegate", json=_body(delegatee_app="autoclaw", scopes=["write"])
+        "/api/engine/delegate", json=_body(delegatee_app="kilo", scopes=["admin"])
     )
     assert resp.status_code == 403, resp.text
     assert engine.calls == 0
@@ -354,7 +354,7 @@ def test_delegate_allows_declared_scope(harness) -> None:
 def test_delegate_dag_rejects_unauthorized_scope(harness) -> None:
     client, _, engine = harness
     resp = client.post("/api/engine/delegate-dag", json=_dag_body([
-        _node("a", delegatee_app="autoclaw", scopes=["write"]),
+        _node("a", delegatee_app="kilo", scopes=["admin"]),
     ]))
     assert resp.status_code == 403
     assert engine.calls == 0

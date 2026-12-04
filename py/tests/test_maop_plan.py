@@ -130,7 +130,7 @@ class TestADR012ConfigRouting:
                 keywords=["验证", "verify", "测试"],
             ),
             "quickfix": RouteEntry(
-                primary="cursor", fallback="autoclaw",
+                primary="cursor", fallback="codebuddy",
                 match=r"(?:fix|bug|error|hotfix|patch)",
                 keywords=["修复", "fix", "bug"],
             ),
