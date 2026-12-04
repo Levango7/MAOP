@@ -21,10 +21,18 @@ import os
 import shlex
 import shutil
 import tempfile
+from typing import Any
 
 from maop.core.agent.usage_protocol import parse_usage_file, parse_usage_line
 
-__all__ = ["USAGE_FILE_TOKEN", "discard_usage_dir", "prepare_argv", "resolve_usage"]
+__all__ = [
+    "USAGE_FILE_TOKEN",
+    "discard_usage_dir",
+    "feed_stdin",
+    "prepare_argv",
+    "prepare_stdin_template",
+    "resolve_usage",
+]
 
 logger = logging.getLogger(__name__)
 
@@ -91,6 +99,40 @@ def prepare_argv(
         for part in parts
     ]
     return argv, usage_dir, usage_file
+
+
+async def feed_stdin(proc: Any, stdin_data: str | None) -> None:
+    """把 stdin_data 写入子进程 stdin 并关闭（None 时 no-op）。
+
+    子进程提前退出/关管道导致的写失败不是静默——记 debug 便于排查；
+    任务仍按子进程实际输出结算。
+    """
+    if stdin_data is None or getattr(proc, "stdin", None) is None:
+        return
+    try:
+        proc.stdin.write(stdin_data.encode("utf-8"))
+        await proc.stdin.drain()
+        proc.stdin.close()
+    except (BrokenPipeError, ConnectionResetError) as exc:
+        logger.debug("[cli_invocation] stdin write failed: %s", exc)
+
+
+_STDIN_TASK_SENTINELS = ("'{task}'", '"{task}"', "{task}", "{{safePrompt}}")
+
+
+def prepare_stdin_template(args_template: str, stdin_enabled: bool) -> str:
+    """task 走 stdin 时从 cli_args 模板剥掉 ``{task}`` 占位符（含引号变体）。
+
+    父进程不再把 prompt 拼进 argv（长 task 会撞 Windows CreateProcess 命令行
+    上限，实测 40000 字符 WinError 206），而是剥掉占位符后经 stdin 传入
+    （实测 kilo `echo task | kilo run` 生效）。未启用时原样返回。
+    """
+    if not stdin_enabled:
+        return args_template
+    out = args_template
+    for ph in _STDIN_TASK_SENTINELS:
+        out = out.replace(ph, "")
+    return out.strip()
 
 
 def discard_usage_dir(usage_dir: str) -> None:
