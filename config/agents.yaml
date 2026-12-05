@@ -35,18 +35,6 @@ agents:
         description: MAOP self-delegation subagent
     supports_regeneration: true
     timeout_s: 180
-  autoclaw:
-    capabilities:
-    - codegen
-    - chat
-    - quickfix
-    category: specialized
-    cli: autoclaw -n -y
-    cli_args: chat {task}
-    description: Autoclaw v0.1.6 headless (verified, ~3.2s)
-    driver: cli
-    model: built-in
-    timeout_s: 30
   cline:
     capabilities:
     - codegen
@@ -306,13 +294,6 @@ subagents:
     cost_tier: free
     free: true
     healthy: true
-  autoclaw:
-  - id: default
-    capabilities: [codegen]
-    scopes: [read]
-    cost_tier: free
-    free: true
-    healthy: true
 loops:
   iterative:
     backoff_ms: 2000
@@ -485,7 +466,6 @@ routing:
     - 问题
     match: (?:fix|bug|error|hotfix|patch|quick\s*fix)
     primary: kilo
-    tertiary: autoclaw
   refactor:
     fallback: omniroute
     keywords:

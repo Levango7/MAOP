@@ -34,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 # Default agents to pre-seed on first init
 DEFAULT_AGENTS: list[str] = [
-    "claude", "kimi", "codewhale", "autoclaw", "codex", "qwenpaw",
+    "claude", "kimi", "codewhale", "codex", "qwenpaw",
     "qoder", "openclaw", "mimo", "cursor", "hermes", "kilo",
     "mavis", "doc-pipeline",
 ]

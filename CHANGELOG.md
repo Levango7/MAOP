@@ -54,6 +54,16 @@ schema_url=...)` 调用 ⇒ 启用 telemetry 的每个请求 TypeError。PR #326
 concurrency：`cancel-in-progress` 只在 PR 上生效，master push 的 run 不再
 互相取消（此前合并后 4 分钟推回执就把代码验证的 pytest 腿全杀了）。
 
+### 移除 autoclaw：编队不再注册 GLM 的 openclaw 封装（2026-12-05）
+
+用户口径：autoclaw（GLM 的 openclaw 封装）本地从未安装、命令不存在，且其
+封装质量不被认可——「我甚至认为根本不好，我为什么要安装他」。切片 11 曾把
+它记为「不可用（未安装）」并列为待装项，方向错误。本 PR 从
+`config/agents.yaml` 删除 agents 段与 subagents 段的 autoclaw 定义、
+`routing.quickfix` 的 `tertiary: autoclaw`、`DEFAULT_AGENTS` 预置名单；
+scope 拒绝测试从「autoclaw 只读」改为「kilo 无 admin scope」语义（不依赖
+特定只读成员）；quickfix 测试 fallback 改 codebuddy。
+
 ### 成本页明细按 tokens_source 可辨（GAP-2 审计发现 A，2026-11-14）
 
 `tokens_source`（measured/mixed/estimated）已全链写入（cost_entries.metadata
