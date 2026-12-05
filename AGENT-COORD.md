@@ -2353,3 +2353,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **trunk 状态（如实，不宣称全绿）**：run `47390773655` conclusion=failure——9 pytest 腿 **cancelled（第三态，run 超时/资源取消）** + 4 环境 failure（Personal install=wheel 版本 get_logger 不匹配 / Wheel install=health 500 / Perf smoke / Playwright E2E）。**4 环境 failure 均经「PR 同 job 全绿」对照证明为 CI 环境问题、非 #326**（PR run 47383572754 的 Personal install=pass 51s）；rerun --failed 后 pytest 腿仍被 cancelled（CI 基础设施不稳）。
 - **代码绿证据（多路）**：PR #326 CI 20 项全绿 + 本机 813 回归 + 真实栈三 agent 执行。
 - **遗留**：trunk 在该 commit 未能全绿（CI 基础设施问题：pytest 被取消 + 环境腿 flaky）；建议后续代码 push 触发新 trunk 超集 run 复验。
+
+## 用户三问处置：trunk CI 根因修 + autoclaw 移除 + 跨项目委托叫停（ZCode，2026-12-05）
+
+- **① trunk CI 根因闭环（修正 #326 遗留结论）**：根因不在本仓代码——opentelemetry-api **1.46.0**（2026-12-04 17:20Z 发布）把 `_logs.get_logger` 的 version/provider 参数改成 keyword-only（只剩 1 个位置参数）；fastapi 0.162.x telemetry/_asgi.py 仍按 3 位置参数 + schema_url 关键字调用 ⇒ 启用 logging telemetry 的每个请求 TypeError（上一回执的「CI 基础设施不稳」判断不完整）。「同 commit 两结论」=pip 实时解析漂移：PR run 在发布前（1.45.2）绿，trunk run 在发布后（1.46.0）红。上游 1.46.1（同日 21:25Z）已回滚为兼容签名，且对比两版 wheel 源码实证。**修复 PR #327 =`3fd45215`**：pyproject `opentelemetry-api>=1.44.0,!=1.46.0`（fastapi 传递依赖无上界）+ requirements.txt/requirements.lock 同步（三清单契约测试当场抓到漏同步）+ frozen 1.46.1 + 新增 `test_dependency_constraints.py`（packaging 真解析守卫排除）+ ci.yml `cancel-in-progress` 只对 pull_request（master push 的 run 不再互相取消）。
+- **② autoclaw 移除（用户口径）**：用户「我本地为什么要安装 autoclaw？…我甚至认为根本不好，我为什么要安装他」——**PR #328 =`15f94922`**：agents.yaml agents/subagents 两段 + `routing.quickfix.tertiary` + `DEFAULT_AGENTS` 删除；scope 拒绝测试改 kilo/未知 `admin` scope（不依赖只读成员）；quickfix fallback→codebuddy；model census `built-in` 退出引用集。切片 11 的「autoclaw 待装」方向作废。
+- **③ 跨项目委托叫停（用户口径）**：用户「interaction、modulo 目前做的还很不完善，连半成品都算不上，确定要他们参与进来测试吗？」——板线 2332 行「暂缓」升级为**叫停**，该方向不进后续计划，等两项目成熟再谈。
+- **trunk 复验（双绿）**：`3fd45215` run `47456461782`＝26 success+4 设计内 skipped，0 失败；`15f94922` run `47469436816`＝27 success+4 设计内 skipped，0 失败。**concurrency 修复实证：第二次 master push 的 run 排队完成、未取消前一条代码 run**。
+- **教训**：a) 「同 commit 两结论」先查实时依赖解析漂移（无锁 pip install）而非代码；b) pyproject 注释里不能出现 ASCII 双引号——`test_requirements_lock_sync` 用 `re.findall` 提取双引号内容解析数组，注释里的引号内容会被当成依赖条目并覆盖真约束；c) 加直依赖要同步四处（pyproject/txt/lock/frozen）；d) 建分支必须先 `git fetch && checkout -B <br> origin/master`（本地 master ref 曾落后 16 个文件）；e) 改 workflow 文件需 SSH push（OAuth App 缺 workflow scope）。
