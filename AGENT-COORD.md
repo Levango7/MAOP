@@ -2377,4 +2377,17 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：PR run `47433416411` conclusion=success，6 success / 17 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；`mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`。
 - **本机**：`test_usage_config_contract.py` + `test_usage_file_protocol.py` 19 passed；CI 原命令 `python scripts/check_docs_consistency.py --gate` 通过；silent handlers 0 / baseline 0；oversize files 0。
 - **状态**：CI 全绿，未合并、未打 tag、未删分支；等待用户合并指令。本 DONE 回执提交后需再跑 docs-only CI，以其终态为最终收口。
+
+## #294/#318 CLAIM — vue-chartjs 5.3.7 修复（Qoder-CN 会话 17ef022a，2026-12-02）
+
+- **背景**：原 Dependabot PR #294 在 2026-11-30 被关闭（分支被删），但 `vue-chartjs@5.3.6` 上游发布包缺运行时文件，导致 Frontend Build 与 Wheel install 失败。
+- **修复**：`dashboard-enterprise/package.json` 升 `vue-chartjs ^5.3.6 → ^5.3.7`，lockfile 重生成并恢复官方 `registry.npmjs.org` resolved URL。
+- **本机验证**：重基线至 master `4835f3d3` 后 `npm ci`、`npm run build`、`npm test` 全过；测试 81 文件 / 733 项通过。
+- **推送授权**：用户「可以」（2026-12-02），范围=force-push 修复分支并新开替代 PR，不含合并。
+
+## #294/#318 DONE — vue-chartjs 5.3.7 修复（Qoder-CN 会话 17ef022a，2026-12-02）
+
+- **PR**：[#318](https://github.com/Levango7/MAOP/pull/318)；代码 head `0eb0a8ab`，base `f241efb0`；本 DONE 回执提交紧随其后，不改代码。
+- **CI**：代码 run `47502007568` conclusion=success，25 success / 6 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；重基线至 `f241efb0` 后 docs-only 复验中。
+- **状态**：CI 全绿，未合并、未打 tag、未删分支；等待用户合并指令。
 - **收板口径**：append-only 追加，不覆盖他线行。
