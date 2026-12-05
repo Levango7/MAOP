@@ -39,6 +39,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Trunk CI 红根因：opentelemetry-api 1.46.0 坏版本窗口（2026-12-05）
+
+#326 合并后 trunk run 上 Personal/Wheel/Perf/E2E 四腿同时红、9 个 pytest 腿被
+取消。根因不在本仓代码：opentelemetry-api **1.46.0**（2026-12-04 17:20Z 发布）
+把 `opentelemetry._logs.get_logger` 的位置参数改成 keyword-only，而 fastapi
+0.162.x 的 telemetry 中间件仍按 `get_logger("fastapi", __version__, provider,
+schema_url=...)` 调用 ⇒ 启用 telemetry 的每个请求 TypeError。PR #326 的 CI 跑在
+1.46.0 发布前（解析到 1.45.2）所以全绿，trunk 跑在发布后（实时解析到 1.46.0）
+所以红——「同一 commit 两个结论」由此而来。上游 1.46.1（同日 21:25Z）已回滚为
+兼容签名。修复：pyproject 显式 `opentelemetry-api>=1.44.0,!=1.46.0`（fastapi
+的传递依赖无上界，必须自己排坏版本）+ frozen 锁同步 1.46.1 + 新增
+`test_dependency_constraints.py` 用 packaging 真解析守卫该排除。另修 CI
+concurrency：`cancel-in-progress` 只在 PR 上生效，master push 的 run 不再
+互相取消（此前合并后 4 分钟推回执就把代码验证的 pytest 腿全杀了）。
+
 ### 成本页明细按 tokens_source 可辨（GAP-2 审计发现 A，2026-11-14）
 
 `tokens_source`（measured/mixed/estimated）已全链写入（cost_entries.metadata
