@@ -2391,3 +2391,5 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：代码 run `47502007568` conclusion=success，25 success / 6 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；重基线至 `f241efb0` 后 docs-only 复验中。
 - **状态**：CI 全绿，未合并、未打 tag、未删分支；等待用户合并指令。
 - **收板口径**：append-only 追加，不覆盖他线行。
+
+- **补记（2026-12-06）**：#326 历史 run `47390773655` 全量 rerun 已完成——**completed/success，27 success + 4 设计内 skipped，0 失败**（1.46.1 已就位后同一 commit 转绿，反向坐实根因判定）。#326 结论自此完整：原 failure = otel 1.46.0 坏版本窗口 + 回执 push 取消 pytest 腿的叠加，已修复并复验。
