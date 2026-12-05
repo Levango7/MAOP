@@ -2361,3 +2361,20 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **③ 跨项目委托叫停（用户口径）**：用户「interaction、modulo 目前做的还很不完善，连半成品都算不上，确定要他们参与进来测试吗？」——板线 2332 行「暂缓」升级为**叫停**，该方向不进后续计划，等两项目成熟再谈。
 - **trunk 复验（双绿）**：`3fd45215` run `47456461782`＝26 success+4 设计内 skipped，0 失败；`15f94922` run `47469436816`＝27 success+4 设计内 skipped，0 失败。**concurrency 修复实证：第二次 master push 的 run 排队完成、未取消前一条代码 run**。
 - **教训**：a) 「同 commit 两结论」先查实时依赖解析漂移（无锁 pip install）而非代码；b) pyproject 注释里不能出现 ASCII 双引号——`test_requirements_lock_sync` 用 `re.findall` 提取双引号内容解析数组，注释里的引号内容会被当成依赖条目并覆盖真约束；c) 加直依赖要同步四处（pyproject/txt/lock/frozen）；d) 建分支必须先 `git fetch && checkout -B <br> origin/master`（本地 master ref 曾落后 16 个文件）；e) 改 workflow 文件需 SSH push（OAuth App 缺 workflow scope）。
+
+## #85 CLAIM — 文档化 usage_format 支持边界（Qoder-Desktop 会话 1973591b，2026-11-27）
+
+- **授权**：用户「可以，做吧」（2026-11-27），批准 #85 先开（纯文档），#84 待数据源裁决。
+- **落板前核对**：分支 `docs/usage-format-boundary` 基于当时 master。
+- **范围**：`docs/user-guide.md` §3.2.1 新增「CLI 原生 usage 出口（usage_format）」小节；`AGENT-COORD.md` 本 CLAIM。不改代码、不改配置、不改测试。
+- **边界内容**：字段位置（agents.yaml 每 agent）、与 `{usage_file}` 成对契约、当前仅 `copilot` 注册格式、取值链（原生文件→协议行→CJK 启发式）、不成对/未注册格式的行为、新增格式接线步骤。
+- **收板口径**：CLAIM 与文档分笔提交；docs-only 推送起新 trunk run 为其收口。
+
+## #85 DONE — 文档化 usage_format 支持边界（Qoder-Desktop 会话 1973591b，2026-11-28）
+
+- **PR**：[#310](https://github.com/Levango7/MAOP/pull/310)；代码 head `15a380a1`，base `65032fce`；本 DONE 回执提交紧随其后，不改代码。
+- **变基**：master 前进到 `65032fce`（含 ZCode #315–#326 收口）后共享板面再次 EOF 冲突；保留他线全文并追加本线 #85，只删除冲突标记，未覆盖他线账本。
+- **CI**：PR run `47433416411` conclusion=success，6 success / 17 skipped / 0 failed；required 四项（`CI scope (code vs docs-only)`、`Secret Scan (gitleaks)`、`Docs consistency gate`、`CI merge gate`）全部 success；`mergeable=MERGEABLE`、`mergeStateStatus=CLEAN`。
+- **本机**：`test_usage_config_contract.py` + `test_usage_file_protocol.py` 19 passed；CI 原命令 `python scripts/check_docs_consistency.py --gate` 通过；silent handlers 0 / baseline 0；oversize files 0。
+- **状态**：CI 全绿，未合并、未打 tag、未删分支；等待用户合并指令。本 DONE 回执提交后需再跑 docs-only CI，以其终态为最终收口。
+- **收板口径**：append-only 追加，不覆盖他线行。
