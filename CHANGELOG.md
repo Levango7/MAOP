@@ -39,6 +39,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### `maop delegate`：治理层委托命令面（2026-12-06）
+
+十一切片交付的治理能力（委托规格 / 审批 / 委托链 / 多步 DAG）此前只有 HTTP
+API + dashboard 可达——终端里想提交一笔委托必须手写 curl，本地 agent 也无法
+直接调用。新增 `maop delegate` 命令组（薄 HTTP 客户端；审批状态机 / scope
+强制 / 幂等 / 编队健康校验全部由服务端裁决，CLI 不改治理语义）：
+
+- `submit`：scopes 为空或 `--approval` ⇒ `pending_approval`（打印 approve/
+  reject 提示）；直接执行时展示产物摘要（`result.steps[0].output`），执行失败
+  以非零退出；
+- `list` / `show`：委托列表与详情（含 root→leaf 授权链）；
+- `approve` / `reject`：只允许 pending（服务端 409 兜底重复批准）；
+- `dag submit --nodes-file dag.json` / `dag show` / `dag approve`：整链审批 +
+  拓扑执行；
+- 连接：`--base-url`（env `MAOP_DASHBOARD_URL`）/ `--api-key`（env
+  `MAOP_API_KEY`，X-API-Key 头）/ `--json` / `--http-timeout`；
+- 执行类请求的 HTTP timeout 按委托 timeout 自适应（此前固定 30s 会让客户端
+  先断开而服务端仍在执行——真实栈实测踩到）。
+
+14 个新测试（`httpx.MockTransport` 真跑客户端，含 ErrorSchema 错误形态）；
+真实栈验证（owner 隔离栈）：submit pending → show 授权链 → reject 终态、
+直接执行 kilo 完成并展示产物、执行超时如实失败、幂等重复返回 duplicate、
+DAG 提交 → 两节点拓扑执行（plan completed → exec failed 如实记录）→ 重复
+approve 返回 409 带消息。
+
 ### Trunk CI 红根因：opentelemetry-api 1.46.0 坏版本窗口（2026-12-05）
 
 #326 合并后 trunk run 上 Personal/Wheel/Perf/E2E 四腿同时红、9 个 pytest 腿被

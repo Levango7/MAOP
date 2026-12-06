@@ -204,6 +204,8 @@ pip install maop-orchestrator
 maop init                 # 写入 ~/.maop：默认 config + 预构建 Dashboard
 maop start                # 打开 http://127.0.0.1:9079
 maop run --task "refactor auth module"
+maop delegate submit --app kilo --task "review this repo" --scopes read   # 治理层委托
+maop delegate list        # 委托链追溯（show <id> 看授权链）
 ```
 
 首次 `maop start` 在个人版 + 回环地址下自动进入 **owner 模式**（仅本机免登录）；
@@ -231,10 +233,30 @@ pytest py/tests
 | Goal | Command | Learn more |
 |------|---------|------------|
 | Run a quick task | `maop run --task "..."` | [Use Case 1](#1-personal-developer--multi-agent-coordination) |
+| Delegate with traceability | `maop delegate submit --app kilo --scopes read ...` | [治理层委托](#治理层委托maop-delegate) |
 | Deploy with auth | `MAOP_AUTH=1 maop start` | [Use Case 2](#2-enterprise-deployment--rbac--multi-tenant) |
 | Chat with memory | Open dashboard → Chat tab | [Use Case 3](#3-tool-calling--memory-augmented-chat) |
 | View costs | Dashboard → Overview → Cost | [Cost Tracking](#cost-tracking) |
 | Activate enterprise | `MAOP_LICENSE_KEY=... maop start` | [双版架构](#双版架构dual-edition) |
+
+## 治理层委托（`maop delegate`）
+
+MAOP 作为治理层（Queen 控制平面，不执行）：每笔委托有 scopes 权限声明、可选
+人工审批、产物归属与 root→leaf 授权链，全部落本地账本可追溯。
+
+```bash
+maop delegate submit --app kilo --task "fix the bug" --scopes read,write
+maop delegate submit --app codebuddy --task "review PR" --approval   # 待审批
+maop delegate approve <delegation_id>                                # 批准并执行
+maop delegate reject  <delegation_id>                                # 拒绝（终态）
+maop delegate list                                                   # 最近委托
+maop delegate show <delegation_id>                                   # 详情 + 授权链
+maop delegate dag submit --nodes-file dag.json                       # 多步 DAG（整链审批）
+```
+
+连接参数（每个子命令通用）：`--base-url`（env `MAOP_DASHBOARD_URL`，默认
+`http://127.0.0.1:9079`）、`--api-key`（env `MAOP_API_KEY`）、`--json`、
+`--http-timeout`。
 
 ## Use Cases
 
