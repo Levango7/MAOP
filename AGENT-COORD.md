@@ -2393,3 +2393,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **收板口径**：append-only 追加，不覆盖他线行。
 
 - **补记（2026-12-06）**：#326 历史 run `47390773655` 全量 rerun 已完成——**completed/success，27 success + 4 设计内 skipped，0 失败**（1.46.1 已就位后同一 commit 转绿，反向坐实根因判定）。#326 结论自此完整：原 failure = otel 1.46.0 坏版本窗口 + 回执 push 取消 pytest 腿的叠加，已修复并复验。
+
+## CLI 治理命令面：maop delegate — PR #331 合并收口（ZCode，2026-12-06）
+
+- **背景**：十一切片交付的治理能力只有 HTTP API + dashboard 可达——终端必须手写 curl、本地 agent 无法直接调用；本刀把 Queen 控制平面做成可被 agent/人类直接使用的形态。
+- **交付**：`maop delegate` 命令组（薄 HTTP 客户端；审批状态机 / scope 强制 / 幂等 / 编队健康校验全部服务端裁决，CLI 不改治理语义）——`submit`（scopes 空或 --approval ⇒ pending；直接执行展示产物摘要、失败非零退出）/ `list` / `show`（root→leaf 授权链）/ `approve` / `reject` / `dag submit --nodes-file` / `dag show` / `dag approve`；连接 `--base-url`（settings.dashboard_url，env MAOP_DASHBOARD_URL）/ `--api-key`（X-API-Key）/ `--json` / `--http-timeout`。
+- **两个真实栈发现顺手修**：① 执行类请求 HTTP timeout 从固定 30s 改为按委托 timeout 自适应（live 复现：客户端先断开而服务端仍在执行）；② 错误详情同时识别 FastAPI {detail} 与 handle_api_errors 的 ErrorSchema {error}（409 此前只显示空 detail）。
+- **验证**：14 新测试（httpx.MockTransport）；真实栈 10 项（pending→show chain→reject 终态；直接执行 kilo completed 展示产物；执行超时如实 error+非零退出；幂等 duplicate；DAG submit→show→approve 拓扑执行 plan completed→exec failed 如实记录；重复 approve 409 带消息）。
+- **门禁教训**：CI 首轮 Lint 红＝config-drift env 直读棘轮 241→243（+2 直读 +1 注释字样——该门按行子串计数、**不剥注释**）⇒ 收敛进 settings.dashboard_url + 注释去字样 + 测试 patch get_settings（settings 单例会缓存首次读取）；复验 241=baseline。
+- **合并**：PR CI 25 success + 7 设计内 skipping 全绿后 squash merge `9e51a157`。trunk run `47591372404` 首跑 27 success+4 skipped+**pip-audit 网络超时红**（ReadTimeoutError：pypi.org advisory 查询 15s 读超时，非 CVE 非代码）⇒ `rerun --failed` 后 **27 success+4 skipped 全绿，0 失败**。
