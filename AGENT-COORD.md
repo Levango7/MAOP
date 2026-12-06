@@ -2402,3 +2402,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **验证**：14 新测试（httpx.MockTransport）；真实栈 10 项（pending→show chain→reject 终态；直接执行 kilo completed 展示产物；执行超时如实 error+非零退出；幂等 duplicate；DAG submit→show→approve 拓扑执行 plan completed→exec failed 如实记录；重复 approve 409 带消息）。
 - **门禁教训**：CI 首轮 Lint 红＝config-drift env 直读棘轮 241→243（+2 直读 +1 注释字样——该门按行子串计数、**不剥注释**）⇒ 收敛进 settings.dashboard_url + 注释去字样 + 测试 patch get_settings（settings 单例会缓存首次读取）；复验 241=baseline。
 - **合并**：PR CI 25 success + 7 设计内 skipping 全绿后 squash merge `9e51a157`。trunk run `47591372404` 首跑 27 success+4 skipped+**pip-audit 网络超时红**（ReadTimeoutError：pypi.org advisory 查询 15s 读超时，非 CVE 非代码）⇒ `rerun --failed` 后 **27 success+4 skipped 全绿，0 失败**。
+
+## #330 CLAIM — deps(npm) npm-minor 组升级（Qoder-CN 会话 17ef022a，2026-12-05）
+
+- **归属判定**：板面无 #330 CLAIM/DONE，Dependabot 自动 PR 无人认领；按用户「缺的没人做你再认领」认领。
+- **范围**：`dashboard-enterprise/package.json` + `package-lock.json`，npm-minor 组 13 项更新（chart.js/dompurify/vue/vue-router/playwright/vite/eslint 等；**不含 vue-chartjs**，不触碰 #318 刚钉的 5.3.7）。
+- **产品决策对齐**：纯前端依赖维护，不引入 agent 运行时、不改治理语义，符合「MAOP=治理/编排层、不重复造轮子」。
+- **CI 基线**：认领前 PR run 25 success / 7 skipped / 0 failed。
+- **收板口径**：CLAIM 与后续 DONE 分笔；Dependabot 分支追加板面块，不覆盖他线行。
