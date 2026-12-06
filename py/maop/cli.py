@@ -633,6 +633,11 @@ def main() -> Any:
 
         cmd_workflow(argv[1:])
         return
+    if argv and argv[0] == "delegate":
+        from maop.cli_delegate import cmd_delegate
+
+        cmd_delegate(argv[1:])
+        return
 
     parser = argparse.ArgumentParser(description="MAOP - Agent Orchestration Framework")
     parser.add_argument("action", nargs="?", default="start",
