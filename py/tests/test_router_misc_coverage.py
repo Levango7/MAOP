@@ -170,14 +170,31 @@ class TestSubagentSpawn:
         resp = subagent_client.post("/api/subagent/spawn", json={})
         assert resp.status_code == 400
 
-    def test_happy(self, subagent_client):
+    def test_disabled_by_default_returns_503(self, subagent_client):
+        """ADR-031：自研 LLM 子 agent 默认停用——503 + 可读原因（不是裸异常/200）。"""
+        resp = subagent_client.post(
+            "/api/subagent/spawn",
+            json={"agent": "claude", "task": "test"},
+        )
+        assert resp.status_code == 503
+        assert "ADR-031" in resp.text
+
+    def test_happy_with_llm_enabled(self, subagent_client, monkeypatch):
+        """逃生舱开启（MAOP_SUBAGENT_LLM=1 ⇒ settings.subagent_llm）后恢复 spawn。"""
+        from maop.config.settings import get_settings
+
+        monkeypatch.setattr(get_settings(), "subagent_llm", True)
         resp = subagent_client.post(
             "/api/subagent/spawn",
             json={"agent": "claude", "task": "test"},
         )
         assert resp.status_code == 200
+        assert resp.json()["agent_id"] == "agent-1"
 
-    def test_with_model(self, subagent_client):
+    def test_with_model_with_llm_enabled(self, subagent_client, monkeypatch):
+        from maop.config.settings import get_settings
+
+        monkeypatch.setattr(get_settings(), "subagent_llm", True)
         resp = subagent_client.post(
             "/api/subagent/spawn",
             json={"agent": "claude", "task": "test", "model": "claude-3"},

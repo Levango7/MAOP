@@ -140,7 +140,10 @@ def handle_api_errors(
                 op = op_name or fn.__name__
                 # B4: 5xx 错误脱敏——不向客户端泄露内部错误细节；
                 # 4xx 保留 detail 以便客户端据此修正请求。
-                if exc.status_code >= 500:
+                # 503 例外（ADR-031）：它是显式的「服务暂不可用」语义，文案由
+                # 端点常量/受控消息控制（如 LLM 子 agent 停用提示），必须可读；
+                # 未捕获异常仍走下方 except Exception → 500 脱敏，不泄露堆栈。
+                if exc.status_code >= 500 and exc.status_code != 503:
                     _logger.warning("%s raised HTTPException %d: %s", op, exc.status_code, exc.detail)
                     return _error_response(
                         error="Internal server error",
