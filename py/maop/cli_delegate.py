@@ -39,9 +39,10 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-import os
 import sys
 from typing import Any
+
+from maop.config.settings import get_settings
 
 DEFAULT_BASE_URL = "http://127.0.0.1:9079"
 
@@ -355,15 +356,19 @@ def _cmd_dag_approve(args: argparse.Namespace) -> None:
 
 def cmd_delegate(argv: list[str]) -> None:
     """`maop delegate` 命令组入口（由 cli.main 分发的嵌套命令）。"""
+    # env 直读收敛在 maop.config.settings（MAOP_DASHBOARD_URL / MAOP_API_KEY）；
+    # config-drift 棘轮对直读逐行计数（不剥注释），新增直读会被判红。
+    settings = get_settings()
+
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument(
         "--base-url",
-        default=os.environ.get("MAOP_DASHBOARD_URL") or DEFAULT_BASE_URL,
+        default=settings.dashboard_url or DEFAULT_BASE_URL,
         help=f"MAOP dashboard base URL (default: env MAOP_DASHBOARD_URL or {DEFAULT_BASE_URL})",
     )
     common.add_argument(
         "--api-key",
-        default=os.environ.get("MAOP_API_KEY", ""),
+        default=settings.api_key,
         help="X-API-Key credential (default: env MAOP_API_KEY; omit in personal owner mode)",
     )
     common.add_argument(

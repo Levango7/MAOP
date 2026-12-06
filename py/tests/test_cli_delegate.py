@@ -323,9 +323,16 @@ def test_json_flag_prints_raw_json(monkeypatch, capsys) -> None:
     assert payload["count"] == 0
 
 
-def test_base_url_from_env(monkeypatch) -> None:
+def test_base_url_from_settings(monkeypatch) -> None:
+    """settings（MAOP_DASHBOARD_URL 的收敛读取点）作为 --base-url 默认值。"""
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        cli_delegate,
+        "get_settings",
+        lambda: SimpleNamespace(dashboard_url="http://127.0.0.1:19999", api_key=""),
+    )
     captured: dict[str, Any] = {}
-    monkeypatch.setenv("MAOP_DASHBOARD_URL", "http://127.0.0.1:19999")
 
     def handler(request: httpx.Request) -> httpx.Response:
         captured["host"] = request.url.host

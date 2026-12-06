@@ -304,6 +304,12 @@ class MAOPSettings(BaseSettings):
     )
     admin_password: str = Field(default="", description="Initial admin password (auto-generated if empty)")
     api_key: str = Field(default="", description="API key for external services")
+    # CLI 治理命令（maop delegate）使用的 dashboard 地址；留空 = 默认回环 9079。
+    # 收敛在 settings 里而不是 CLI 直读环境变量——config-drift 棘轮对直读
+    # 逐行计数（不剥注释），新增直读会被判红（2026-12-06 实测）。
+    dashboard_url: str = Field(
+        default="", description="MAOP dashboard base URL for the delegate CLI"
+    )
     key_file: str = Field(default="", description="Path to API key file")
     # T2.1 (2026-10-11): dry-run 预演进行中的进程内标记。由 Dispatcher 在
     # plan 声明 dry-run 时对 driver 子进程设置（MAOP_DRY_RUN=1，见
