@@ -40,6 +40,8 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
   dag_id TEXT,
   node_id TEXT,
   idempotency_key TEXT,
+  tenant_id TEXT,
+  usage_json TEXT,
   created TEXT DEFAULT (datetime('now')),
   updated TEXT DEFAULT (datetime('now'))
 );
@@ -75,48 +77,77 @@ class DelegationLedger:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN node_id TEXT")
             if "idempotency_key" not in existing:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN idempotency_key TEXT")
+            # 旧库升级（B+C）：租户隔离 + usage 成本快照两列，幂等。
+            if "tenant_id" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN tenant_id TEXT")
+            if "usage_json" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN usage_json TEXT")
 
-    def record(self, spec: DelegationSpec, *, status: str = "compiled") -> str:
-        """登记一条委托（初始状态 compiled）。返回 delegation_id。"""
+    def record(
+        self, spec: DelegationSpec, *, status: str = "compiled", tenant_id: str = ""
+    ) -> str:
+        """登记一条委托（初始状态 compiled）。返回 delegation_id。
+
+        ``tenant_id`` 由调用方从认证上下文传入（空串 = 个人版单租户）。
+        """
         approval_state = "pending" if spec.requires_approval() else "not_required"
         with self._lock, self._conn() as conn:
             conn.execute(
                 "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
                 "delegator, delegatee_app, delegatee_subagent, task, scopes, "
                 "approval_state, status, artifact_id, artifact_owner, trace_id, "
-                "timeout, depends_on, workdir, dag_id, node_id, idempotency_key) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "timeout, depends_on, workdir, dag_id, node_id, idempotency_key, tenant_id) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     spec.delegation_id, spec.parent_delegation_id, spec.delegator,
                     spec.delegatee_app, spec.delegatee_subagent, spec.task,
                     json.dumps(spec.scopes), approval_state, status, "", "",
                     spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
                     spec.workdir, spec.dag_id, spec.node_id, spec.idempotency_key,
+                    tenant_id,
                 ),
             )
         return spec.delegation_id
 
-    def find_by_idempotency_key(self, key: str) -> dict | None:
-        """按幂等键查已有委托（空键返回 None，不参与幂等）。"""
+    def find_by_idempotency_key(self, key: str, tenant_id: str | None = None) -> dict | None:
+        """按幂等键查已有委托（空键返回 None，不参与幂等）。
+
+        ``tenant_id`` 非空时只在同租户内查找——幂等键是租户内唯一的。
+        两分支均为**字面 SQL + 参数绑定**（不拼接任何变量）。
+        """
         if not key:
             return None
         with self._lock, self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM delegation_ledger WHERE idempotency_key = ? "
-                "ORDER BY rowid ASC LIMIT 1",
-                (key,),
-            ).fetchone()
+            if tenant_id:
+                row = conn.execute(
+                    "SELECT * FROM delegation_ledger WHERE idempotency_key = ? "
+                    "AND tenant_id = ? ORDER BY rowid ASC LIMIT 1",
+                    (key, tenant_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT * FROM delegation_ledger WHERE idempotency_key = ? "
+                    "ORDER BY rowid ASC LIMIT 1",
+                    (key,),
+                ).fetchone()
         return dict(row) if row is not None else None
 
-    def list_by_dag(self, dag_id: str) -> list[dict]:
+    def list_by_dag(self, dag_id: str, tenant_id: str | None = None) -> list[dict]:
         """取同一委托 DAG 的全部节点（按登记顺序；dag_id 为空返回空）。"""
         if not dag_id:
             return []
         with self._lock, self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM delegation_ledger WHERE dag_id = ? ORDER BY rowid ASC",
-                (dag_id,),
-            ).fetchall()
+            if tenant_id:
+                rows = conn.execute(
+                    "SELECT * FROM delegation_ledger WHERE dag_id = ? AND tenant_id = ? "
+                    "ORDER BY rowid ASC",
+                    (dag_id, tenant_id),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM delegation_ledger WHERE dag_id = ? ORDER BY rowid ASC",
+                    (dag_id,),
+                ).fetchall()
         return [dict(r) for r in rows]
 
     def mark_status(
@@ -126,8 +157,9 @@ class DelegationLedger:
         *,
         artifact_output: str | None = None,
         artifact_owner: str = "",
+        usage: dict[str, int] | None = None,
     ) -> None:
-        """推进状态；完成时登记产物（内容 hash + 归属应用）。终态不可再改。"""
+        """推进状态；完成时登记产物（内容 hash + 归属应用）与 usage 快照。终态不可再改。"""
         with self._lock, self._conn() as conn:
             row = conn.execute(
                 "SELECT status FROM delegation_ledger WHERE delegation_id = ?",
@@ -140,10 +172,12 @@ class DelegationLedger:
                 if artifact_output is not None
                 else ""
             )
+            usage_json = json.dumps(usage) if usage else ""
             conn.execute(
                 "UPDATE delegation_ledger SET status = ?, artifact_id = ?, "
-                "artifact_owner = ?, updated = datetime('now') WHERE delegation_id = ?",
-                (status, artifact_id, artifact_owner, delegation_id),
+                "artifact_owner = ?, usage_json = CASE WHEN ? != '' THEN ? ELSE usage_json END, "
+                "updated = datetime('now') WHERE delegation_id = ?",
+                (status, artifact_id, artifact_owner, usage_json, usage_json, delegation_id),
             )
 
     def set_approval(self, delegation_id: str, approval_state: str) -> None:
@@ -155,22 +189,31 @@ class DelegationLedger:
                 (approval_state, delegation_id),
             )
 
-    def get(self, delegation_id: str) -> dict | None:
+    def get(self, delegation_id: str, tenant_id: str | None = None) -> dict | None:
+        """按 id 取一条；``tenant_id`` 非空且不匹配时视为不存在（跨租户 404）。"""
         with self._lock, self._conn() as conn:
             row = conn.execute(
                 "SELECT * FROM delegation_ledger WHERE delegation_id = ?",
                 (delegation_id,),
             ).fetchone()
-        return dict(row) if row else None
+        if row is None:
+            return None
+        result = dict(row)
+        if tenant_id and (result.get("tenant_id") or "") != tenant_id:
+            return None
+        return result
 
-    def chain(self, delegation_id: str) -> list[dict]:
-        """沿 parent 链回溯到根（返回从根到当前的有序链）。"""
+    def chain(self, delegation_id: str, tenant_id: str | None = None) -> list[dict]:
+        """沿 parent 链回溯到根（返回从根到当前的有序链）。
+
+        ``tenant_id`` 非空时：跨租户的 id 直接视为不存在；链在租户边界处截断。
+        """
         chain: list[dict] = []
         current = delegation_id
         seen: set[str] = set()
         while current and current not in seen:
             seen.add(current)
-            row = self.get(current)
+            row = self.get(current, tenant_id)
             if row is None:
                 break
             chain.append(row)
@@ -178,12 +221,19 @@ class DelegationLedger:
         chain.reverse()
         return chain
 
-    def list_recent(self, limit: int = 50) -> list[dict]:
+    def list_recent(self, limit: int = 50, tenant_id: str | None = None) -> list[dict]:
         with self._lock, self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM delegation_ledger ORDER BY rowid DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+            if tenant_id:
+                rows = conn.execute(
+                    "SELECT * FROM delegation_ledger WHERE tenant_id = ? "
+                    "ORDER BY rowid DESC LIMIT ?",
+                    (tenant_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM delegation_ledger ORDER BY rowid DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
         return [dict(r) for r in rows]
 
 
