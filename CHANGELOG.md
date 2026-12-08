@@ -39,6 +39,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 委托链展示 tenant / usage（CLI + dashboard，2026-12-08）
+
+B+C（#334）已把 `tenant_id` / `usage_json` 落链，但看不到——本刀补最后一步展示：
+
+- `maop delegate show`：新增 `tenant_id` 行与 `usage: input_tokens=… output_tokens=…
+  total_tokens=…` 行；usage_json 损坏时只记 debug 日志、不输出 usage 行（不编造）。
+- dashboard 委托详情：新增「租户」「用量（tokens）」两个字段（i18n 双语），usage
+  渲染为 `100 in / 23 out / 123 total`，坏 JSON 显示「—」。
+
+测试：CLI 2 钉测（展示 / 坏 JSON 不崩）+ dashboard 1 钉测（详情面板含 tenant 与
+usage 文本）。
+
+**边界（诚实）**：DAG 逐节点成本需 per-step usage 协议（StepResult 加 usage + engine
+聚合 + executor 全链回填），属分析层增强、改动面横跨核心数据结构，暂不做——DAG 的
+整单 usage 聚合仍落链可查（#334）。
+
 ### 委托链租户隔离 + usage 成本快照（B+C 一次迁移，2026-12-08）
 
 治理层两块缺口的**同表一次迁移**（两列，避免两次改表/两轮全量 CI）：

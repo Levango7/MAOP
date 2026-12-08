@@ -107,6 +107,8 @@
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.status') }}</dt><dd><Badge :tone="statusTone(detail.status)">{{ statusLabel(detail.status) }}</Badge></dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.artifactOwner') }}</dt><dd>{{ detail.artifact_owner || '—' }}</dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.artifactId') }}</dt><dd class="mono">{{ detail.artifact_id || '—' }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.tenant') }}</dt><dd class="mono">{{ detail.tenant_id || '—' }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.usage') }}</dt><dd class="mono">{{ usageLabel(detail.usage_json) }}</dd></div>
             <div class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.field.traceId') }}</dt><dd class="mono">{{ detail.trace_id || detail.delegation_id }}</dd></div>
             <div v-if="detail.dag_id" class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.dag.id') }}</dt><dd class="mono">{{ detail.dag_id }}<span v-if="detail.node_id"> / {{ detail.node_id }}</span></dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.created') }}</dt><dd class="muted">{{ detail.created || '—' }}</dd></div>
@@ -359,6 +361,20 @@ function scopesLabel(scopes) {
   }
   if (!Array.isArray(arr) || !arr.length) return '—';
   return arr.join(', ');
+}
+
+function usageLabel(raw) {
+  if (!raw) return '—';
+  let usage = raw;
+  if (typeof raw === 'string') {
+    try { usage = JSON.parse(raw); } catch { return '—'; }
+  }
+  if (!usage || typeof usage !== 'object') return '—';
+  const parts = [];
+  if (usage.input_tokens != null) parts.push(`${usage.input_tokens} in`);
+  if (usage.output_tokens != null) parts.push(`${usage.output_tokens} out`);
+  if (usage.total_tokens != null) parts.push(`${usage.total_tokens} total`);
+  return parts.length ? parts.join(' / ') : '—';
 }
 
 function normalizeStatus(s) {

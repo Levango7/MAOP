@@ -231,6 +231,30 @@ describe('Delegations.vue', () => {
     wrapper.unmount();
   });
 
+  it('shows tenant and usage tokens in the detail panel', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok', delegations: [producerRow()], count: 1,
+      },
+      '/api/engine/delegations/d-1': {
+        delegation: producerRow({
+          tenant_id: 'tenant-a',
+          usage_json: '{"input_tokens": 100, "output_tokens": 23, "total_tokens": 123}',
+        }),
+        chain: [producerRow()],
+      },
+      '/api/runs/d-1': { status: 'ok', data: { events: [] } },
+    }));
+    const wrapper = await mountView();
+    await wrapper.find('button[aria-label="Chain"]').trigger('click');
+    await flushPromises();
+    await flushPromises();
+    const text = document.body.textContent;
+    expect(text).toContain('tenant-a');
+    expect(text).toContain('100 in / 23 out / 123 total');
+    wrapper.unmount();
+  });
+
   it('treats a 404 run timeline as an empty event list, not an error', async () => {
     mockFetch(
       defaultRoutes({
