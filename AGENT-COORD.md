@@ -2418,3 +2418,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：认领时 28 项检查全绿（含 9 平台 pytest、Frontend Build、Playwright E2E、pip-audit、SBOM）。
 - **范围**：仅本板 CLAIM，不改代码。
 - **收板口径**：CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## 委托链展示 tenant/usage（CLI + dashboard）— PR #335 合并收口（ZCode，2026-12-08）
+
+- **背景**：B+C（#334）已把 tenant_id/usage_json 落链但看不到——本刀补最后一哩展示。
+- **交付 =`d59b38fb`**：`maop delegate show` 新增 tenant_id 行 + usage（input/output/total tokens）行（坏 JSON 只记 debug、不编造）；dashboard 委托详情新增「租户」「用量（tokens）」字段（i18n 双语，渲染 `100 in / 23 out / 123 total`）。
+- **测试**：CLI 2 钉测 + dashboard 1 钉测；门禁全绿（CLI 44 / dashboard 19 passed）。
+- **边界（诚实，用户裁定「鸡肋不做」）**：DAG 逐节点成本暂缓——需 per-step usage 协议（StepResult/engine/executor 全链回填），分析层增强、风险 > 收益；DAG 整单 usage 聚合已落链可查。
+- **合并**：PR CI 25 success+7 skipping 全绿后 squash merge `d59b38fb`。trunk 双 run：首跑 `48058517096` 的 macos 腿 cancelled（偶发、第三态）+ merge gate 级联红 ⇒ 超集 run `48063472711` **27+4 全绿**；后续 master `558a2a57`（他线 #332 claim）run `48080463855` 全绿。
