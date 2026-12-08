@@ -2402,3 +2402,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **验证**：14 新测试（httpx.MockTransport）；真实栈 10 项（pending→show chain→reject 终态；直接执行 kilo completed 展示产物；执行超时如实 error+非零退出；幂等 duplicate；DAG submit→show→approve 拓扑执行 plan completed→exec failed 如实记录；重复 approve 409 带消息）。
 - **门禁教训**：CI 首轮 Lint 红＝config-drift env 直读棘轮 241→243（+2 直读 +1 注释字样——该门按行子串计数、**不剥注释**）⇒ 收敛进 settings.dashboard_url + 注释去字样 + 测试 patch get_settings（settings 单例会缓存首次读取）；复验 241=baseline。
 - **合并**：PR CI 25 success + 7 设计内 skipping 全绿后 squash merge `9e51a157`。trunk run `47591372404` 首跑 27 success+4 skipped+**pip-audit 网络超时红**（ReadTimeoutError：pypi.org advisory 查询 15s 读超时，非 CVE 非代码）⇒ `rerun --failed` 后 **27 success+4 skipped 全绿，0 失败**。
+
+## ADR-031 定位落文 + 治理默认生效 + 委托链 B+C（三连合，ZCode，2026-12-08）
+
+- **背景**：qoder 线通报「#316 ADR-031 定位落文、#317 治理默认生效——ZCode 的线，当前红」。核实：#316/#317 是 ZCode 线 2026-12-01 的产物（内容与 §11-29 治理战略决策一一对应），但**未完成**——落后 master 28 个 commit、CI 停留在当日陈旧结果（#316 pytest 多腿红 / #317 Lint 红）。已 rebase 重做后合并。
+- **#316 ADR-031 定位落文 =`6ce7adc1`**（trunk 27 success+4 skipped 全绿）：ADR-031（Accepted）取代 ADR-013——MAOP=外部 CLI agent 的编排与治理层、不提供 agent 运行时；自研 LLM 子 agent 默认停用（`MAOP_SUBAGENT_LLM=1` 逃生舱），`POST /api/subagent/spawn` 默认 503 + 可读原因。rebase 修：TestSubagentSpawn 适配 503 语义；**发现并修 error_handler 把所有 5xx detail 脱敏成 Internal server error** 的真问题（503 是显式服务语义、文案受控 ⇒ 白名单保留；500/502 仍脱敏的 3 条反向钉）；env-drift 补 MAOP_SUBAGENT_LLM。
+- **#317 治理默认生效 =`a1be961d`**（trunk 27+4 全绿）：权限门默认开 + 无匹配规则→allow 并记账（企业版可 default_decision=ask/deny opt-in）、MaopConfig 预算接线、派发层成本记账下沉、子进程 stdin 接管（**合并语义：默认 DEVNULL × task_via_stdin 时 PIPE**——切片10 与 ADR-031 兼容）、run.policy 运行级审计。rebase 修：drivers 冲突合并、6 个旧语义测试（test_permission/parametrized_coverage3 的 allow==ask 断言）、mypy root_dir 可选、file-size 800 边界、env 两项。
+- **#334 委托链 B+C 一次迁移 =`abb9fba2`**（trunk 27+4 全绿）：ledger 加 `tenant_id` + `usage_json` 两列（同表一次改表，避免两轮全量 CI）；委托写/读/审批全链按租户过滤（跨租户 404、父链租户边界截断、幂等键租户内唯一；个人版空租户行为逐字节不变、27 个既有端点测试零改动）、单笔委托 `MaopResult.usage` 快照落链（DAG 逐节点成本留 per-step 协议边界，诚实声明）、旧库升级幂等。**门禁 test_tenant_context 抓到路由直读 request.state** ⇒ 改走 `tenant_id_from_request`（分层约束）；8 新测试。
+- **教训**：a) 放了 7 天的 PR 不 rebase 会带陈旧 CI 结论 + 漏改测试（语义改了、测试没跟）；b)「#NNN 是谁的线」用内容对照战略决策判定（同账号无作者区分力）；c) Mimosa 会把「变量 SQL + 参数绑定」误判注入 ⇒ 改字面 SQL 分支形态（静态分析可见）。
