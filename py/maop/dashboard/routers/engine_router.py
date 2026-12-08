@@ -336,12 +336,15 @@ def _get_ledger() -> Any:
 
 
 def _tenant(request: Request) -> str:
-    """当前请求的租户 id（认证中间件注入；空串 = 个人版单租户回退）。
+    """当前请求的租户 id（委托链写/读/审批统一过滤依据）。
 
-    委托链的写/读/审批全部按此过滤——跨租户的 id 视为不存在（404），
-    幂等键也是租户内唯一。
+    统一走 ``maop.core.tenant.context.tenant_id_from_request``——路由层不得
+    直读 ``request.state``（分层门禁 test_tenant_context 守）；空串 = 个人版
+    单租户回退，跨租户的 id 在账本层视为不存在（404）。
     """
-    return getattr(request.state, "tenant_id", "") or ""
+    from maop.core.tenant.context import tenant_id_from_request
+
+    return tenant_id_from_request(request)
 
 
 def _validate_delegatee(spec: Any) -> None:
