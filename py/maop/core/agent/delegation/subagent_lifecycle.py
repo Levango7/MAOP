@@ -1,5 +1,16 @@
 """MAOP SubAgent Manager — Unified sub-agent lifecycle and hierarchical delegation.
 
+⚠️ DEPRECATED (部分) per **ADR-031**（2026-12-01）：MAOP 定位为**外部 CLI agent 的
+编排与治理层**，不提供 agent 运行时。因此本模块里"用 MAOP 自带 LLM 跑子 agent"
+那条路径（``SubAgentManager.spawn`` → ``_execute_agent`` → ``_invoke_llm``）
+**默认停用**（``MAOP_SUBAGENT_LLM=1`` 可临时恢复，已标记废弃）。
+
+不受影响的部分：
+  - ``SubAgentDelegate.spawn_child``（同步层级委派，只登记子 agent 行 + 深度控制，
+    **不调用 LLM**）—— 派发链正在使用（``delegate/dispatch_impl.py``），行为不变；
+  - ``terminate`` / ``get`` / ``list_children`` / ``get_tree`` / ``send`` / ``receive``；
+  - 委派仍然应当走**外部 CLI agent**（见 ``config/agents.yaml`` 的适配器）。
+
 拆分（阶段2 P2）：
   - ``SubAgentDelegate``：同步层级委派（spawn_child / terminate / get /
     list_children / get_tree / send / receive / purge_messages）。
@@ -18,12 +29,13 @@ Usage::
         SubAgentManager, SubAgentDelegate, AgentConfig, SubagentInfo,
     )
 
-    # Sync hierarchical delegation (via SubAgentDelegate)
+    # Sync hierarchical delegation (via SubAgentDelegate) — 不走 LLM，ADR-031 下依然可用
     mgr = SubAgentManager(root_dir="/path/to/MAOP")
     info = mgr.spawn_child(parent="orchestrator", agent="coder", task="fix bug")
     mgr.terminate(info.id, exit_code=0)
 
-    # Async lifecycle (SubAgentManager own)
+    # Async lifecycle (SubAgentManager own) — 默认抛 RuntimeError（ADR-031）
+    # 需要 MAOP_SUBAGENT_LLM=1 才可用（已废弃）
     agent_id = await mgr.spawn(
         config=AgentConfig(name="code-reviewer", model="deepseek-chat"),
         task="Review the authentication module",
@@ -50,6 +62,26 @@ from maop.core.agent.delegation.subagent_db import get_subagent_db_path, migrate
 from maop.core.backends.db_utils import sqlite_connect
 
 logger = logging.getLogger(__name__)
+
+
+#: ADR-031：MAOP 不提供 agent 运行时。用自带 LLM 跑子 agent 的路径默认停用。
+#: 逃生舱：MAOP_SUBAGENT_LLM=1（该路径已标记废弃，将来会移除）。
+LLM_SUBAGENT_DISABLED_MESSAGE = (
+    "MAOP 自研 LLM 子 agent 已按 ADR-031 停用：MAOP 是外部 CLI agent 的编排与治理层，"
+    "不提供 agent 运行时。请把任务委派给外部 CLI agent（见 config/agents.yaml），"
+    "或临时设置 MAOP_SUBAGENT_LLM=1 使用已废弃的旧路径。"
+)
+
+
+def llm_subagent_enabled() -> bool:
+    """自研 LLM 子 agent 路径是否启用（默认 False，见 ADR-031）。"""
+    from maop.config.settings import get_settings
+
+    try:
+        return bool(get_settings().subagent_llm)
+    except (OSError, ValueError) as exc:  # pydantic ValidationError 继承 ValueError
+        logger.warning("[subagent] 读取 settings.subagent_llm 失败，按停用处理: %s", exc)
+        return False
 
 
 class AgentRole(str, Enum):
@@ -360,7 +392,15 @@ class SubAgentManager(SubAgentDelegate):
         task: str,
         context: dict[str, Any] | None = None,
     ) -> str:
-        """Spawn a sub-agent. Returns the agent_id."""
+        """Spawn a sub-agent. Returns the agent_id.
+
+        ⚠️ 这条路径用 MAOP 自带的 LLM 执行子 agent，**默认停用**（ADR-031）。
+        默认抛出 :class:`RuntimeError`；设置 ``MAOP_SUBAGENT_LLM=1`` 可临时恢复
+        （该路径已标记废弃）。委派请改走外部 CLI agent 适配器。
+        """
+        if not llm_subagent_enabled():
+            raise RuntimeError(LLM_SUBAGENT_DISABLED_MESSAGE)
+
         agent_id = uuid.uuid4().hex[:16]
         now = time.time()
 

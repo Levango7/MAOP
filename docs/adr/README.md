@@ -25,3 +25,4 @@
 | [021](021-dual-wheel-authorization.md) | 双 Wheel 授权模型（D2 决策） | Accepted (2026-08-27) |
 | [022](022-multimodal-memory-store.md) | 多模态记忆的存储空间与检索架构（F2-02 落地选型） | Accepted (2026-10-12) — 两轮独立审核 |
 | [023](023-quality-gates-silent-exceptions-and-file-size.md) | 静默异常与文件规模的常态化门禁（复评处置） | Accepted (2026-10-12) |
+| [031](031-governance-layer-positioning.md) | 产品定位 — 外部 CLI agent 的编排与治理层（不提供 agent 运行时） | Accepted (2026-12-01). Supersedes ADR-013（部分保留） |

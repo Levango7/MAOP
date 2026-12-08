@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from maop.core.agent.delegation import subagent_lifecycle
 from maop.core.agent.delegation.subagent_lifecycle import (
     AgentConfig,
     AgentResult,
@@ -22,6 +23,17 @@ from maop.core.agent.delegation.subagent_lifecycle import (
     SubAgentManager,
     TranscriptEntry,
 )
+
+
+@pytest.fixture(autouse=True)
+def _enable_llm_subagent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """本模块测的是 spawn/wait/cancel/transcript 等**机制**，不是"该不该允许 spawn"的策略。
+
+    ADR-031（2026-12-01）之后，用 MAOP 自带 LLM 跑子 agent 的路径默认停用
+    （``MAOP_SUBAGENT_LLM=1`` 可临时恢复）。这里显式 opt-in，让机制测试继续跑；
+    策略本身（默认停用 / 开关恢复）由 ``tests/test_adr031_subagent.py`` 钉住。
+    """
+    monkeypatch.setattr(subagent_lifecycle, "llm_subagent_enabled", lambda: True)
 
 
 @pytest.fixture
