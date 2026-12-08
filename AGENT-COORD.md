@@ -2426,3 +2426,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **测试**：CLI 2 钉测 + dashboard 1 钉测；门禁全绿（CLI 44 / dashboard 19 passed）。
 - **边界（诚实，用户裁定「鸡肋不做」）**：DAG 逐节点成本暂缓——需 per-step usage 协议（StepResult/engine/executor 全链回填），分析层增强、风险 > 收益；DAG 整单 usage 聚合已落链可查。
 - **合并**：PR CI 25 success+7 skipping 全绿后 squash merge `d59b38fb`。trunk 双 run：首跑 `48058517096` 的 macos 腿 cancelled（偶发、第三态）+ merge gate 级联红 ⇒ 超集 run `48063472711` **27+4 全绿**；后续 master `558a2a57`（他线 #332 claim）run `48080463855` 全绿。
+
+## #333 CLAIM — pip python-minor 组升级 + 锁同步修复（Qoder-CN 会话 17ef022a，2026-12-08）
+
+- **背景**：Dependabot PR #333 升 pip python-minor 组 8 项（mmh3/certifi/httpx/idna/lxml/packaging/pika/pyyaml），此前无主。
+- **问题**：PR 改 `py/pyproject.toml`/`py/requirements.txt`/`py/requirements.frozen.txt` 的 `mmh3 5.3.1→5.3.2`，**漏改 `py/requirements.lock` 直依赖段**，触发 `test_lock_direct_section_mirrors_pyproject` 漂移断言（9 平台 pytest 全红、CI merge gate fail、BLOCKED）。
+- **修复**：`py/requirements.lock` 直依赖段 `mmh3==5.3.1 → 5.3.2`。本机 `tests/test_requirements_lock_sync.py` 3 passed。
+- **范围**：仅锁同步 + 本板 CLAIM，不改产品语义。
+- **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
