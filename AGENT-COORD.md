@@ -2410,3 +2410,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **#317 治理默认生效 =`a1be961d`**（trunk 27+4 全绿）：权限门默认开 + 无匹配规则→allow 并记账（企业版可 default_decision=ask/deny opt-in）、MaopConfig 预算接线、派发层成本记账下沉、子进程 stdin 接管（**合并语义：默认 DEVNULL × task_via_stdin 时 PIPE**——切片10 与 ADR-031 兼容）、run.policy 运行级审计。rebase 修：drivers 冲突合并、6 个旧语义测试（test_permission/parametrized_coverage3 的 allow==ask 断言）、mypy root_dir 可选、file-size 800 边界、env 两项。
 - **#334 委托链 B+C 一次迁移 =`abb9fba2`**（trunk 27+4 全绿）：ledger 加 `tenant_id` + `usage_json` 两列（同表一次改表，避免两轮全量 CI）；委托写/读/审批全链按租户过滤（跨租户 404、父链租户边界截断、幂等键租户内唯一；个人版空租户行为逐字节不变、27 个既有端点测试零改动）、单笔委托 `MaopResult.usage` 快照落链（DAG 逐节点成本留 per-step 协议边界，诚实声明）、旧库升级幂等。**门禁 test_tenant_context 抓到路由直读 request.state** ⇒ 改走 `tenant_id_from_request`（分层约束）；8 新测试。
 - **教训**：a) 放了 7 天的 PR 不 rebase 会带陈旧 CI 结论 + 漏改测试（语义改了、测试没跟）；b)「#NNN 是谁的线」用内容对照战略决策判定（同账号无作者区分力）；c) Mimosa 会把「变量 SQL + 参数绑定」误判注入 ⇒ 改字面 SQL 分支形态（静态分析可见）。
+
+## #332 CLAIM — npm-minor 组升级（Qoder-CN 会话 17ef022a，2026-12-08）
+
+- **背景**：Dependabot PR #332 升 dashboard-enterprise npm-minor 组 14 项（chart.js/dompurify/vue/vue-router/playwright/vite/eslint 等），此前无主。
+- **核查**：**不碰 `vue-chartjs`**（#318 钉的 5.3.7 不受影响）；文件级仅 `dashboard-enterprise/package.json` + `package-lock.json`，与 #335（ZCode 线，已合 `d59b38fb`）无重叠。
+- **CI**：认领时 28 项检查全绿（含 9 平台 pytest、Frontend Build、Playwright E2E、pip-audit、SBOM）。
+- **范围**：仅本板 CLAIM，不改代码。
+- **收板口径**：CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
