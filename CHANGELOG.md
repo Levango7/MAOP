@@ -102,6 +102,44 @@ LLM 直连仅保留为 provider 抽象（对话 / 分析 / 建议生成）；ADR
 派发链使用的 `spawn_child()`（只登记子 agent 行与深度控制、**不调用 LLM**）行为不变。
 `core/agent/lifecycle/runtime.py`（MAOP 自研运行时，无生产调用方）标注 `DEPRECATED per ADR-031`。
 
+### 治理默认生效（权限门 / 预算 / 派发环境 / 运行级审计，2026-12-01）
+
+把"治理编排层"从**叙事**变成**代码默认值**：此前所有治理手段默认关闭，
+"文档说自己是治理层，代码默认谁都不管"。
+
+**权限门默认开**：`permission_enforce` 默认 True。语义同时调整：无匹配规则 →
+**放行并记账**（`implicit=True`），不再默认 `ask`（原先会把开箱即用的派发全部拒掉
+—— 实测门默认开时 `tests/test_budget_gate.py` 5 个用例由期望 -6 变 126）。
+显式 deny / ask 规则与 `pre_dispatch` 钩子否决默认全部有效；逃生舱
+`MAOP_PERMISSION_ENFORCE=0`。`PermissionManager(default_decision=...)` 让企业版
+可切回严格语义。
+
+**运行级审计**：新增 `run.policy` 事件（权限 / 预算 / env 三类门），放行也留痕，
+并能区分"规则允许"与"默认允许（尚未被规则覆盖）"；`run.cost` 增 `cost_source`。
+
+**预算限额可配**：原先 `MaopConfig` 无 `budget` 字段，派发路径永远用**硬编码**的
+5 USD/天、100 USD/月；现在优先读 `settings.budget_daily_limit_usd` /
+`budget_monthly_limit_usd`（env `MAOP_BUDGET_*`，或 Dashboard「成本追踪」页），
+两者都为 0 时回落旧默认。预算检查异常时仍放行，但写 `run.policy`（`bypass_error`），
+让"未受预算约束的放行"在审计里可见。
+
+**成本记账下沉到派发层**：此前成本对账只挂在 MaopLoop 的 execute phase，
+dashboard DAG / chat 回退 / A2A / 调度器这些**直派路径根本不记账** —— 预算门看着在跑，
+账面上却是空的。现在派发完成后统一记一次（`Dispatcher.dispatch(..., reconcile_cost=True)`），
+MaopLoop 那条路径显式传 `reconcile_cost=False`，避免重复计费。
+未计价模型（不在 `config/models.yaml` 计价表内）记 `cost_source=unpriced`，
+模型名兜底 `unknown`；兜底单价 `MAOP_UNPRICED_CALL_COST_USD` **默认 0**（保持既有记账）。
+
+**派发隔离 L1**：5 处子进程启动一律 `stdin=DEVNULL`（外部 CLI 不再抢 MAOP 的终端输入）；
+环境构造收敛到新模块 `maop/delegate/env_policy.py`，默认**完整继承**（不缩减继承面），
+严格模式 `MAOP_ENV_STRICT=1` 为**可选**收紧能力；环境变量**名字**清单写入 `run.policy`
+（只记名不记值）。
+
+**不做**：工具白名单切 enforce（`allow` 列表为空会瘫掉 Tools 功能，需先从审计数据
+导出初始 allow）；OS 级隔离（需容器运行时）；`cost_entries` 加列（需迁移，留给企业版）。
+
+定位决策见同批 PR #316（ADR-031）。
+
 ### 成本页明细按 tokens_source 可辨（GAP-2 审计发现 A，2026-11-14）
 
 `tokens_source`（measured/mixed/estimated）已全链写入（cost_entries.metadata

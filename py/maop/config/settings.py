@@ -267,6 +267,15 @@ class MAOPSettings(BaseSettings):
     budget_daily_limit_usd: float = Field(default=0.0, description="Daily cost budget limit (USD, 0=unlimited)", ge=0)
     budget_monthly_limit_usd: float = Field(default=0.0, description="Monthly cost budget limit (USD, 0=unlimited)", ge=0)
     budget_alert_threshold: float = Field(default=0.8, description="Budget alert threshold as fraction of limit", ge=0, le=1)
+    # 未计价适配器的兜底单价（USD/次）。默认 0 = 不计价（保持既有记账行为）。
+    # 背景：config/models.yaml 只给少数模型登记了单价，多数外部 CLI 适配器用
+    # auto/native/built-in/n/a 或未登记模型，实际调用记 $0 —— 预算门因此永不触发。
+    # 设成 >0 后，未计价调用按每次固定金额计入预算；未计价调用次数始终单独记账可见。
+    unpriced_call_cost_usd: float = Field(
+        default=0.0,
+        description="Fallback price per call for adapters whose model has no registered price (USD, 0=not priced)",
+        ge=0,
+    )
 
     # ── Personal Cost Cap (P1-1: 个人版成本兜底护栏) ──────────────────
     # 全局累计 LLM 花费阈值（USD）。达到此阈值时触发熔断。
@@ -375,16 +384,28 @@ class MAOPSettings(BaseSettings):
         description="Whether this process runs background work "
                     "(env: MAOP_BACKGROUND_TASKS; 0 in multi-worker mode)",
     )
-    # 派发权限门（见 py/maop/core/security/dispatch_gate.py）。默认 False =
-    # 门挂载但不改变任何行为，与历史一致 —— 范式同 MAOP_DRY_RUN_ENFORCE。
-    # ⚠️ 启用前必须先在权限规则表里给要用的 agent 加 allow 规则：
-    #    PermissionManager 的**无匹配规则默认是 ask**（= 挂起待人工批准 ⇒ 派发被拒），
-    #    直接置 1 会把所有派发拒掉。
+    # 派发权限门（见 py/maop/core/security/dispatch_gate.py）。默认 True = 门默认生效：
+    # 显式 deny 规则、ask 人工审批、pre_dispatch 钩子否决**默认全部有效**。
+    # ⚠️ 语义变更（ADR-031，2026-12-01）：无匹配规则时**默认放行并记账**（implicit allow），
+    #    不再是"默认 ask → 派发被拒"。原"默认关"的原因是 ask 默认值会把开箱即用的
+    #    全部派发拒掉；现在把"能不能派发"交回 agent 解析层（未注册/未安装 → not found），
+    #    权限门只管"允许做什么动作"。
+    #    逃生舱：MAOP_PERMISSION_ENFORCE=0 → 回到旧的"门关闭=直接放行"行为。
     permission_enforce: bool = Field(
+        default=True,
+        description="Enforce PermissionManager rules + pre_dispatch hook on every dispatch "
+                    "(env: MAOP_PERMISSION_ENFORCE). Default on; unmatched rule = allow+audit. "
+                    "Set 0 to restore the legacy bypass behaviour.",
+    )
+
+    # 派发环境严格模式（ADR-031）。默认 0 = 子进程继承完整环境（既有行为）。
+    # 置 1 时，子进程环境按允许清单裁剪（见 py/maop/delegate/env_policy.py）。
+    # ⚠️ 开启前请确认适配器的凭据来自 HOME 下配置或 agents.yaml 的 env 声明，
+    #    否则外部 CLI 会因为拿不到 API key 而启动失败。
+    env_strict: bool = Field(
         default=False,
-        description="Enforce PermissionManager + pre_dispatch hook on every dispatch "
-                    "(env: MAOP_PERMISSION_ENFORCE). Default off; enable only after "
-                    "seeding allow rules — unmatched agent/action defaults to 'ask'.",
+        description="Strict env allowlist for dispatched subprocesses (env: MAOP_ENV_STRICT). "
+                    "Default off = inherit full environment.",
     )
 
     # 自研 LLM 子 agent 开关（ADR-031）。默认 0 = 停用 MAOP 自带的 LLM 子 agent 执行路径，

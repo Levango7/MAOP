@@ -45,6 +45,57 @@ from maop.delegate.dispatch_recording import DispatchRecordingMixin
 from maop.delegate.drivers import DRIVERS as _DRIVERS
 from maop.delegate.models import DispatchResult
 
+
+def _configured_budget_limits() -> tuple[float | None, float | None]:
+    """读取配置化预算限额（ADR-031）。
+
+    返回 ``(daily, monthly)``；任一为 ``None`` 表示"未配置，沿用既有默认值"。
+    两个限额都是 0 时视为**不限**，同样回落既有默认值（保持行为不变）。
+
+    来源：``settings.budget_daily_limit_usd`` / ``budget_monthly_limit_usd``
+    （env ``MAOP_BUDGET_DAILY_LIMIT_USD`` / ``MAOP_BUDGET_MONTHLY_LIMIT_USD``，
+    也可在 Dashboard「成本追踪」页配置）。
+    """
+    try:
+        from maop.config.settings import get_settings
+
+        s = get_settings()
+        daily = float(s.budget_daily_limit_usd)
+        monthly = float(s.budget_monthly_limit_usd)
+    except (OSError, ValueError) as exc:  # pydantic ValidationError 继承 ValueError
+        logger.warning("[dispatch] 读取预算限额失败，沿用默认: %s", exc)
+        return None, None
+    return (daily if daily > 0 else None, monthly if monthly > 0 else None)
+
+
+def _reconcile_dispatch_cost(root: str, exec_result: Any, trace_id: str) -> None:
+    """派发完成后记一次成本（ADR-031）。
+
+    记账失败不影响派发结果（``reconcile_cost`` 内部是 best-effort）。
+    """
+    try:
+        from maop.cost_reconciliation import reconcile_cost
+
+        reconcile_cost(root, exec_result, trace_id)
+    except (OSError, ValueError, ImportError) as exc:
+        logger.warning("[dispatch] 成本对账调用失败（不影响派发结果）: %s", exc)
+
+
+def _record_budget_policy(trace_id: str, agent: str, decision: str, reason: str) -> None:
+    """把预算判定写进 ``run_events``（ADR-031：放行也要留痕）。
+
+    ``record_run_event`` 内部对存储失败只记日志不抛异常。
+    """
+    if not trace_id:
+        return
+    try:
+        from maop.core.run_events import record_run_event
+
+        record_run_event(trace_id, "run.policy", agent=agent,
+                         payload={"gate": "budget", "decision": decision, "reason": reason[:2000]})
+    except (OSError, ValueError, ImportError) as exc:
+        logger.warning("[dispatch] run.policy(budget) 审计写入失败: %s", exc)
+
 # NOTE: ``_get_load_balancer`` / ``_get_subagent_manager`` are NOT imported
 # at module scope here. They are re-exported by ``dispatcher.py`` and tests
 # patch them via ``patch("maop.delegate.dispatcher._get_subagent_manager")``.
@@ -108,6 +159,7 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
         deadline_ms: int | None = None,
         dry_run: bool = False,
         _slot_reserved: bool = False,
+        reconcile_cost: bool = True,
     ) -> DispatchResult:
         """Dispatch a task to the specified agent.
 
@@ -183,6 +235,15 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
                                                         priority=priority, deadline_ms=deadline_ms,
                                                         dry_run=dry_run,
                                                         _slot_reserved=_slot_reserved)
+                    # ADR-031：成本记账下沉到派发层。此前只挂在 MaopLoop 的
+                    # execute phase，于是 dashboard DAG / chat 回退 / A2A /
+                    # 调度器这些直派路径**根本不记账** —— 预算门看着在跑，
+                    # 账面上却是空的。MaopLoop 自己在 phase 层对聚合结果记账，
+                    # 所以那条路径传 reconcile_cost=False，避免重复计费。
+                    if reconcile_cost and result.result is not None:
+                        _reconcile_dispatch_cost(
+                            self._root_dir or "", result.result, trace_id or ""
+                        )
 
             # Phase γ-4: set span attributes + persist decision record.
             # The dispatcher span is the PARENT of the routing chain —
@@ -431,6 +492,17 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
             from maop.core.cost_tracker import CostTracker
             from maop.model.schema import BudgetConfig
             _bg_config = getattr(self._config, "budget", None) or BudgetConfig()
+            # ADR-031：限额改从 settings 读（MAOP_BUDGET_DAILY_LIMIT_USD /
+            # MAOP_BUDGET_MONTHLY_LIMIT_USD，或 Dashboard「成本追踪」页配置）。
+            # MaopConfig 没有 budget 字段，此前永远用 BudgetConfig() 的硬编码
+            # 5 USD/天、100 USD/月 —— 限额不可配。两者都为 0（不限）时回落旧默认，
+            # 保证既有行为不变。
+            _daily_limit, _monthly_limit = _configured_budget_limits()
+            if _daily_limit is not None:
+                _bg_config = _bg_config.model_copy(update={
+                    "daily_limit": _daily_limit,
+                    "monthly_limit": _monthly_limit if _monthly_limit is not None else _bg_config.monthly_limit,
+                })
             if _bg_config.hard_stop:
                 _tracker = CostTracker(
                     root_dir=self._root_dir,
@@ -449,10 +521,19 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
                         exit_code=-6, error="Budget EXCEEDED - daily or monthly limit reached",
                         trace_id=trace_id, routing_key=routing_key,
                     )
+                    _record_budget_policy(trace_id, agent, "deny", "budget exceeded")
                     return DispatchResult(result=result, breaker_tripped=False)
+                _record_budget_policy(
+                    trace_id, agent, "allow",
+                    f"daily={_budget_status.daily_spent_usd:.4f}/{_bg_config.daily_limit} "
+                    f"monthly={_budget_status.monthly_spent_usd:.4f}/{_bg_config.monthly_limit}",
+                )
         except Exception as exc:
             # Conservative: budget check failure must not block dispatch.
             logger.warning("[dispatch] BudgetGuard check unavailable (non-blocking): %s", exc)
+            # ADR-031：放行不能是"看不见的放行" —— 记一条 run.policy，
+            # 让"预算检查失效导致本次未受预算约束"在审计里可查。
+            _record_budget_policy(trace_id, agent, "bypass_error", f"budget check failed: {exc}")
 
         # 3. Determine timeout
         timeout = timeout_seconds or config.timeout_s
