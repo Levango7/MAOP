@@ -335,6 +335,15 @@ def _get_ledger() -> Any:
     return DelegationLedger(get_db_path("delegation_ledger"))
 
 
+def _tenant(request: Request) -> str:
+    """当前请求的租户 id（认证中间件注入；空串 = 个人版单租户回退）。
+
+    委托链的写/读/审批全部按此过滤——跨租户的 id 视为不存在（404），
+    幂等键也是租户内唯一。
+    """
+    return getattr(request.state, "tenant_id", "") or ""
+
+
 def _validate_delegatee(spec: Any) -> None:
     """Agent Card 能力校验：目标应用与 subagent 必须存在且健康。"""
     from maop.core.agent.delegation.agent_card import load_agent_cards
@@ -412,6 +421,7 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
         "completed" if result.success else "failed",
         artifact_output=output,
         artifact_owner=spec.delegatee_app,
+        usage=getattr(result, "usage", None),
     )
     _emit(spec, "artifact_recorded")
     return {
@@ -433,10 +443,12 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
     from maop.core.agent.delegation.spec import DelegationSpec
 
     ledger = _get_ledger()
+    tenant_id = _tenant(request)
     # 幂等（切片9）：非空 idempotency_key 且已有同键委托 ⇒ 返回已有，
     # 不重复登记/执行（网络重试安全）。空键不参与幂等（每次新委托）。
+    # 幂等键为租户内唯一（B+C：跨租户同键各自独立）。
     if body.idempotency_key:
-        existing = ledger.find_by_idempotency_key(body.idempotency_key)
+        existing = ledger.find_by_idempotency_key(body.idempotency_key, tenant_id)
         if existing is not None:
             return {
                 "status": "duplicate",
@@ -445,7 +457,7 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
             }
     spec = DelegationSpec(**body.model_dump())
     _validate_delegatee(spec)
-    ledger.record(spec)
+    ledger.record(spec, tenant_id=tenant_id)
     _emit(spec, "spec_compiled")
     if spec.requires_approval():
         _emit(spec, "approval_required")
@@ -468,7 +480,7 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
     from maop.core.agent.delegation.spec import DelegationSpec
 
     ledger = _get_ledger()
-    row = ledger.get(delegation_id)
+    row = ledger.get(delegation_id, _tenant(request))
     if row is None:
         raise HTTPException(status_code=404, detail="delegation not found")
     # 状态机加固：只有 pending（待审批）的委托可被批准——completed/canceled/
@@ -505,7 +517,7 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
     """
     require_admin(request)
     ledger = _get_ledger()
-    row = ledger.get(delegation_id)
+    row = ledger.get(delegation_id, _tenant(request))
     if row is None:
         raise HTTPException(status_code=404, detail="delegation not found")
     if row["approval_state"] != "pending":
@@ -521,19 +533,24 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
 # ── 多步委托 DAG（切片6：多个委托节点 + depends_on + 整链审批 + 拓扑执行）──
 
 
-async def _execute_dag(dag_id: str, ledger: Any) -> dict[str, Any]:
+async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[str, Any]:
     """按 DAG 拓扑执行一个委托 DAG，逐节点登记状态与产物归属。
 
     节点间数据流经 engine 的 context（下游 task 用 ``{{node_id}}`` 引用上游
     产物）。executor 错误按 StepResult.id 映射回节点，保证部分失败也如实登记
     failed 而不是整链谎报成功。
+
+    ``tenant_id`` 透传到账本查询：跨租户同 dag_id 的节点绝不参与执行。
+    注意：DAG 的 usage 是**整单聚合**（MaopResult.usage 在 result 级），
+    逐节点成本归属需 per-step usage 协议，暂留边界（见 CHANGELOG）。
     """
     import json as _json
 
     from maop.dashboard.services.execution_service import _default_step_executor
     from maop.engine_types import StepType, WorkflowStep
 
-    rows = ledger.list_by_dag(dag_id)
+    tenant = tenant_id or None
+    rows = ledger.list_by_dag(dag_id, tenant)
     engine = _get_engine(step_executor=_default_step_executor)
     steps = [
         WorkflowStep(
@@ -568,7 +585,7 @@ async def _execute_dag(dag_id: str, ledger: Any) -> dict[str, Any]:
     return {
         "status": "ok" if result.success else "error",
         "dag_id": dag_id,
-        "nodes": ledger.list_by_dag(dag_id),
+        "nodes": ledger.list_by_dag(dag_id, tenant),
         "result": result.model_dump(),
     }
 
@@ -614,7 +631,7 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
             node_id=n.node_id,
         )
         _validate_delegatee(spec)
-        ledger.record(spec)
+        ledger.record(spec, tenant_id=_tenant(request))
         _emit(spec, "spec_compiled")
         specs.append(spec)
 
@@ -625,9 +642,9 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
             "status": "pending_approval",
             "dag_id": dag_id,
             "node_ids": node_ids,
-            "nodes": ledger.list_by_dag(dag_id),
+            "nodes": ledger.list_by_dag(dag_id, _tenant(request)),
         }
-    return await _execute_dag(dag_id, ledger)
+    return await _execute_dag(dag_id, ledger, _tenant(request))
 
 
 @router.post("/delegate-dag/{dag_id}/approve", response_model=DelegationDAGResponse)
@@ -636,7 +653,7 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
     """审批整链后按拓扑执行委托 DAG。"""
     require_admin(request)
     ledger = _get_ledger()
-    rows = ledger.list_by_dag(dag_id)
+    rows = ledger.list_by_dag(dag_id, _tenant(request))
     if not rows:
         raise HTTPException(status_code=404, detail="delegation DAG not found")
     pending = [r for r in rows if r["approval_state"] == "pending"]
@@ -647,7 +664,7 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
         )
     for r in pending:
         ledger.set_approval(r["delegation_id"], "approved")
-    return await _execute_dag(dag_id, ledger)
+    return await _execute_dag(dag_id, ledger, _tenant(request))
 
 
 @router.get("/delegate-dags/{dag_id}", response_model=DelegationDAGResponse)
@@ -656,7 +673,7 @@ async def api_delegate_dag_get(dag_id: str, request: Request) -> dict[str, Any]:
     """查询一个委托 DAG 的全部节点（含状态/审批/产物归属）。"""
     require_admin(request)
     ledger = _get_ledger()
-    rows = ledger.list_by_dag(dag_id)
+    rows = ledger.list_by_dag(dag_id, _tenant(request))
     if not rows:
         raise HTTPException(status_code=404, detail="delegation DAG not found")
     return {"status": "ok", "dag_id": dag_id, "nodes": rows}
@@ -675,7 +692,7 @@ async def api_delegation_list(
     """
     require_admin(request)
     ledger = _get_ledger()
-    rows = ledger.list_recent(limit=limit)
+    rows = ledger.list_recent(limit=limit, tenant_id=_tenant(request))
     return {"status": "ok", "delegations": rows, "count": len(rows)}
 
 
@@ -685,10 +702,11 @@ async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, 
     """委托链查询：单条委托 + 沿 parent 链回溯到根的完整授权路径。"""
     require_admin(request)
     ledger = _get_ledger()
-    row = ledger.get(delegation_id)
+    tenant = _tenant(request)
+    row = ledger.get(delegation_id, tenant)
     if row is None:
         raise HTTPException(status_code=404, detail="delegation not found")
-    return {"delegation": row, "chain": ledger.chain(delegation_id)}
+    return {"delegation": row, "chain": ledger.chain(delegation_id, tenant)}
 
 
 __all__ = ["router", "set_engine_for_tests"]

@@ -39,6 +39,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 委托链租户隔离 + usage 成本快照（B+C 一次迁移，2026-12-08）
+
+治理层两块缺口的**同表一次迁移**（两列，避免两次改表/两轮全量 CI）：
+
+- **B 租户隔离**：`delegation_ledger` 加 `tenant_id`；委托登记（单笔 + DAG 节点）、
+  列表、详情、委托链、整链审批全部按 `request.state.tenant_id`（认证中间件注入）
+  过滤——**跨租户 id 一律 404**，父链在租户边界截断，幂等键租户内唯一。个人版
+  空串租户不参与过滤（单租户行为逐字节不变，既有 27 个端点测试零改动全绿）。
+- **C 成本归属**：加 `usage_json`；单笔委托完成时把 `MaopResult.usage` 快照落链
+  （token 数可追溯），引擎未回 usage 时保持空值（不编造）。美元换算留 API/前端
+  按 models.yaml 现算——不在两个库重复记账。
+- **旧库升级幂等**：ALTER 补两列，旧数据 tenant 为空（个人版语义）；重复打开不报错。
+- **边界（诚实）**：DAG 的 usage 是整单聚合（`MaopResult.usage` 在 result 级），
+  逐节点成本归属需 per-step usage 协议，本刀不做。
+
+8 个新测试（租户登记/列表/详情/审批/DAG/父链边界隔离、幂等键租户内唯一、
+usage 快照与缺省、旧库升级钉）。
+
 ### `maop delegate`：治理层委托命令面（2026-12-06）
 
 十一切片交付的治理能力（委托规格 / 审批 / 委托链 / 多步 DAG）此前只有 HTTP
