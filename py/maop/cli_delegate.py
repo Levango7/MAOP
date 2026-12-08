@@ -222,6 +222,7 @@ def _cmd_show(args: argparse.Namespace) -> None:
         "delegatee_subagent",
         "status",
         "approval_state",
+        "tenant_id",
         "artifact_id",
         "artifact_owner",
         "trace_id",
@@ -237,6 +238,20 @@ def _cmd_show(args: argparse.Namespace) -> None:
     task = row.get("task") or ""
     if task:
         print(f"  task: {task[:200]}")
+    usage_raw = row.get("usage_json") or ""
+    if usage_raw:
+        try:
+            usage = json.loads(usage_raw)
+        except ValueError as exc:
+            logger.debug("[delegate] invalid usage_json for %s: %s", args.delegation_id, exc)
+            usage = {}
+        parts = [
+            f"{key}={usage[key]}"
+            for key in ("input_tokens", "output_tokens", "total_tokens")
+            if usage.get(key) is not None
+        ]
+        if parts:
+            print(f"  usage: {' '.join(parts)}")
     chain = data.get("chain") or []
     if chain:
         print("authorization chain (root → leaf):")

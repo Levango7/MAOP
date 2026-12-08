@@ -181,6 +181,54 @@ def test_show_prints_chain(monkeypatch, capsys) -> None:
     assert "authorization chain" in out
 
 
+def test_show_prints_tenant_and_usage(monkeypatch, capsys) -> None:
+    """B+C 展示：show 输出 tenant_id 行与 usage（tokens）行。"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "delegation": {
+                    "delegation_id": "dlg-u",
+                    "status": "completed",
+                    "tenant_id": "tenant-a",
+                    "usage_json": (
+                        '{"input_tokens": 100, "output_tokens": 23, "total_tokens": 123}'
+                    ),
+                },
+                "chain": [],
+            },
+        )
+
+    rc = _invoke(monkeypatch, handler, ["show", "dlg-u"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "tenant_id: tenant-a" in out
+    assert "usage: input_tokens=100 output_tokens=23 total_tokens=123" in out
+
+
+def test_show_tolerates_bad_usage_json(monkeypatch, capsys) -> None:
+    """坏 usage_json 不崩、也不编造：只是不输出 usage 行。"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "delegation": {
+                    "delegation_id": "dlg-bad",
+                    "status": "completed",
+                    "usage_json": "not-json",
+                },
+                "chain": [],
+            },
+        )
+
+    rc = _invoke(monkeypatch, handler, ["show", "dlg-bad"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "usage:" not in out
+
+
 def test_approve_and_reject_hit_right_paths(monkeypatch) -> None:
     seen: list[str] = []
 
