@@ -109,6 +109,7 @@
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.artifactId') }}</dt><dd class="mono">{{ detail.artifact_id || '—' }}</dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.tenant') }}</dt><dd class="mono">{{ detail.tenant_id || '—' }}</dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.usage') }}</dt><dd class="mono">{{ usageLabel(detail.usage_json) }}</dd></div>
+            <div class="dd__field"><dt>{{ t('view.delegations.detail.field.cost') }}</dt><dd class="mono">{{ costLabel(detail) }}</dd></div>
             <div class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.field.traceId') }}</dt><dd class="mono">{{ detail.trace_id || detail.delegation_id }}</dd></div>
             <div v-if="detail.dag_id" class="dd__field dd__field--wide"><dt>{{ t('view.delegations.detail.dag.id') }}</dt><dd class="mono">{{ detail.dag_id }}<span v-if="detail.node_id"> / {{ detail.node_id }}</span></dd></div>
             <div class="dd__field"><dt>{{ t('view.delegations.detail.field.created') }}</dt><dd class="muted">{{ detail.created || '—' }}</dd></div>
@@ -258,6 +259,10 @@ async function openDetail(d) {
   try {
     const data = await api.get(`/api/engine/delegations/${encodeURIComponent(d.delegation_id)}`);
     detail.value = data.delegation || d;
+    // cost_usd 是 API 现算值、放在响应顶层（不属于账本行）——并入详情对象展示。
+    if (detail.value && data.cost_usd !== undefined) {
+      detail.value = { ...detail.value, cost_usd: data.cost_usd };
+    }
     chain.value = data.chain || [];
   } catch (err) {
     detailError.value = (err && err.message) || t('view.delegations.detail.failedLoad');
@@ -370,11 +375,21 @@ function usageLabel(raw) {
     try { usage = JSON.parse(raw); } catch { return '—'; }
   }
   if (!usage || typeof usage !== 'object') return '—';
+  const pick = (...keys) => keys.map((k) => usage[k]).find((v) => v != null);
   const parts = [];
-  if (usage.input_tokens != null) parts.push(`${usage.input_tokens} in`);
-  if (usage.output_tokens != null) parts.push(`${usage.output_tokens} out`);
+  const tokensIn = pick('prompt_tokens', 'input_tokens');
+  const tokensOut = pick('completion_tokens', 'output_tokens');
+  if (tokensIn != null) parts.push(`${tokensIn} in`);
+  if (tokensOut != null) parts.push(`${tokensOut} out`);
   if (usage.total_tokens != null) parts.push(`${usage.total_tokens} total`);
+  if (usage.model) parts.push(String(usage.model));
   return parts.length ? parts.join(' / ') : '—';
+}
+
+function costLabel(d) {
+  if (!d) return '—';
+  if (d.cost_usd == null) return t('view.delegations.detail.unpriced');
+  return `$${Number(d.cost_usd).toFixed(6)}`;
 }
 
 function normalizeStatus(s) {

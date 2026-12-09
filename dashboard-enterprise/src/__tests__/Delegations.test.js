@@ -239,9 +239,10 @@ describe('Delegations.vue', () => {
       '/api/engine/delegations/d-1': {
         delegation: producerRow({
           tenant_id: 'tenant-a',
-          usage_json: '{"input_tokens": 100, "output_tokens": 23, "total_tokens": 123}',
+          usage_json: '{"prompt_tokens": 100, "completion_tokens": 23, "total_tokens": 123, "model": "m1"}',
         }),
         chain: [producerRow()],
+        cost_usd: 0.000146,
       },
       '/api/runs/d-1': { status: 'ok', data: { events: [] } },
     }));
@@ -251,7 +252,8 @@ describe('Delegations.vue', () => {
     await flushPromises();
     const text = document.body.textContent;
     expect(text).toContain('tenant-a');
-    expect(text).toContain('100 in / 23 out / 123 total');
+    expect(text).toContain('100 in / 23 out / 123 total / m1');
+    expect(text).toContain('$0.000146');
     wrapper.unmount();
   });
 

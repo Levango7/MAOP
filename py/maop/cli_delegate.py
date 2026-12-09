@@ -245,13 +245,26 @@ def _cmd_show(args: argparse.Namespace) -> None:
         except ValueError as exc:
             logger.debug("[delegate] invalid usage_json for %s: %s", args.delegation_id, exc)
             usage = {}
-        parts = [
-            f"{key}={usage[key]}"
-            for key in ("input_tokens", "output_tokens", "total_tokens")
-            if usage.get(key) is not None
-        ]
+        parts: list[str] = []
+        # usage_protocol 的真实键是 prompt/completion；兼容早期展示键 input/output。
+        for label, keys in (
+            ("input", ("prompt_tokens", "input_tokens")),
+            ("output", ("completion_tokens", "output_tokens")),
+        ):
+            value = next((usage[k] for k in keys if usage.get(k) is not None), None)
+            if value is not None:
+                parts.append(f"{label}={value}")
+        if usage.get("total_tokens") is not None:
+            parts.append(f"total={usage['total_tokens']}")
+        if usage.get("model"):
+            parts.append(f"model={usage['model']}")
         if parts:
             print(f"  usage: {' '.join(parts)}")
+    cost_usd = data.get("cost_usd")
+    if cost_usd is not None:
+        print(f"  cost: ${cost_usd:.6f}")
+    elif usage_raw:
+        print("  cost: 未计价（模型未登记定价）")
     chain = data.get("chain") or []
     if chain:
         print("authorization chain (root → leaf):")
