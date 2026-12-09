@@ -181,13 +181,67 @@ class DelegationLedger:
             )
 
     def set_approval(self, delegation_id: str, approval_state: str) -> None:
-        """审批状态推进（pending → approved/rejected）。"""
+        """审批状态推进（pending → approved/rejected）。
+
+        ⚠️ 非 CAS：并发调用可能重复推进。**审批/拒绝端点必须用
+        transition_if_pending**（状态机唯一赢家）；本方法只保留给迁移/测试等
+        明确需要无条件写的场景。
+        """
         with self._lock, self._conn() as conn:
             conn.execute(
                 "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
                 "WHERE delegation_id = ?",
                 (approval_state, delegation_id),
             )
+
+    def transition_if_pending(
+        self, delegation_id: str, target: str, tenant_id: str | None = None
+    ) -> bool:
+        """CAS：仅当 approval_state='pending' 时原子推进到 target（approved/rejected）。
+
+        返回 True 表示本次调用赢得状态迁移（唯一赢家可继续执行/取消）。
+        WHERE approval_state='pending' 就是原子判据——并发 approve 不再可能
+        双执行（此前 get→check→set 存在检查-使用竞态）。target 经白名单校验
+        后参数绑定进 SQL（不是拼接）。
+        """
+        if target not in {"approved", "rejected"}:
+            raise ValueError(f"invalid approval target: {target}")
+        with self._lock, self._conn() as conn:
+            if tenant_id:
+                cur = conn.execute(
+                    "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
+                    "WHERE delegation_id = ? AND approval_state = 'pending' AND tenant_id = ?",
+                    (target, delegation_id, tenant_id),
+                )
+            else:
+                cur = conn.execute(
+                    "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
+                    "WHERE delegation_id = ? AND approval_state = 'pending'",
+                    (target, delegation_id),
+                )
+            return bool(cur.rowcount == 1)
+
+    def approve_pending_in_dag(self, dag_id: str, tenant_id: str | None = None) -> int:
+        """整链 CAS：把该 DAG 所有 pending 节点原子推进到 approved，返回赢得行数。
+
+        返回 0 表示没有任何节点从 pending 迁移成功（并发 DAG 审批的败者）。
+        """
+        with self._lock, self._conn() as conn:
+            if tenant_id:
+                cur = conn.execute(
+                    "UPDATE delegation_ledger SET approval_state = 'approved', "
+                    "updated = datetime('now') "
+                    "WHERE dag_id = ? AND approval_state = 'pending' AND tenant_id = ?",
+                    (dag_id, tenant_id),
+                )
+            else:
+                cur = conn.execute(
+                    "UPDATE delegation_ledger SET approval_state = 'approved', "
+                    "updated = datetime('now') "
+                    "WHERE dag_id = ? AND approval_state = 'pending'",
+                    (dag_id,),
+                )
+            return int(cur.rowcount)
 
     def get(self, delegation_id: str, tenant_id: str | None = None) -> dict | None:
         """按 id 取一条；``tenant_id`` 非空且不匹配时视为不存在（跨租户 404）。"""

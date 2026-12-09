@@ -39,6 +39,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 审批 CAS 原子化 + DAG 级幂等（治理正确性，2026-12-09）
+
+两处治理正确性缺口一次修：
+
+- **A. 审批竞态（P0）**：approve/reject 此前是 `get → check pending → set_approval →
+  execute` 的检查-使用序列——两个并发 approve 都读到 pending ⇒ **重复执行**（幂等键
+  防不了审批）。新增 `ledger.transition_if_pending(id, target, tenant)`
+  （`UPDATE ... WHERE approval_state='pending'`，target 白名单后**参数绑定**）与整链
+  `approve_pending_in_dag`——端点改为 CAS：唯一赢家执行、败者 409（"raced: another
+  request already transitioned it"）。approve×reject 交叉竞态同样收敛（不再能把
+  已批准覆盖成 rejected）。
+- **B. DAG 级幂等（P1）**：`DelegationDAGRequest` 新增 `idempotency_key`（与单笔
+  对称）——同租户同键重复提交返回 `duplicate` + 原 `dag_id`，不重复登记/执行；键存
+  首节点列（一行一键）；跨租户同键各自独立。`maop delegate dag submit` 新增
+  `--idempotency-key`。
+
+7 个新钉测（多线程压 CAS 唯一赢家：8 线程恰好 1 胜 / target 白名单 / approve 二次
+409 / approve×reject 交叉 409 / DAG 同键 duplicate 且不执行 / 跨租户独立 / DAG 二次
+审批 409）。全部 58 个委托相关测试绿。
+
 ### 委托链展示 tenant / usage（CLI + dashboard，2026-12-08）
 
 B+C（#334）已把 `tenant_id` / `usage_json` 落链，但看不到——本刀补最后一步展示：

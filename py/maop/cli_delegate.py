@@ -313,6 +313,7 @@ def _cmd_dag_submit(args: argparse.Namespace) -> None:
         "nodes": nodes,
         "workdir": args.workdir or workdir,
         "trace_id": args.trace_id or trace_id,
+        "idempotency_key": args.idempotency_key,
     }
     data = _request(
         args,
@@ -451,6 +452,11 @@ def cmd_delegate(argv: list[str]) -> None:
         "--nodes-file", required=True, help="DAG 定义 JSON（裸数组或 {nodes:[...]}）"
     )
     p_dag_submit.add_argument("--delegator", default="cli", help="委托方标识（默认 cli）")
+    p_dag_submit.add_argument(
+        "--idempotency-key",
+        default="",
+        help="DAG 级幂等键（重复提交返回同一 dag_id，不重复执行）",
+    )
     p_dag_submit.add_argument("--workdir", default="", help="覆盖文件里的 workdir")
     p_dag_submit.add_argument("--trace-id", default="", help="覆盖文件里的 trace_id")
     p_dag_submit.set_defaults(func=_cmd_dag_submit)

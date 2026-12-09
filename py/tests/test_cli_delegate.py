@@ -318,7 +318,11 @@ def test_dag_submit_from_file(monkeypatch, tmp_path, capsys) -> None:
         ),
         encoding="utf-8",
     )
-    rc = _invoke(monkeypatch, handler, ["dag", "submit", "--nodes-file", str(dag_file)])
+    rc = _invoke(
+        monkeypatch,
+        handler,
+        ["dag", "submit", "--nodes-file", str(dag_file), "--idempotency-key", "dk-cli"],
+    )
     out = capsys.readouterr().out
     assert rc == 0
     assert captured["path"] == "/api/engine/delegate-dag"
@@ -326,6 +330,7 @@ def test_dag_submit_from_file(monkeypatch, tmp_path, capsys) -> None:
     assert [n["node_id"] for n in body["nodes"]] == ["plan", "exec"]
     assert body["nodes"][1]["depends_on"] == ["plan"]
     assert body["workdir"] == "/tmp/work"  # 文件里的 workdir 生效
+    assert body["idempotency_key"] == "dk-cli"
     assert "dag-1" in out
     assert "maop delegate dag approve dag-1" in out
 
