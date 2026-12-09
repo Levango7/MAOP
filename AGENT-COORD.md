@@ -2434,3 +2434,19 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **修复**：`py/requirements.lock` 直依赖段 `mmh3==5.3.1 → 5.3.2`。本机 `tests/test_requirements_lock_sync.py` 3 passed。
 - **范围**：仅锁同步 + 本板 CLAIM，不改产品语义。
 - **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## #332 DONE — npm-minor 组升级（Qoder-CN 会话 17ef022a，2026-12-08）
+
+- **PR**：[#332](https://github.com/Levango7/MAOP/pull/332)；head `d57f1cab`，base `d59b38fb`。
+- **内容**：dashboard-enterprise npm-minor 组 14 项（chart.js/dompurify/vue/vue-router/playwright/vite/eslint 等，**不含 vue-chartjs**）。
+- **CI**：收口 run `48059810107` 必检 4/4 success；代码部分在 Dependabot 原始 head `66d3347b` run 中 28 项全绿验证。
+- **合并**：squash `558a2a57`（2026-12-08）。
+
+## #333 DONE — pip python-minor 组升级 + 锁同步修复（Qoder-CN 会话 17ef022a，2026-12-08）
+
+- **PR**：[#333](https://github.com/Levango7/MAOP/pull/333)；head `d0cc2446`，base `a54c5ba8`。
+- **问题**：Dependabot 原 PR 漏改 `py/requirements.lock` 直依赖段 `mmh3`，触发 `test_lock_direct_section_mirrors_pyproject` 漂移（9 平台 pytest 全红、BLOCKED）。
+- **修复**：`py/requirements.lock` 直依赖段 `mmh3==5.3.1 → 5.3.2`；本机 `tests/test_requirements_lock_sync.py` 3 passed。
+- **过程**：首次重建误漏 Dependabot 升级文件（漂移反转），已从 junit artifact 定位并纠正；重基线解板面 EOF 冲突后 CI 全绿。
+- **CI**：run `48096132746` 必检 4/4 success + pytest 9/9 pass。
+- **合并**：squash `64bd465a`（2026-12-09）。
