@@ -567,6 +567,16 @@ async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[st
 
     tenant = tenant_id or None
     rows = ledger.list_by_dag(dag_id, tenant)
+    non_executable = [
+        r for r in rows
+        if r["approval_state"] not in ("approved", "not_required")
+    ]
+    if non_executable:
+        raise HTTPException(
+            status_code=409,
+            detail="delegation DAG has non-approved node(s): "
+            + ", ".join(r["node_id"] for r in non_executable),
+        )
     engine = _get_engine(step_executor=_default_step_executor)
     steps = [
         WorkflowStep(
@@ -689,6 +699,13 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
         raise HTTPException(
             status_code=409,
             detail="delegation DAG has no pending nodes (already approved/rejected)",
+        )
+    rejected = [r for r in rows if r["approval_state"] in ("rejected", "canceled")]
+    if rejected:
+        raise HTTPException(
+            status_code=409,
+            detail="delegation DAG has rejected/canceled node(s): "
+            + ", ".join(r["node_id"] for r in rejected),
         )
     # 整链 CAS：并发 DAG 审批只有一份请求能把 pending 节点全部推进（唯一执行者）。
     if ledger.approve_pending_in_dag(dag_id, _tenant(request)) == 0:

@@ -312,6 +312,49 @@ def test_delegate_dag_approve_executes(harness) -> None:
     assert rows[0]["approval_state"] == "approved"
 
 
+def test_delegate_dag_approve_rejected_node_is_409(harness) -> None:
+    """单节点拒绝后，dag approve 不得执行该被拒节点（审批状态机不可绕过）。"""
+    client, ledger, engine = harness
+    dag_id = client.post(
+        "/api/engine/delegate-dag", json=_dag_body([
+            _node("a", scopes=[]),
+            _node("b", scopes=[]),
+        ])
+    ).json()["dag_id"]
+    rows = ledger.list_by_dag(dag_id)
+    by_node = {r["node_id"]: r["delegation_id"] for r in rows}
+    # 拒绝节点 a
+    resp = client.post(f"/api/engine/delegate/{by_node['a']}/reject")
+    assert resp.status_code == 200, resp.text
+    # 整链审批必须拒绝执行（被拒节点仍在 DAG 中）
+    resp = client.post(f"/api/engine/delegate-dag/{dag_id}/approve")
+    assert resp.status_code == 409, resp.text
+    assert engine.calls == 0
+    # 被拒节点保持 canceled，未被派发
+    row_a = ledger.get(by_node["a"])
+    assert row_a["status"] == "canceled"
+    assert row_a["approval_state"] == "rejected"
+
+
+def test_execute_dag_refuses_pending_node(harness) -> None:
+    """_execute_dag 对未批准节点直接 409，不执行任何节点。"""
+    from fastapi import HTTPException
+
+    client, ledger, engine = harness
+    dag_id = client.post(
+        "/api/engine/delegate-dag", json=_dag_body([_node("a", scopes=[])])
+    ).json()["dag_id"]
+    # 不走 approve，直接调用 _execute_dag
+    from maop.dashboard.routers import engine_router
+
+    with pytest.raises(HTTPException) as exc_info:
+        import asyncio
+
+        asyncio.run(engine_router._execute_dag(dag_id, ledger, ""))
+    assert exc_info.value.status_code == 409
+    assert engine.calls == 0
+
+
 def test_delegate_dag_query(harness) -> None:
     client, _, _ = harness
     dag_id = client.post("/api/engine/delegate-dag", json=_dag_body([_node("a")])).json()["dag_id"]
