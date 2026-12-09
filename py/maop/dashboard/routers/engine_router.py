@@ -315,6 +315,8 @@ class DelegationDAGRequest(BaseModel):
     nodes: list[DelegationDAGNode] = Field(..., min_length=1, max_length=50)
     workdir: str = Field(default="", max_length=500)
     trace_id: str = Field(default="", max_length=64)
+    # DAG 级幂等键（与单笔对称）：同租户同键的重复提交返回已有 dag_id。
+    idempotency_key: str = Field(default="", max_length=200)
 
 
 class DelegationDAGResponse(BaseModel):
@@ -493,7 +495,13 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
             status_code=409,
             detail=f"delegation is not pending approval (state={row['approval_state']})",
         )
-    ledger.set_approval(delegation_id, "approved")
+    # CAS（P0 竞态修复）：get→check 只是友好提示，原子判据在 UPDATE 的
+    # WHERE approval_state='pending'——并发 approve 只有唯一赢家能执行。
+    if not ledger.transition_if_pending(delegation_id, "approved", _tenant(request)):
+        raise HTTPException(
+            status_code=409,
+            detail="delegation approval raced: another request already transitioned it",
+        )
     spec = DelegationSpec(
         delegation_id=row["delegation_id"],
         delegator=row["delegator"],
@@ -528,7 +536,12 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
             status_code=409,
             detail=f"delegation is not pending approval (state={row['approval_state']})",
         )
-    ledger.set_approval(delegation_id, "rejected")
+    # CAS 对称（approve × reject 也可能并发）：唯一赢家推进状态机。
+    if not ledger.transition_if_pending(delegation_id, "rejected", _tenant(request)):
+        raise HTTPException(
+            status_code=409,
+            detail="delegation rejection raced: another request already transitioned it",
+        )
     ledger.mark_status(delegation_id, "canceled")
     return {"status": "rejected", "delegation_id": delegation_id}
 
@@ -618,8 +631,19 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
 
     dag_id = uuid.uuid4().hex
     ledger = _get_ledger()
+    tenant_id = _tenant(request)
+    # DAG 级幂等（与单笔对称）：同租户同键重复提交返回已有 dag，不重复登记/执行。
+    # 键存**首节点**的 idempotency_key 列（该列本就存在，一行一键、无冲突）。
+    if body.idempotency_key:
+        existing = ledger.find_by_idempotency_key(body.idempotency_key, tenant_id)
+        if existing is not None and existing.get("dag_id"):
+            return {
+                "status": "duplicate",
+                "dag_id": existing["dag_id"],
+                "detail": "idempotent replay: same DAG idempotency_key already exists",
+            }
     specs = []
-    for n in body.nodes:
+    for idx, n in enumerate(body.nodes):
         spec = DelegationSpec(
             delegator=body.delegator,
             delegatee_app=n.delegatee_app,
@@ -632,9 +656,10 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
             trace_id=body.trace_id,
             dag_id=dag_id,
             node_id=n.node_id,
+            idempotency_key=(body.idempotency_key if idx == 0 else ""),
         )
         _validate_delegatee(spec)
-        ledger.record(spec, tenant_id=_tenant(request))
+        ledger.record(spec, tenant_id=tenant_id)
         _emit(spec, "spec_compiled")
         specs.append(spec)
 
@@ -665,8 +690,12 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
             status_code=409,
             detail="delegation DAG has no pending nodes (already approved/rejected)",
         )
-    for r in pending:
-        ledger.set_approval(r["delegation_id"], "approved")
+    # 整链 CAS：并发 DAG 审批只有一份请求能把 pending 节点全部推进（唯一执行者）。
+    if ledger.approve_pending_in_dag(dag_id, _tenant(request)) == 0:
+        raise HTTPException(
+            status_code=409,
+            detail="delegation DAG approval raced: no pending nodes left",
+        )
     return await _execute_dag(dag_id, ledger, _tenant(request))
 
 
