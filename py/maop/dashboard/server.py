@@ -359,7 +359,7 @@ async def lifespan(app: FastAPI) -> Any:
         try:
             from maop.core.run_events import RunEventsPruner
             _run_events_pruner = RunEventsPruner(
-                interval_s=float(os.environ.get("MAOP_RUNEVENTS_PRUNE_INTERVAL", "86400"))
+                interval_s=float(_get_settings().run_events_prune_interval_s)
             )
             _run_events_pruner.start()
             logger.info("[lifespan] Run-events prune scheduler auto-started")
