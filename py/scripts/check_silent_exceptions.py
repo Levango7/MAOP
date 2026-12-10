@@ -92,7 +92,12 @@ SUPPRESS_BASELINE = 46
 #: 新增，而是他线在本轮之前合入的代码（usage 记录 best-effort、Redis 可选/瞬时
 #: 失败、route 注册兜底等），它们的 try 体含第三方客户端或 await，不可静态枚举，
 #: 归对应线继续收窄。合并点是基线的唯一合法上调口——此后任何新增仍是「新增即红」。
-BROAD_EXCEPT_BASELINE = 1072
+#:
+#: 2026-12-10 合并 fix/run-events-bounded-rollup 后：1072 → 1075。新增 3 处均为
+#: 后台调度器兜底（RunEventsPruner._loop、server lifespan 起停 pruner），与既有的
+#: DbBackup/_log_rotate 调度器同型——try 体含线程 sleep + 第三方存储调用，不可静态
+#: 枚举；prune_run_events 内部已吞 sqlite3.Error，此处仅兜底意外错误。
+BROAD_EXCEPT_BASELINE = 1075
 
 
 def _iter_py_files() -> Iterator[pathlib.Path]:

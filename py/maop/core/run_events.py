@@ -18,6 +18,8 @@ from __future__ import annotations
 import json
 import logging
 import sqlite3
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -45,6 +47,8 @@ CREATE TABLE IF NOT EXISTS run_events (
 
 CREATE INDEX IF NOT EXISTS idx_run_events_trace ON run_events(trace_id, seq);
 CREATE INDEX IF NOT EXISTS idx_run_events_timestamp ON run_events(timestamp);
+CREATE INDEX IF NOT EXISTS idx_run_events_kind_timestamp
+  ON run_events(kind, timestamp);
 """
 
 
@@ -331,3 +335,38 @@ def prune_run_events(older_than_days: int = DEFAULT_RETENTION_DAYS) -> int:
     except sqlite3.Error as exc:
         logger.warning("[run_events] prune failed: %s", exc)
         return 0
+
+
+class RunEventsPruner:
+    """Periodic ``prune_run_events`` scheduler (mirrors DbBackup).
+
+    ``run_events`` is append-only; without an automatic prune the DB
+    grows forever. Previously pruning was only reachable via the manual
+    maintenance endpoint, so deployments that never hit it accumulated
+    history unboundedly.
+    """
+
+    def __init__(self, interval_s: float = 86400.0) -> None:
+        self._interval_s = interval_s
+        self._running = False
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        if self._running:
+            return
+        self._running = True
+
+        def _loop() -> None:
+            while self._running:
+                try:
+                    prune_run_events()
+                except Exception as exc:
+                    logger.warning("[run_events] prune scheduler error: %s", exc)
+                time.sleep(self._interval_s)
+
+        self._thread = threading.Thread(target=_loop, daemon=True)
+        self._thread.start()
+        logger.info("[run_events] Prune scheduler started (interval=%ds)", int(self._interval_s))
+
+    def stop(self) -> None:
+        self._running = False

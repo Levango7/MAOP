@@ -267,6 +267,10 @@ class MAOPSettings(BaseSettings):
     budget_daily_limit_usd: float = Field(default=0.0, description="Daily cost budget limit (USD, 0=unlimited)", ge=0)
     budget_monthly_limit_usd: float = Field(default=0.0, description="Monthly cost budget limit (USD, 0=unlimited)", ge=0)
     budget_alert_threshold: float = Field(default=0.8, description="Budget alert threshold as fraction of limit", ge=0, le=1)
+
+    # ── Maintenance ──────────────────────────────────────────
+    # run_events 只增表的自动 prune 间隔（秒）。默认 86400（每日）。
+    run_events_prune_interval_s: float = Field(default=86400.0, description="Seconds between run_events prune runs", ge=1)
     # 未计价适配器的兜底单价（USD/次）。默认 0 = 不计价（保持既有记账行为）。
     # 背景：config/models.yaml 只给少数模型登记了单价，多数外部 CLI 适配器用
     # auto/native/built-in/n/a 或未登记模型，实际调用记 $0 —— 预算门因此永不触发。

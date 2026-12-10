@@ -331,6 +331,7 @@ async def lifespan(app: FastAPI) -> Any:
     # ── Auto-start backup & log-rotation schedulers ────────────
     _backup_scheduler = None
     _log_rotate_scheduler = None
+    _run_events_pruner = None
     _sched_enabled = os.environ.get("MAOP_AUTO_SCHED", "1") == "1" and _bg_enabled
     if _sched_enabled:
         try:
@@ -353,6 +354,17 @@ async def lifespan(app: FastAPI) -> Any:
             logger.info("[lifespan] Log-rotate scheduler auto-started")
         except Exception as exc:
             logger.warning("[lifespan] Failed to start log-rotate scheduler: %s", exc)
+        # run_events 是只增表；自动 prune 防止 maop.db 无界增长
+        #（此前仅手动维护端点可达）。与 backup/log-rotate 同门控。
+        try:
+            from maop.core.run_events import RunEventsPruner
+            _run_events_pruner = RunEventsPruner(
+                interval_s=float(_get_settings().run_events_prune_interval_s)
+            )
+            _run_events_pruner.start()
+            logger.info("[lifespan] Run-events prune scheduler auto-started")
+        except Exception as exc:
+            logger.warning("[lifespan] Failed to start run-events prune scheduler: %s", exc)
 
     # ── 从 config/mcp_servers.yaml 播种 MCP 服务器 ──────────────
     # 2026-09-24: 此前该配置文件**静默失效** —— MCPDiscovery 写好了却零调用方，
@@ -425,6 +437,11 @@ async def lifespan(app: FastAPI) -> Any:
                 _log_rotate_scheduler.stop()
             except Exception as exc:
                 logger.warning("[shutdown] Log-rotate scheduler stop failed: %s", exc)
+        if _run_events_pruner is not None:
+            try:
+                _run_events_pruner.stop()
+            except Exception as exc:
+                logger.warning("[shutdown] Run-events prune scheduler stop failed: %s", exc)
         # ── Flush the multimodal ingest queue (M2.2 B2 收尾) ─────
         # close(drain=True), not drain(): the worker may be holding a partial
         # batch that drain() cannot see — without this every graceful

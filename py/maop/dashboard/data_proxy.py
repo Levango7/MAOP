@@ -230,14 +230,21 @@ class DataProxy(
         """Agent statistics — replaces correlation.ps1 -Action agent-stats.
 
         Returns per-agent stats with circuit-breaker state.
+
+        滚动窗口限定最近 48h（与 :meth:`report` 一致）：``run_events``
+        是只增表，全量 rollup 会随时间退化为全表扫描，而本方法被
+        WS 推送（~15s）与 ``/api/live`` 轮询（~10s）高频调用。
         """
         start = time.monotonic()
 
         # Perf opt: 两个独立查询并行执行，总延迟从 sum(两查询)
         # 降为 max(两查询)。原串行实现每次调用阻塞 ~2 × 单查询延迟。
+        since = (
+            datetime.now(timezone.utc) - timedelta(hours=48)
+        ).isoformat(timespec="seconds")
         loop = asyncio.get_running_loop()
         rollup, cb_rows = await asyncio.gather(
-            loop.run_in_executor(None, agent_rollup),
+            loop.run_in_executor(None, agent_rollup, since),
             self._query_maop(
                 "SELECT agent, state, failures, threshold FROM circuit_breaker_state"
             ),
