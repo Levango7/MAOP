@@ -23,6 +23,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from maop.core.agent.delegation.cost import usage_cost_usd
 from maop.core.security.middleware import require_admin
 from maop.dashboard.error_handler import handle_api_errors
 
@@ -351,41 +352,9 @@ def _tenant(request: Request) -> str:
     return tenant_id_from_request(request)
 
 
-def _usage_cost_usd(usage: dict[str, Any] | None) -> float | None:
-    """按 models.yaml 定价把 usage 快照换算成 USD（C 成本归属的「现算」端）。
-
-    返回 None = **未计价**（usage 缺 model / 模型未登记 / 定价缺失）——调用方
-    必须显示「未计价」而不是 $0（$0 只表示定价为 0 的免费模型，两者不可混）。
-    tokens 键兼容 usage_protocol 的真实键（prompt/completion）与旧展示键
-    （input/output）。
-    """
-    if not usage:
-        return None
-    model_name = str(usage.get("model") or "")
-    if not model_name:
-        return None
-    tokens_in = usage.get("prompt_tokens", usage.get("input_tokens", 0)) or 0
-    tokens_out = usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0
-    try:
-        from maop.core.backends.db_utils import find_project_root
-        from maop.model.registry import ModelRegistry
-
-        registry = ModelRegistry(project_root=str(find_project_root()))
-        model_def = registry.get_model(model_name)
-    except (OSError, ValueError, ImportError) as exc:
-        logger.warning("[engine_router] 成本换算读取定价失败（按未计价处理）: %s", exc)
-        return None
-    if model_def is None:
-        return None
-    try:
-        cost = (
-            model_def.cost_per_1k_input * int(tokens_in) / 1000
-            + model_def.cost_per_1k_output * int(tokens_out) / 1000
-        )
-    except (TypeError, ValueError) as exc:
-        logger.warning("[engine_router] 成本换算失败（按未计价处理）: %s", exc)
-        return None
-    return round(cost, 6)
+# 成本换算已外置到 core/agent/delegation/cost.py（文件规模门禁：本文件曾 817 行）。
+# 保留同名别名，现有调用与 ``engine_router._usage_cost_usd`` 测试目标不变。
+_usage_cost_usd = usage_cost_usd
 
 
 def _validate_delegatee(spec: Any) -> None:
