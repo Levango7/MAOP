@@ -248,14 +248,25 @@ async def test_pev_with_agent_failure(tmp_path: Path) -> None:
 # ── 6. Budget exceeded ────────────────────────────────────────
 
 
-async def test_pev_with_budget_exceeded(tmp_path: Path) -> None:
+async def test_pev_with_budget_exceeded(tmp_path: Path, monkeypatch) -> None:
     """Budget exceeded → dispatch rejected with exit_code=-6.
 
     Configures a tiny daily budget (0.01 USD), pre-spends 0.02 USD
     to exceed it, then dispatches.  Verifies the budget guard
     intercepts the dispatch with ``exit_code=-6`` and the agent is
     not actually executed (driver is never called).
+
+    Limits come from settings (ADR-031), so patch get_settings;
+    ``config.budget`` only supplies hard_stop/alert_threshold.
     """
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(
+            budget_daily_limit_usd=0.01, budget_monthly_limit_usd=100.0,
+        ),
+    )
     agent = _make_mock_agent("budget-agent")
     budget_config = BudgetConfig(daily_limit=0.01, monthly_limit=100.0, hard_stop=True)
     config = _make_mock_config(agent, budget=budget_config)

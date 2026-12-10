@@ -2458,3 +2458,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **测试**：新增 `test_delegate_dag_approve_rejected_node_is_409` + `test_execute_dag_refuses_pending_node`；本机 `test_delegate_endpoint.py` 29 passed、CAS/tenant 15 passed。
 - **范围**：仅治理状态机收口，不改正常审批/直接执行路径语义。
 - **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## #339 CLAIM — 修复预算限额 0=不限 语义背离（Qoder-CN 会话 17ef022a，2026-12-09）
+
+- **背景**：治理语义审查发现 `_configured_budget_limits` 把 0 映射为 None（不限），但派发路径在限额为空时回落 `BudgetConfig()` 硬编码 $5/天、$100/月且 `hard_stop=True`，与「0=不限」文档相反——默认部署实际启用硬日顶。
+- **修复**：两个限额都为空 ⇒ 预算门关闭（`hard_stop=False`）；仅一个为空 ⇒ 该维度不设硬顶（inf）。
+- **测试**：新增 `test_dispatch_budget_zero_means_unlimited` + `test_dispatch_budget_one_dimension_unlimited`；更新既有预算用例为显式配置限额。本机 `test_budget_gate.py`+`test_budget.py` 37 passed，治理回归 71 passed。
+- **范围**：仅预算门语义 + 板 CLAIM，不改其他派发逻辑。
+- **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
