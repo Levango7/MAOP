@@ -49,8 +49,8 @@ from maop.delegate.models import DispatchResult
 def _configured_budget_limits() -> tuple[float | None, float | None]:
     """读取配置化预算限额（ADR-031）。
 
-    返回 ``(daily, monthly)``；任一为 ``None`` 表示"未配置，沿用既有默认值"。
-    两个限额都是 0 时视为**不限**，同样回落既有默认值（保持行为不变）。
+    返回 ``(daily, monthly)``；任一为 ``None`` 表示**该维度不限**
+    （settings 中 0 或缺省 = 无限额，文档语义）。
 
     来源：``settings.budget_daily_limit_usd`` / ``budget_monthly_limit_usd``
     （env ``MAOP_BUDGET_DAILY_LIMIT_USD`` / ``MAOP_BUDGET_MONTHLY_LIMIT_USD``，
@@ -494,14 +494,17 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
             _bg_config = getattr(self._config, "budget", None) or BudgetConfig()
             # ADR-031：限额改从 settings 读（MAOP_BUDGET_DAILY_LIMIT_USD /
             # MAOP_BUDGET_MONTHLY_LIMIT_USD，或 Dashboard「成本追踪」页配置）。
-            # MaopConfig 没有 budget 字段，此前永远用 BudgetConfig() 的硬编码
-            # 5 USD/天、100 USD/月 —— 限额不可配。两者都为 0（不限）时回落旧默认，
-            # 保证既有行为不变。
+            # 0/未配置 = 不限（文档语义）：两个限额都为空 ⇒ 预算门关闭
+            # （hard_stop=False）；仅一个为空 ⇒ 该维度不设硬顶（inf）。
+            # 此前实现把 0 回落 BudgetConfig() 硬编码 5 USD/天、100 USD/月
+            # 且 hard_stop=True，与「0=不限」文档相反，默认部署实际启用硬顶。
             _daily_limit, _monthly_limit = _configured_budget_limits()
-            if _daily_limit is not None:
+            if _daily_limit is None and _monthly_limit is None:
+                _bg_config = _bg_config.model_copy(update={"hard_stop": False})
+            else:
                 _bg_config = _bg_config.model_copy(update={
-                    "daily_limit": _daily_limit,
-                    "monthly_limit": _monthly_limit if _monthly_limit is not None else _bg_config.monthly_limit,
+                    "daily_limit": _daily_limit if _daily_limit is not None else float("inf"),
+                    "monthly_limit": _monthly_limit if _monthly_limit is not None else float("inf"),
                 })
             if _bg_config.hard_stop:
                 _tracker = CostTracker(

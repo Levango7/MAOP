@@ -73,9 +73,21 @@ def _stub_cli_driver(monkeypatch) -> None:
     monkeypatch.setitem(disp_mod._DRIVERS, "cli", mock_cli)
 
 
+def _patch_limits(monkeypatch, daily: float, monthly: float) -> None:
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(
+            budget_daily_limit_usd=daily, budget_monthly_limit_usd=monthly,
+        ),
+    )
+
+
 @pytest.mark.parametrize("period", ["daily", "monthly"])
 def test_dispatch_rejects_when_over_budget(monkeypatch, period: str) -> None:
     """超预算（日/月任一）→ dispatch 必须返回 exit_code=-6。"""
+    _patch_limits(monkeypatch, 5.0, 100.0)
     status = _over_status()
     if period == "monthly":
         status = BudgetStatus(
@@ -97,6 +109,7 @@ def test_dispatch_rejects_when_over_budget(monkeypatch, period: str) -> None:
 
 def test_dispatch_allows_within_budget(monkeypatch) -> None:
     """预算内 → 正常派发（exit_code 0），不误伤。"""
+    _patch_limits(monkeypatch, 5.0, 100.0)
     monkeypatch.setattr(CostTracker, "budget_status", lambda self: _under_status())
     _stub_cli_driver(monkeypatch)
 
@@ -104,6 +117,58 @@ def test_dispatch_allows_within_budget(monkeypatch) -> None:
     result = _run_dispatch(dispatcher)
 
     assert result.result.exit_code == 0
+
+
+def test_dispatch_budget_zero_means_unlimited(monkeypatch) -> None:
+    """0/未配置限额 = 不限：预算门关闭，超预算也不拦截（exit_code 0）。"""
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(budget_daily_limit_usd=0.0, budget_monthly_limit_usd=0.0),
+    )
+    monkeypatch.setattr(CostTracker, "budget_status", lambda self: _over_status())
+    _stub_cli_driver(monkeypatch)
+
+    dispatcher = Dispatcher(MAOP_config=_make_config(hard_stop=True))
+    result = _run_dispatch(dispatcher)
+
+    assert result.result.exit_code == 0
+
+
+def test_dispatch_budget_one_dimension_unlimited(monkeypatch) -> None:
+    """仅日限额配置、月限额 0 = 月不限：月超预算不拦截，日超仍拦截。"""
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(budget_daily_limit_usd=5.0, budget_monthly_limit_usd=0.0),
+    )
+    _stub_cli_driver(monkeypatch)
+
+    # 月超预算（120 > 0=不限）但日未超 → 放行
+    monkeypatch.setattr(
+        CostTracker, "budget_status",
+        lambda self: BudgetStatus(
+            daily_limit_usd=5.0, monthly_limit_usd=float("inf"),
+            daily_spent_usd=1.0, monthly_spent_usd=120.0,
+            daily_over_budget=False, monthly_over_budget=False,
+        ),
+    )
+    result = _run_dispatch(Dispatcher(MAOP_config=_make_config(hard_stop=True)))
+    assert result.result.exit_code == 0
+
+    # 日超预算 → 拦截
+    monkeypatch.setattr(
+        CostTracker, "budget_status",
+        lambda self: BudgetStatus(
+            daily_limit_usd=5.0, monthly_limit_usd=float("inf"),
+            daily_spent_usd=6.0, monthly_spent_usd=0.0,
+            daily_over_budget=True, monthly_over_budget=False,
+        ),
+    )
+    result = _run_dispatch(Dispatcher(MAOP_config=_make_config(hard_stop=True)))
+    assert result.result.exit_code == -6
 
 
 def test_dispatch_skips_when_hard_stop_disabled(monkeypatch) -> None:
@@ -119,6 +184,7 @@ def test_dispatch_skips_when_hard_stop_disabled(monkeypatch) -> None:
 
 def test_dispatch_non_blocking_on_tracker_error(monkeypatch) -> None:
     """CostTracker 异常 → 不阻断派发（保留 non-blocking 语义）。"""
+    _patch_limits(monkeypatch, 5.0, 100.0)
     def _boom(self) -> BudgetStatus:
         raise RuntimeError("db unavailable")
     monkeypatch.setattr(CostTracker, "budget_status", _boom)
