@@ -2482,3 +2482,25 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **测试**：本机 `test_requirements_lock_sync.py` 3 passed。
 - **范围**：仅依赖声明 + 锁同步，不改产品代码。
 - **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## 审批 CAS + DAG 幂等 + 委托成本 USD 现算 + pricing 抽离（四连合，ZCode，2026-12-11）
+
+- **#336 审批 CAS + DAG 级幂等 =`5540c0e7`**（trunk run `48274535614` 全绿）：审批从
+  `get→check pending→set→execute` 的检查-使用竞态改为 CAS（`UPDATE ... WHERE
+  approval_state='pending'`）——并发 approve 唯一赢家执行、败者 409；approve×reject
+  交叉竞态收敛（不再能把已批准覆盖成 rejected）；整链 `approve_pending_in_dag`。DAG 级
+  幂等键（与单笔对称，同租户同键 duplicate 不执行；跨租户独立）。7 钉测（**8 线程压 CAS
+  恰好 1 胜**）。
+- **#337 C 成本 USD 现算 =`b7a1ecc6`**（CI 25+7 全绿）：usage 快照带 `model`；API
+  `GET /delegations/{id}` 新增 `cost_usd`（models.yaml `cost_per_1k_input/output` 现算；
+  **None=未计价**，与 $0 免费模型严格区分）；CLI `show` 出 `cost: $…` / 「未计价」；
+  dashboard 详情「成本（USD）」字段。**同时修正 #335 展示键名 bug**（真实 usage 协议键
+  是 `prompt_tokens/completion_tokens`，而 #335 按 `input_tokens/output_tokens` 取值
+  ⇒ 真实数据下 usage 行显示为空；已双键兼容）。
+- **#342 pricing 抽离 =`2a60f05c`**（CI 25+7 全绿）：修 trunk `b7a1ecc6` 红——
+  `engine_router.py` 817 行 > 800 规模门（他线 #340 加 ~17 行 + 本线 #337 加 ~40 行叠加）；
+  定价换算抽到 `maop/core/agent/delegation/pricing.py`（委托域职责），router 782 行。
+- **CI 教训（新实证）**：`gh run rerun --failed` **只重跑 failure 的 legs、不重跑
+  cancelled 的 legs**（macos pytest 三次 rerun 后 `started_at` 未变）⇒ cancelled 必须
+  **全量 rerun**；macOS runner 公共池并发≈1，trunk 与 PR 的 macos job 会互相抢占
+  （表现为反复 cancelled、runner 排队）。
