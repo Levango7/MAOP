@@ -2450,3 +2450,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程**：首次重建误漏 Dependabot 升级文件（漂移反转），已从 junit artifact 定位并纠正；重基线解板面 EOF 冲突后 CI 全绿。
 - **CI**：run `48096132746` 必检 4/4 success + pytest 9/9 pass。
 - **合并**：squash `64bd465a`（2026-12-09）。
+
+## #338 CLAIM — 修复 DAG 审批状态机绕过（Qoder-CN 会话 17ef022a，2026-12-09）
+
+- **背景**：治理语义审查发现 `_execute_dag` 对 `list_by_dag` 全部节点执行、不校验 `approval_state`——单节点 `reject` 后 `dag approve` 仍执行被拒节点，审批状态机可被绕过。
+- **修复**：`_execute_dag` 仅执行 `approved`/`not_required` 节点（否则 409）；`api_delegate_dag_approve` 对含 `rejected`/`canceled` 节点的 DAG 直接 409。
+- **测试**：新增 `test_delegate_dag_approve_rejected_node_is_409` + `test_execute_dag_refuses_pending_node`；本机 `test_delegate_endpoint.py` 29 passed、CAS/tenant 15 passed。
+- **范围**：仅治理状态机收口，不改正常审批/直接执行路径语义。
+- **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
