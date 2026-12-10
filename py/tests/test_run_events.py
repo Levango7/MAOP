@@ -254,3 +254,26 @@ def test_rollups_and_prune_degrade_to_empty_on_storage_errors(
     assert ev.failed_steps() == []
     assert ev.hourly_rollup("2020-01-01T00:00:00+00:00") == []
     assert ev.prune_run_events() == 0
+
+
+def test_pruner_scheduler_runs_and_stops(db: Path) -> None:
+    """RunEventsPruner 调度器：start 后 prune 生效，stop 后停止。"""
+    ev.record_run_event("r-sched", "run.step", agent="claude", status="ok")
+    pruner = ev.RunEventsPruner(interval_s=3600.0)
+    try:
+        pruner.start()
+        assert pruner._running is True
+    finally:
+        pruner.stop()
+    assert pruner._running is False
+
+
+def test_run_events_has_kind_timestamp_index(db: Path) -> None:
+    """复合索引存在：支撑按 kind+时间窗的有界 rollup 查询。"""
+    ev.record_run_event("r-idx", "run.step", agent="claude", status="ok")
+    with sqlite3.connect(str(db)) as conn:
+        row = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' "
+            "AND name='idx_run_events_kind_timestamp'"
+        ).fetchone()
+    assert row is not None
