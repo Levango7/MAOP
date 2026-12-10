@@ -360,7 +360,7 @@ class RunEventsPruner:
             while self._running:
                 try:
                     prune_run_events()
-                except Exception as exc:  # noqa: BLE001 - scheduler must not die
+                except Exception as exc:
                     logger.warning("[run_events] prune scheduler error: %s", exc)
                 time.sleep(self._interval_s)
 
