@@ -159,6 +159,11 @@ enterprise = [
     # P0-C CVE audit (2026-08-26): >=6.1.0 fixes PYSEC-2026-87 (CVE-2026-41066);
     # this extra is the only lxml constraint for `pip install maop-orchestrator[enterprise]`.
     "lxml>=6.1.0",
+    # Vault secrets backend (core/backends/backends_vault.py) imports hvac
+    # at runtime. Previously undeclared here, so `pip install
+    # maop-orchestrator[enterprise]` silently left Vault falling back to
+    # LocalSecretBackend. Declared in requirements.txt but not here.
+    "hvac>=2.4.0",
 ]
 # P0-2 fix (2026-08-16): etcd3 移出 enterprise extra —— upstream 2019 年
 # 停更、含已知 CVE、Python≥3.13 无法安装，留在 enterprise 会导致付费用户

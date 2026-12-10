@@ -2474,3 +2474,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **测试**：新增 `test_pruner_scheduler_runs_and_stops` + `test_run_events_has_kind_timestamp_index`；本机 `test_run_events.py` 19 passed、`test_run_events_consumers.py`+`test_data_proxy_coverage.py` 114 passed。
 - **范围**：仅性能收口，不改事件写入/查询语义。
 - **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## #341 CLAIM — 声明 hvac 到 enterprise extra（Qoder-CN 会话 17ef022a，2026-12-10）
+
+- **背景**：依赖审计发现 `core/backends/backends_vault.py` 运行期 import hvac，但 hvac 只在 `requirements.txt`，未在 `pyproject.toml` 的 `[enterprise]` extra 声明——`pip install maop-orchestrator[enterprise]` 会静默让 Vault 后端回落 LocalSecretBackend。
+- **修复**：`[enterprise]` extra 加 `hvac>=2.4.0`；同步 `requirements.lock` enterprise 段；`requirements.frozen.txt` 由 uv 0.11.30 重生成（新增 hvac==2.4.0 + requests==2.34.2）。
+- **测试**：本机 `test_requirements_lock_sync.py` 3 passed。
+- **范围**：仅依赖声明 + 锁同步，不改产品代码。
+- **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
