@@ -28,6 +28,7 @@ class _FakeResult:
         self.success = True
         self.trace_id = "t-tenant"
         self.usage = usage
+        self.model = "m1"
         self.steps = steps or [
             SimpleNamespace(id="step", output="report", error="", exit_code=0)
         ]
@@ -215,6 +216,44 @@ def test_usage_absent_keeps_column_empty(harness, monkeypatch: pytest.MonkeyPatc
     assert resp.status_code == 200, resp.text
     row = ledger.get(resp.json()["delegation_id"])
     assert not row["usage_json"]
+
+
+# ── C：detail 端点成本现算 ─────────────────────────────────────
+
+
+def test_detail_exposes_cost_usd(harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    """usage 快照带 model → detail 端点按定价现算 cost_usd。"""
+    client, ledger, _ = harness
+    monkeypatch.setattr(
+        "maop.model.registry.ModelRegistry",
+        lambda **kw: SimpleNamespace(
+            get_model=lambda name: SimpleNamespace(
+                cost_per_1k_input=0.001, cost_per_1k_output=0.002
+            )
+        ),
+    )
+    h = {"X-Test-Tenant": "tenant-a"}
+    resp = client.post("/api/engine/delegate", json=_body(), headers=h)
+    assert resp.status_code == 200, resp.text
+    did = resp.json()["delegation_id"]
+    usage = json.loads(ledger.get(did)["usage_json"])
+    assert usage["model"] == "m1"  # 执行上下文模型随快照落链
+    detail = client.get(f"/api/engine/delegations/{did}", headers=h).json()
+    # 0.001*100/1000 + 0.002*23/1000 = 0.000146
+    assert detail["cost_usd"] == pytest.approx(0.000146, abs=1e-9)
+
+
+def test_detail_unpriced_when_model_missing(harness, monkeypatch: pytest.MonkeyPatch) -> None:
+    """模型不在定价表 ⇒ cost_usd 为 None（未计价，不是 $0）。"""
+    client, _, _ = harness
+    monkeypatch.setattr(
+        "maop.model.registry.ModelRegistry",
+        lambda **kw: SimpleNamespace(get_model=lambda name: None),
+    )
+    h = {"X-Test-Tenant": "tenant-a"}
+    did = client.post("/api/engine/delegate", json=_body(), headers=h).json()["delegation_id"]
+    detail = client.get(f"/api/engine/delegations/{did}", headers=h).json()
+    assert detail["cost_usd"] is None
 
 
 # ── 旧库升级（B+C 迁移）────────────────────────────────────────

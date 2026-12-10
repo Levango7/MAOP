@@ -181,8 +181,8 @@ def test_show_prints_chain(monkeypatch, capsys) -> None:
     assert "authorization chain" in out
 
 
-def test_show_prints_tenant_and_usage(monkeypatch, capsys) -> None:
-    """B+C 展示：show 输出 tenant_id 行与 usage（tokens）行。"""
+def test_show_prints_tenant_usage_and_cost(monkeypatch, capsys) -> None:
+    """B+C 展示：show 输出 tenant_id、usage（真实协议键 prompt/completion + model）、cost。"""
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
@@ -193,10 +193,12 @@ def test_show_prints_tenant_and_usage(monkeypatch, capsys) -> None:
                     "status": "completed",
                     "tenant_id": "tenant-a",
                     "usage_json": (
-                        '{"input_tokens": 100, "output_tokens": 23, "total_tokens": 123}'
+                        '{"prompt_tokens": 100, "completion_tokens": 23, '
+                        '"total_tokens": 123, "model": "m1"}'
                     ),
                 },
                 "chain": [],
+                "cost_usd": 0.000123,
             },
         )
 
@@ -204,7 +206,52 @@ def test_show_prints_tenant_and_usage(monkeypatch, capsys) -> None:
     out = capsys.readouterr().out
     assert rc == 0
     assert "tenant_id: tenant-a" in out
-    assert "usage: input_tokens=100 output_tokens=23 total_tokens=123" in out
+    assert "usage: input=100 output=23 total=123 model=m1" in out
+    assert "cost: $0.000123" in out
+
+
+def test_show_accepts_legacy_input_output_keys(monkeypatch, capsys) -> None:
+    """早期展示键（input/output）仍兼容（两个键族都识别）。"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "delegation": {
+                    "delegation_id": "dlg-old",
+                    "status": "completed",
+                    "usage_json": '{"input_tokens": 10, "output_tokens": 5}',
+                },
+                "chain": [],
+            },
+        )
+
+    rc = _invoke(monkeypatch, handler, ["show", "dlg-old"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "usage: input=10 output=5" in out
+
+
+def test_show_unpriced_usage_prints_explicit_label(monkeypatch, capsys) -> None:
+    """有 usage 但 API 未给 cost_usd（模型未登记定价）⇒ 明确显示未计价，不谎报 $0。"""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "delegation": {
+                    "delegation_id": "dlg-np",
+                    "status": "completed",
+                    "usage_json": '{"prompt_tokens": 10, "model": "unknown-model"}',
+                },
+                "chain": [],
+            },
+        )
+
+    rc = _invoke(monkeypatch, handler, ["show", "dlg-np"])
+    out = capsys.readouterr().out
+    assert rc == 0
+    assert "cost: 未计价" in out
 
 
 def test_show_tolerates_bad_usage_json(monkeypatch, capsys) -> None:

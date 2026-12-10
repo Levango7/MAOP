@@ -157,9 +157,12 @@ class DelegationLedger:
         *,
         artifact_output: str | None = None,
         artifact_owner: str = "",
-        usage: dict[str, int] | None = None,
+        usage: dict[str, Any] | None = None,
     ) -> None:
-        """推进状态；完成时登记产物（内容 hash + 归属应用）与 usage 快照。终态不可再改。"""
+        """推进状态；完成时登记产物（内容 hash + 归属应用）与 usage 快照。终态不可再改。
+
+        ``usage`` 可携带 ``model`` 等非整型上下文（成本换算按模型定价）。
+        """
         with self._lock, self._conn() as conn:
             row = conn.execute(
                 "SELECT status FROM delegation_ledger WHERE delegation_id = ?",

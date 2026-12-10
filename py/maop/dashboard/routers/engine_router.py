@@ -279,12 +279,14 @@ class DelegationListResponse(BaseModel):
 
 
 class DelegationDetailResponse(BaseModel):
-    """GET /api/engine/delegations/{id} 响应：单条 + parent 授权链。"""
+    """GET /api/engine/delegations/{id} 响应：单条 + parent 授权链 + 成本现算。"""
 
     model_config = {"extra": "allow"}
 
     delegation: DelegationRow = Field(default_factory=DelegationRow)
     chain: list[DelegationRow] = Field(default_factory=list)
+    # C 成本归属：按 models.yaml 现算；None = 未计价（不是 $0）。
+    cost_usd: float | None = None
 
 
 class DelegationActionResponse(BaseModel):
@@ -347,6 +349,43 @@ def _tenant(request: Request) -> str:
     from maop.core.tenant.context import tenant_id_from_request
 
     return tenant_id_from_request(request)
+
+
+def _usage_cost_usd(usage: dict[str, Any] | None) -> float | None:
+    """按 models.yaml 定价把 usage 快照换算成 USD（C 成本归属的「现算」端）。
+
+    返回 None = **未计价**（usage 缺 model / 模型未登记 / 定价缺失）——调用方
+    必须显示「未计价」而不是 $0（$0 只表示定价为 0 的免费模型，两者不可混）。
+    tokens 键兼容 usage_protocol 的真实键（prompt/completion）与旧展示键
+    （input/output）。
+    """
+    if not usage:
+        return None
+    model_name = str(usage.get("model") or "")
+    if not model_name:
+        return None
+    tokens_in = usage.get("prompt_tokens", usage.get("input_tokens", 0)) or 0
+    tokens_out = usage.get("completion_tokens", usage.get("output_tokens", 0)) or 0
+    try:
+        from maop.core.backends.db_utils import find_project_root
+        from maop.model.registry import ModelRegistry
+
+        registry = ModelRegistry(project_root=str(find_project_root()))
+        model_def = registry.get_model(model_name)
+    except (OSError, ValueError, ImportError) as exc:
+        logger.warning("[engine_router] 成本换算读取定价失败（按未计价处理）: %s", exc)
+        return None
+    if model_def is None:
+        return None
+    try:
+        cost = (
+            model_def.cost_per_1k_input * int(tokens_in) / 1000
+            + model_def.cost_per_1k_output * int(tokens_out) / 1000
+        )
+    except (TypeError, ValueError) as exc:
+        logger.warning("[engine_router] 成本换算失败（按未计价处理）: %s", exc)
+        return None
+    return round(cost, 6)
 
 
 def _validate_delegatee(spec: Any) -> None:
@@ -421,12 +460,17 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
     )
     step_result = result.steps[0]
     output = step_result.output or step_result.error or ""
+    # usage 快照带 model 上下文（C 成本换算按模型定价；未登记模型 ⇒ 未计价）。
+    # usage 为空时 payload 保持空（不落「只有 model 没有 token」的空快照）。
+    usage_payload: dict[str, Any] = dict(getattr(result, "usage", None) or {})
+    if usage_payload and getattr(result, "model", None):
+        usage_payload["model"] = result.model
     ledger.mark_status(
         spec.delegation_id,
         "completed" if result.success else "failed",
         artifact_output=output,
         artifact_owner=spec.delegatee_app,
-        usage=getattr(result, "usage", None),
+        usage=usage_payload or None,
     )
     _emit(spec, "artifact_recorded")
     return {
@@ -748,14 +792,26 @@ async def api_delegation_list(
 @router.get("/delegations/{delegation_id}", response_model=DelegationDetailResponse)
 @handle_api_errors("Delegation query")
 async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, Any]:
-    """委托链查询：单条委托 + 沿 parent 链回溯到根的完整授权路径。"""
+    """委托链查询：单条委托 + 沿 parent 链回溯到根的完整授权路径 + 成本现算。"""
     require_admin(request)
     ledger = _get_ledger()
     tenant = _tenant(request)
     row = ledger.get(delegation_id, tenant)
     if row is None:
         raise HTTPException(status_code=404, detail="delegation not found")
-    return {"delegation": row, "chain": ledger.chain(delegation_id, tenant)}
+    usage: dict[str, Any] = {}
+    usage_raw = row.get("usage_json") or ""
+    if usage_raw:
+        try:
+            import json as _json
+            usage = _json.loads(usage_raw)
+        except ValueError as exc:
+            logger.debug("[engine_router] invalid usage_json for %s: %s", delegation_id, exc)
+    return {
+        "delegation": row,
+        "chain": ledger.chain(delegation_id, tenant),
+        "cost_usd": _usage_cost_usd(usage),
+    }
 
 
 __all__ = ["router", "set_engine_for_tests"]

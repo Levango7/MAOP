@@ -39,6 +39,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 委托成本 USD 现算 + usage 键名修正（C 收口，2026-12-09）
+
+- **C 成本归属落地**（#334 声明「美元换算留 API/前端现算」此前未兑现）：
+  - 执行侧：`usage_json` 快照现在带 `model`（`MaopResult.model`），成本换算有定价键；
+    usage 为空时不落「只有 model 没有 token」的空快照。
+  - API：`GET /delegations/{id}` 新增 `cost_usd`——按 models.yaml
+    `cost_per_1k_input/output` 对 usage 现算；**None = 未计价**（缺 model / 模型未登记 /
+    定价读取失败），与「$0 免费模型」严格区分。
+  - CLI `show`：`cost: $0.000146`；有 usage 但未计价时明确打印
+    「cost: 未计价（模型未登记定价）」。
+  - dashboard 详情：新增「成本（USD）」字段（i18n 双语，未计价显示「未计价」）。
+- **#335 展示键名修正（如实记录）**：真实 usage 协议键是
+  `prompt_tokens/completion_tokens`（usage_protocol），而 #335 的展示按
+  `input_tokens/output_tokens` 取值 ⇒ **真实数据下 usage 行会显示为空**。本 PR 展示层改为
+  双键兼容（prompt/completion 优先，input/output 兜底），CLI 与 dashboard 同步。
+- 测试：CLI 3 新（真实键 + cost / 旧键兼容 / 未计价文案）+ 端点 2 新（cost 现算 /
+  未计价）+ `_usage_cost_usd` 4 单测（mock 定价、双键、未计价、读取失败）+ Vue 断言补 cost。
+
 ### 审批 CAS 原子化 + DAG 级幂等（治理正确性，2026-12-09）
 
 两处治理正确性缺口一次修：
