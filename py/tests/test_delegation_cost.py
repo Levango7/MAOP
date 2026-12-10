@@ -10,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from maop.dashboard.routers import engine_router
+from maop.core.agent.delegation.pricing import usage_cost_usd
 
 
 def _fake_registry(model_def: object, missing: tuple[str, ...] = ()) -> object:
@@ -29,7 +29,7 @@ def test_usage_cost_usd_prices_from_registry(monkeypatch: pytest.MonkeyPatch) ->
     )
     usage = {"prompt_tokens": 1000, "completion_tokens": 500, "model": "m1"}
     # 1000/1000*0.001 + 500/1000*0.002 = 0.002
-    assert engine_router._usage_cost_usd(usage) == pytest.approx(0.002)
+    assert usage_cost_usd(usage) == pytest.approx(0.002)
 
 
 def test_usage_cost_usd_legacy_tokens_keys(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -37,7 +37,7 @@ def test_usage_cost_usd_legacy_tokens_keys(monkeypatch: pytest.MonkeyPatch) -> N
         "maop.model.registry.ModelRegistry", _fake_registry(_PRICED)
     )
     usage = {"input_tokens": 1000, "output_tokens": 500, "model": "m1"}
-    assert engine_router._usage_cost_usd(usage) == pytest.approx(0.002)
+    assert usage_cost_usd(usage) == pytest.approx(0.002)
 
 
 def test_usage_cost_usd_unpriced_cases(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -45,11 +45,11 @@ def test_usage_cost_usd_unpriced_cases(monkeypatch: pytest.MonkeyPatch) -> None:
         "maop.model.registry.ModelRegistry",
         _fake_registry(_PRICED, missing=("unknown",)),
     )
-    assert engine_router._usage_cost_usd(None) is None
-    assert engine_router._usage_cost_usd({}) is None
-    assert engine_router._usage_cost_usd({"prompt_tokens": 5}) is None  # 缺 model
+    assert usage_cost_usd(None) is None
+    assert usage_cost_usd({}) is None
+    assert usage_cost_usd({"prompt_tokens": 5}) is None  # 缺 model
     assert (
-        engine_router._usage_cost_usd({"prompt_tokens": 5, "model": "unknown"}) is None
+        usage_cost_usd({"prompt_tokens": 5, "model": "unknown"}) is None
     )
 
 
@@ -61,4 +61,4 @@ def test_usage_cost_usd_registry_error_is_unpriced(
 
     monkeypatch.setattr("maop.model.registry.ModelRegistry", _boom)
     # 读定价失败 → 未计价（None），不是异常、不是 $0。
-    assert engine_router._usage_cost_usd({"prompt_tokens": 1, "model": "m1"}) is None
+    assert usage_cost_usd({"prompt_tokens": 1, "model": "m1"}) is None

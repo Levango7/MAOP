@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   双键兼容（prompt/completion 优先，input/output 兜底），CLI 与 dashboard 同步。
 - 测试：CLI 3 新（真实键 + cost / 旧键兼容 / 未计价文案）+ 端点 2 新（cost 现算 /
   未计价）+ `_usage_cost_usd` 4 单测（mock 定价、双键、未计价、读取失败）+ Vue 断言补 cost。
+- **文件规模门修复**：定价换算从 `engine_router` 抽到
+  `maop/core/agent/delegation/pricing.py`（他线 #340 把 router 加到 817 行，#337 squash
+  叠加后超 800；抽出后 782 行，委托域职责也更干净）。
 
 ### 审批 CAS 原子化 + DAG 级幂等（治理正确性，2026-12-09）
 
