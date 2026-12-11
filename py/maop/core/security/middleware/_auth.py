@@ -122,10 +122,18 @@ class AuthMiddleware(BaseHTTPMiddleware):
         return cast(Response, await call_next(request))
 
     def _is_static_asset(self, path: str) -> bool:
-        """Return True for static asset paths that bypass auth."""
-        return path.startswith("/static/") or path.endswith(
-            (".css", ".js", ".ico", ".png", ".svg")
-        )
+        """Return True for static asset paths that bypass auth.
+
+        Only the actual static mount prefixes bypass auth. A
+        suffix match on ``.js``/``.css``/... previously exempted
+        ANY path ending in those extensions (e.g. ``/api/secret.js``),
+        an auth-bypass surface for any route whose path happens
+        to end in a static extension. The real assets are served
+        from the mounted directories below (``/assets/``, ``/src/``,
+        ``/public/``) plus ``/static/``; root-level ``/style.css``
+        and ``/favicon.svg`` are already exact public paths.
+        """
+        return path.startswith(("/assets/", "/src/", "/public/", "/static/"))
 
     async def _authenticate_api_key(
         self,
