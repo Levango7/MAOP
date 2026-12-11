@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### 治理层 P2：dashboard 提交 DAG + 使用文档（2026-12-12）
+### 治理层 P2：dashboard 提交 DAG + 使用文档（2026-12-11）
 
 - **dashboard「委托链」页新增「新建 DAG」**：页头按钮展开内联表单（非弹窗）——
   委托方 / 工作目录 + 动态节点行（node_id、delegatee_app、task、scopes、depends_on，
