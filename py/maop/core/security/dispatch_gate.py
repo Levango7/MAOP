@@ -88,7 +88,7 @@ def _project_root() -> Path:
 
 
 def permission_enforced() -> bool:
-    """当前是否启用派发权限门（``MAOP_PERMISSION_ENFORCE``，默认关）。"""
+    """当前是否启用派发权限门（``MAOP_PERMISSION_ENFORCE``，默认开）。"""
     from maop.config.settings import get_settings
 
     return bool(get_settings().permission_enforce)
@@ -118,8 +118,9 @@ async def check_dispatch_gate(
     MaopResult | None
         ``None`` = 放行；否则是应当直接返回给调用方的拒绝结果。
 
-    门关闭时（默认）**立即返回 None**，不做任何检查 —— 这是"挂载但不改变行为"的
-    实现方式，也是本项目对未就绪门禁的既有范式（见 ``MAOP_DRY_RUN_ENFORCE``）。
+    门默认开启（``permission_enforce`` 默认 True，ADR-031）。仅在
+    显式设 ``MAOP_PERMISSION_ENFORCE=0`` 时**立即返回 None**，回到
+    旧的"门关闭=直接放行"行为（逃生舱）。
     """
     if not permission_enforced():
         return None

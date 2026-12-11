@@ -363,7 +363,7 @@
 | `MAOP_MODEL_SELECTION_LOAD_AWARE` | （空） | 否 | 模型选择负载感知开关 |
 | `MAOP_TASK_DEADLINE_SECONDS` | （空） | 否 | 任务截止时间（秒） |
 | `MAOP_DRY_RUN_ENFORCE` | `0` | 否 | 强制 deploy/pipeline/fileops 路由声明 dry-run（`plan.dry_run=True`），使 "dry-run" gate 真正校验执行结果信号。默认 no-op；**fail-closed**——当前执行器不产出 dry-run 信号，开启后这三条路由任务会卡在 verify。路由表无 "deploy" 键，实际只影响 pipeline/fileops |
-| `MAOP_PERMISSION_ENFORCE` | `0` | 否 | 在每个 `Dispatcher.dispatch` 之前跑 `PermissionManager` + `agent.pre_dispatch` 钩子（三个真实入口 CLI run / dashboard DAG / chat 回退共享同一条门，见 `py/maop/core/security/dispatch_gate.py`）。默认 `0` = 门挂载但不改变行为；**启用前必须先给要用的 agent 加 allow 规则**——无匹配规则时判定是 `ask`（挂起待人工批准 ⇒ 拒绝），直接置 `1` 会把第一批派发全部拒掉（退出码 126）。判定 fail-closed：deny / ask / 检查异常一律拒绝 |
+| `MAOP_PERMISSION_ENFORCE` | `1` | 否 | 在每个 `Dispatcher.dispatch` 之前跑 `PermissionManager` + `agent.pre_dispatch` 钩子（三个真实入口 CLI run / dashboard DAG / chat 回退共享同一条门，见 `py/maop/core/security/dispatch_gate.py`）。默认 `1` = 门生效（ADR-031 治理默认生效）。**无匹配规则时判定 `allow` + `run.policy` 记账**（隐性放行可见）；显式 `deny` 规则拒绝，显式 `ask` 规则建人工审批并按拒绝处理（退出码 126）。判定 fail-closed：deny / ask / 检查异常一律拒绝。设 `0` 为逃生舱，回到旧的"门关闭=直接放行"行为 |
 
 ## 29. 超时配置
 
@@ -608,15 +608,16 @@ Verify 阶段按 plan 里声明的 `gates` 列表逐条执行。内置门（`py/
 
 ---
 
-## 派发权限门（`MAOP_PERMISSION_ENFORCE`）怎么真正打开
+## 派发权限门（`MAOP_PERMISSION_ENFORCE`）
 
 门本身已经接在唯一漏斗 `Dispatcher.dispatch()` 上（`py/maop/core/security/dispatch_gate.py`），
-CLI run / dashboard DAG / chat 流式回退三个入口共享同一次检查。默认 `0` 时它**挂载但不改变行为**，
-所以"权限门已实现"和"权限门在保护你"是两件事。按下面三步开，缺任何一步都会把派发全拒。
+CLI run / dashboard DAG / chat 流式回退三个入口共享同一次检查。默认 `1` 时门**生效**
+（ADR-031 治理默认生效）；设 `0` 是逃生舱，回到旧的"门关闭=直接放行"行为。
 
-**第 1 步：先种 allow 规则。** `PermissionManager.check()` 在**没有任何规则匹配**时返回
-`decision="ask"`（`py/maop/core/security/permission.py` 的 `check()` 末行兜底），而 ask 会建一条人工审批请求并
-**按拒绝处理**（fail-closed，退出码 126）。所以顺序不能反：先开关、后加规则 = 立即停摆。
+**无匹配规则时的判定是 `allow` + `run.policy` 记账**（`py/maop/core/security/permission.py`
+的 `check()` 末行兜底，默认 `default_decision="allow"`），所以默认开启**不会**把第一批派发
+全拒——隐性放行在审计里可见（`implicit=True`）。规则用于**收紧**：显式 `deny` 拒绝，
+显式 `ask` 建人工审批并按拒绝处理（退出码 126）。判定 fail-closed：deny / ask / 检查异常一律拒绝。
 
 规则只有运营入口，没有 CLI —— dashboard API（需 admin/superadmin 角色，见
 `py/maop/core/security/middleware/_auth.py` 的 `require_admin()`）：
@@ -624,7 +625,7 @@ CLI run / dashboard DAG / chat 流式回退三个入口共享同一次检查。�
 ```bash
 curl -X POST http://<host>/api/permission/rules \
   -H "Authorization: Bearer <admin-jwt>" -H "Content-Type: application/json" \
-  -d '{"agent":"claude","action":"code.generate","decision":"allow","reason":"内部自用 agent","priority":100}'
+  -d '{"agent":"claude","action":"code.generate","decision":"deny","reason":"禁止生成","priority":100}'
 ```
 
 字段与语义（模型在 `py/maop/dashboard/routers/permission.py` 的 `RuleCreate`）：
@@ -632,24 +633,24 @@ curl -X POST http://<host>/api/permission/rules \
 | 字段 | 说明 |
 |---|---|
 | `agent` | agent 名，支持 `fnmatch` 通配（`*`、`?`、`[...]`） |
-| `action` | **是派发时的 `routing_key`，不是 agent 名**；门取的是 `routing_key or "execute"`。要放行默认路径就写 `"execute"` 或 `*` |
+| `action` | **是派发时的 `routing_key`，不是 agent 名**；门取的是 `routing_key or "execute"`。要限制默认路径就写 `"execute"` 或 `*` |
 | `decision` | `allow` / `deny` / `ask` |
 | `priority` | 数值大的先匹配（SQL 按 `priority DESC` 排序后取第一条命中） |
 
 落库位置：`get_db_path("permission")`。默认（`MAOP_DB_PER_MODULE=0`）时规则写在统一 SQLite 库的
 `permission_rules` 表里；`=1` 时才按模块拆成独立库文件 —— 查规则前先确认自己在哪种模式。
 
-先确认规则真命中，再开开关：
+企业版可在 `PermissionManager` 构造时把 `default_decision` 设为 `ask`/`deny`
+（严格语义 opt-in）；个人版默认 `allow`。
+
+确认规则真命中：
 
 ```bash
 curl -H "Authorization: Bearer <admin-jwt>" \
   "http://<host>/api/permission/check?agent=claude&action=code.generate"
-# 期望 decision=allow；仍返回 ask 说明 action 写错了（最常见的就是填成了 agent 名）
 ```
 
-**第 2 步：** `MAOP_PERMISSION_ENFORCE=1`。
-
-**第 3 步：** 若还依赖 `pre_dispatch` 钩子做二次否决，确认钩子异常也是 fail-closed ——
+若还依赖 `pre_dispatch` 钩子做二次否决，确认钩子异常也是 fail-closed ——
 门把"检查崩溃"等同于"拒绝"，不会放行。
 
 ---
