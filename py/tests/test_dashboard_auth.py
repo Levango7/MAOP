@@ -143,3 +143,32 @@ def test_auth_middleware_api_key_no_verifier_fails_closed(tmp_path):
 
     assert response.status_code == 401
     assert response.json()["error"] == "Authentication verifier unavailable"
+
+
+def test_static_asset_exemption_scoped_to_mount_prefixes(tmp_path):
+    """P1: static exemption must not suffix-match arbitrary .js/.css paths.
+
+    Previously ``_is_static_asset`` exempted ANY path ending in
+    ``.js``/``.css``/..., so a route like ``/api/secret.js`` bypassed
+    authentication. Only the real static mount prefixes (``/assets/``,
+    ``/src/``, ``/public/``, ``/static/``) should bypass auth.
+    """
+    app = FastAPI()
+    store = APIKeyStore(tmp_path / "auth.db")
+    manager = AuthManager(AuthConfig(enabled=True), key_store=store)
+    app.state.auth_manager = manager
+    app.add_middleware(AuthMiddleware, enabled=True, public_paths=[])
+
+    @app.get("/assets/app.js")
+    async def asset_js():
+        return {"ok": True}
+
+    @app.get("/api/secret.js")
+    async def secret_js():
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        # Real static mount prefix → bypasses auth.
+        assert client.get("/assets/app.js").status_code == 200
+        # .js suffix alone no longer exempts a non-static path.
+        assert client.get("/api/secret.js").status_code == 401
