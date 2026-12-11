@@ -120,3 +120,26 @@ def test_auth_middleware_uses_auth_manager_for_api_key(tmp_path):
 
     assert response.status_code == 200
     assert response.json() == {"ok": True}
+
+
+def test_auth_middleware_api_key_no_verifier_fails_closed(tmp_path):
+    """P1-10: X-API-Key presented but no verifier wired → 401.
+
+    Mirrors the bearer fail-closed branch: a presented credential
+    commits the request to verification. Previously a bogus
+    X-API-Key on a deployment whose API-key verifier is missing/
+    misconfigured passed through anonymously (read).
+    """
+    app = FastAPI()
+    # No auth_manager / api_key_manager / api_key_auth wired.
+    app.add_middleware(AuthMiddleware, enabled=True, public_paths=[])
+
+    @app.get("/protected")
+    async def protected():
+        return {"ok": True}
+
+    with TestClient(app) as client:
+        response = client.get("/protected", headers={"X-API-Key": "bogus-key"})
+
+    assert response.status_code == 401
+    assert response.json()["error"] == "Authentication verifier unavailable"
