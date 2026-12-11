@@ -2504,3 +2504,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   cancelled 的 legs**（macos pytest 三次 rerun 后 `started_at` 未变）⇒ cancelled 必须
   **全量 rerun**；macOS runner 公共池并发≈1，trunk 与 PR 的 macos job 会互相抢占
   （表现为反复 cancelled、runner 排队）。
+
+## 勘误 — #335 收口回执中「DAG 整单 usage 聚合已落链可查」（Qoder-CN 17ef022a，2026-12-10）
+
+- **依据**：治理语义审查 D3。代码无任何落链实现——`_execute_dag` 的
+  `mark_status` 不传 usage（`engine_router.py`），只有单笔 `_execute_spec` 传；
+  DAG 节点 `usage_json` 恒空。
+- **更正**：DAG 整单 usage **未落链**；当前仅单笔委托的 `MaopResult.usage`
+  快照落链可查。DAG 逐节点/整单成本归属需 per-step usage 协议（#335 已诚实
+  声明暂缓）。
+- **处置**：旧帖（#335 回执）不可变，本勘误新帖走 docs-only PR。

@@ -5,12 +5,11 @@ WebSocket clients in real time. This lets the dashboard UI react
 instantly to agent contributions, partial solutions, and evidence
 without polling.
 
-**Not wired yet.** Nothing starts this bridge: the dashboard lifespan does not
-construct it, so the live `/ws` stream is fed by ``_ws_push_loop`` (periodic
-snapshots) and M3-op events only. Wiring it into the lifespan would add a
-second, event-driven write path — that is a behaviour change needing its own
-test, so the module is registered as an orphan in
-``tests/test_dead_wiring_inventory.py`` instead.
+**Wired (gated).** The dashboard lifespan constructs and starts this bridge
+when background tasks are enabled (``bg_enabled``; see
+``py/maop/dashboard/server.py``), pushing blackboard write events to the
+live ``/ws`` stream in addition to the periodic ``_ws_push_loop`` snapshots.
+It is stopped on shutdown alongside the other schedulers.
 
 Usage (once wired)::
 
