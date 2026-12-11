@@ -39,6 +39,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 治理层 P2：dashboard 提交 DAG + 使用文档（2026-12-12）
+
+- **dashboard「委托链」页新增「新建 DAG」**：页头按钮展开内联表单（非弹窗）——
+  委托方 / 工作目录 + 动态节点行（node_id、delegatee_app、task、scopes、depends_on，
+  scopes/depends_on 逗号分隔），POST `/api/engine/delegate-dag`；重复（duplicate）、
+  待审批（pending_approval）、已提交三种结果分别 toast 并刷新列表；节点缺 ID/应用
+  前端先行校验。i18n 双语补全（en/zh 各 20 键）。
+- **`docs/user-guide.md` 新增第 5 章「治理层委托（Delegation Governance）」**：
+  核心概念（规格 / 审批 CAS / 委托链 / DAG 幂等）、HTTP API 表、`maop delegate` CLI
+  用法、dashboard 操作、租户隔离与成本语义（null=未计价 vs $0）、边界（诚实：无
+  agent 运行时 / DAG 无逐节点成本 / 跨项目委托暂缓）。原故障排查顺延为第 6 章。
+
+测试：Vue 1 新钉测（填表提交后断言 POST payload 的 nodes[0] 字段与拆分后的
+scopes/depends_on），Delegations 20/20 绿；docs consistency 门禁通过。
+
 ### 委托成本 USD 现算 + usage 键名修正（C 收口，2026-12-09）
 
 - **C 成本归属落地**（#334 声明「美元换算留 API/前端现算」此前未兑现）：

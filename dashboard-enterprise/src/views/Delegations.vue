@@ -2,12 +2,104 @@
   <div class="delegations-view">
     <ListPageLayout>
       <template #actions>
+        <button class="btn-primary" type="button" @click="toggleCreate">
+          <AppIcon name="plus" :size="15" />
+          <span>{{ t('view.delegations.create.open') }}</span>
+        </button>
         <button class="btn-ghost" :class="{ 'is-busy': loading }" :disabled="loading" @click="loadList">
           <AppIcon name="refresh" :size="15" />
           <span>{{ t('view.delegations.list.refresh') }}</span>
         </button>
       </template>
       <template #content>
+        <!-- ── DAG create panel (inline; no modal component dependency) ── -->
+        <Card
+          v-if="showCreate"
+          :title="t('view.delegations.create.title')"
+          icon="git-branch"
+          margin-bottom="var(--sp-4)"
+        >
+          <div class="dag-form">
+            <div class="dag-form__meta">
+              <label class="dag-form__label">
+                <span>{{ t('view.delegations.create.delegator') }}</span>
+                <input v-model="dagForm.delegator" class="input" type="text" />
+              </label>
+              <label class="dag-form__label">
+                <span>{{ t('view.delegations.create.workdir') }}</span>
+                <input
+                  v-model="dagForm.workdir"
+                  class="input"
+                  type="text"
+                  :placeholder="t('view.delegations.create.workdirHint')"
+                />
+              </label>
+            </div>
+            <div
+              v-for="(node, i) in dagForm.nodes"
+              :key="i"
+              class="dag-form__node"
+            >
+              <input
+                v-model="node.node_id"
+                class="input"
+                type="text"
+                :placeholder="t('view.delegations.create.nodeId')"
+                :aria-label="t('view.delegations.create.nodeId')"
+              />
+              <input
+                v-model="node.delegatee_app"
+                class="input"
+                type="text"
+                :placeholder="t('view.delegations.create.app')"
+                :aria-label="t('view.delegations.create.app')"
+              />
+              <input
+                v-model="node.task"
+                class="input dag-form__task"
+                type="text"
+                :placeholder="t('view.delegations.create.task')"
+                :aria-label="t('view.delegations.create.task')"
+              />
+              <input
+                v-model="node.scopes"
+                class="input"
+                type="text"
+                :placeholder="t('view.delegations.create.scopes')"
+                :aria-label="t('view.delegations.create.scopes')"
+              />
+              <input
+                v-model="node.depends_on"
+                class="input"
+                type="text"
+                :placeholder="t('view.delegations.create.dependsOn')"
+                :aria-label="t('view.delegations.create.dependsOn')"
+              />
+              <button
+                class="icon-btn"
+                type="button"
+                :aria-label="t('view.delegations.create.removeNode')"
+                :disabled="dagForm.nodes.length <= 1"
+                @click="removeNode(i)"
+              >
+                <AppIcon name="trash" :size="14" />
+              </button>
+            </div>
+            <div class="dag-form__actions">
+              <button class="btn-ghost" type="button" @click="addNode">
+                <AppIcon name="plus" :size="14" />
+                <span>{{ t('view.delegations.create.addNode') }}</span>
+              </button>
+              <span class="dag-form__spacer"></span>
+              <button class="btn-ghost" type="button" @click="toggleCreate">
+                {{ t('view.delegations.create.cancel') }}
+              </button>
+              <button class="btn-primary" type="button" :disabled="createBusy" @click="submitDag">
+                <span>{{ createBusy ? t('view.delegations.create.submitting') : t('view.delegations.create.submit') }}</span>
+              </button>
+            </div>
+          </div>
+        </Card>
         <Card :title="t('view.delegations.list.title')" icon="git-commit" margin-bottom="var(--sp-4)">
           <div v-if="loading" class="blk">
             <Skeleton block height="44px" />
@@ -236,6 +328,78 @@ async function loadList() {
   }
 }
 
+// ── DAG create state (inline panel, POST /api/engine/delegate-dag) ──
+const showCreate = ref(false);
+const createBusy = ref(false);
+const dagForm = ref({
+  delegator: 'dashboard',
+  workdir: '',
+  nodes: [{ node_id: '', delegatee_app: '', task: '', scopes: '', depends_on: '' }],
+});
+
+function toggleCreate() {
+  showCreate.value = !showCreate.value;
+}
+
+function addNode() {
+  dagForm.value.nodes.push({
+    node_id: '', delegatee_app: '', task: '', scopes: '', depends_on: '',
+  });
+}
+
+function removeNode(i) {
+  if (dagForm.value.nodes.length <= 1) return;
+  dagForm.value.nodes.splice(i, 1);
+}
+
+function csvList(raw) {
+  return String(raw || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+async function submitDag() {
+  if (createBusy.value) return;
+  const nodes = dagForm.value.nodes.map((n) => ({
+    node_id: String(n.node_id || '').trim(),
+    delegatee_app: String(n.delegatee_app || '').trim(),
+    task: n.task,
+    scopes: csvList(n.scopes),
+    depends_on: csvList(n.depends_on),
+  }));
+  if (nodes.some((n) => !n.node_id || !n.delegatee_app)) {
+    toast.error(t('view.delegations.create.invalid'));
+    return;
+  }
+  createBusy.value = true;
+  try {
+    const resp = await api.post('/api/engine/delegate-dag', {
+      delegator: dagForm.value.delegator || 'dashboard',
+      workdir: String(dagForm.value.workdir || '').trim(),
+      nodes,
+    });
+    if (resp && resp.status === 'duplicate') {
+      toast.success(t('view.delegations.create.duplicate'));
+    } else if (resp && resp.status === 'pending_approval') {
+      toast.success(t('view.delegations.create.pending'));
+    } else {
+      toast.success(t('view.delegations.create.success'));
+    }
+    showCreate.value = false;
+    dagForm.value = {
+      delegator: dagForm.value.delegator,
+      workdir: '',
+      nodes: [{ node_id: '', delegatee_app: '', task: '', scopes: '', depends_on: '' }],
+    };
+    await loadList();
+  } catch (err) {
+    toast.error((err && err.message) || t('view.delegations.create.failed'));
+  } finally {
+    createBusy.value = false;
+  }
+}
+
 // ── Detail drawer state ───────────────────────────────────────────
 const showDetail = ref(false);
 const detailLoading = ref(false);
@@ -434,6 +598,21 @@ onMounted(() => {
 .blk { display: flex; flex-direction: column; gap: var(--sp-2); }
 .muted { color: var(--text-muted); }
 .mono { font-family: var(--font-mono); font-size: var(--fs-xs); }
+
+/* DAG create panel */
+.dag-form__meta { display: flex; gap: var(--sp-4); margin-bottom: var(--sp-4); flex-wrap: wrap; }
+.dag-form__label {
+  display: flex; flex-direction: column; gap: var(--sp-1);
+  font-size: var(--fs-xs); color: var(--text-muted); flex: 1; min-width: 220px;
+}
+.dag-form__node {
+  display: flex; gap: var(--sp-2); margin-bottom: var(--sp-2);
+  align-items: center; flex-wrap: wrap;
+}
+.dag-form__node .input { flex: 1; min-width: 120px; }
+.dag-form__task { flex: 2 !important; min-width: 200px !important; }
+.dag-form__actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-4); align-items: center; }
+.dag-form__spacer { flex: 1; }
 
 .btn-ghost {
   display: inline-flex; align-items: center; gap: var(--sp-1);
