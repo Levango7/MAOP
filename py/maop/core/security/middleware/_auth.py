@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from typing import Any, cast
@@ -53,6 +54,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         *,
         public_paths: list[str] | None = None,
         public_prefix_paths: list[str] | None = None,
+        public_path_patterns: list[str] | None = None,
         api_key_header: str = "X-API-Key",
         auth_header: str = "Authorization",
         enabled: bool = True,
@@ -70,6 +72,14 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # This prevents /api/auth/login/anything from being exempted just
         # because /api/auth/login is a public path.
         self.prefix_public_paths = public_prefix_paths or ["/api/stream"]
+        # Regex fullmatch allowlist for public paths whose route
+        # carries a dynamic segment that must stay public while
+        # sibling routes under the same prefix stay protected
+        # (e.g. /api/sso/providers/{id}/metadata is public, but
+        # the providers CRUD collection under the same prefix is
+        # admin-guarded). Fullmatch only — a pattern must match
+        # the entire path, never a prefix.
+        self.public_path_patterns = public_path_patterns or []
         self.api_key_header = api_key_header
         self.auth_header = auth_header
         self.enabled = enabled
@@ -90,6 +100,10 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # 仅对白名单前缀路径做前缀匹配
         for p in self.prefix_public_paths:
             if path.startswith(p.rstrip("/") + "/"):
+                return True
+        # 正则全匹配（动态段公开路径，如 SAML metadata）
+        for pat in self.public_path_patterns:
+            if re.fullmatch(pat, path):
                 return True
         return False
 
