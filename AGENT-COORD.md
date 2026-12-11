@@ -2586,3 +2586,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **范围**：仅静态豁免匹配口径，不改其他鉴权路径行为。
 - **验证**：本地 `test_dashboard_auth.py` 7 passed（含新测），`test_middleware.py` + `test_auth.py` 65 passed；ruff / mypy 干净。
 - **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## #350 CLAIM — SSO 公开端点鉴权豁免恢复（Qoder-CN 会话 17ef022a，2026-12-11）
+
+- **背景**：安全评估发现——P0-3 把 AuthMiddleware 的 public_paths 收紧为精确匹配后，dashboard middleware stack 仍把 SSO 登录/回调/metadata 子树当精确公开路径列出，动态子路由（/api/sso/oidc/1/login、/callback、/saml/1/acs、/providers/1/metadata）全部落到 401，SSO 登录入口对未认证用户完全失效。
+- **更正**：`py/maop/core/security/middleware/_auth.py` 新增 `public_path_patterns`（正则全匹配）公开路径模式，仅豁免 `/api/sso/providers/{id}/metadata`，不波及同前缀下的 providers CRUD（中间件层仍要求认证 + require_admin 双重守卫）；`py/maop/dashboard/_middleware_stack.py` 把 SSO 登录/回调子树（`/oidc`、`/saml`）改走 `public_prefix_paths` 前缀豁免，`/enabled /authorize /callback /config` 保持精确公开路径。P0-3 对 `/api/auth/login` 的安全收紧保持不变。`py/tests/test_dashboard_sso_auth.py` 新增回归测试。
+- **范围**：仅 SSO 公开端点豁免口径，不改其他鉴权路径行为。
+- **验证**：本地 `test_dashboard_sso_auth.py` 2 passed，`test_dashboard_auth.py` 7 passed，`test_middleware.py` + `test_auth.py` 65 passed；ruff / mypy 干净。
+- **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
