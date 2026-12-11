@@ -71,7 +71,11 @@ describe('Delegations.vue', () => {
     const calls = [];
     global.fetch = vi.fn((url, init) => {
       const u = String(url);
-      calls.push({ url: u, method: (init && init.method) || 'GET' });
+      calls.push({
+        url: u,
+        method: (init && init.method) || 'GET',
+        body: (init && init.body) || null,
+      });
       const body = routes[u] ?? {};
       const status = statusByUrl[u] ?? 200;
       return Promise.resolve({
@@ -254,6 +258,50 @@ describe('Delegations.vue', () => {
     expect(text).toContain('tenant-a');
     expect(text).toContain('100 in / 23 out / 123 total / m1');
     expect(text).toContain('$0.000146');
+    wrapper.unmount();
+  });
+
+  it('creates a delegation DAG from the inline panel', async () => {
+    const calls = mockFetch(defaultRoutes({
+      '/api/engine/delegations?limit=100': {
+        status: 'ok', delegations: [], count: 0,
+      },
+      '/api/engine/delegate-dag': {
+        status: 'pending_approval', dag_id: 'dag-new', node_ids: ['plan'],
+      },
+    }));
+    const wrapper = await mountView();
+    const openBtn = wrapper.findAll('button').find(
+      (b) => b.text().includes('New DAG') || b.text().includes('新建 DAG'),
+    );
+    expect(openBtn).toBeTruthy();
+    await openBtn.trigger('click');
+    await flushPromises();
+    const inputs = wrapper.findAll('.dag-form__node .input');
+    await inputs[0].setValue('plan');
+    await inputs[1].setValue('kilo');
+    await inputs[2].setValue('plan the work');
+    await inputs[3].setValue('read');
+    await inputs[4].setValue('audit');
+    const submitBtn = wrapper.findAll('button').find(
+      (b) => b.text().includes('Submit DAG') || b.text().includes('提交 DAG'),
+    );
+    expect(submitBtn).toBeTruthy();
+    await submitBtn.trigger('click');
+    await flushPromises();
+    await flushPromises();
+    const call = calls.find((c) => c.url === '/api/engine/delegate-dag' && c.method === 'POST');
+    expect(call).toBeTruthy();
+    const payload = JSON.parse(call.body);
+    expect(payload.delegator).toBe('dashboard');
+    expect(payload.nodes).toHaveLength(1);
+    expect(payload.nodes[0]).toMatchObject({
+      node_id: 'plan',
+      delegatee_app: 'kilo',
+      task: 'plan the work',
+      scopes: ['read'],
+      depends_on: ['audit'],
+    });
     wrapper.unmount();
   });
 

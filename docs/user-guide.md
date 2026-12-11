@@ -212,9 +212,72 @@ print(f"authenticated={auth4uth.authenticated}, roles={auth.roles}")
 
 在个人版下执行 `maop worker start` 会明确提示"需企业版授权"并以非零退出码退出，不会静默启动分布式 worker。
 
-## 第5章 故障排查
+## 第5章 治理层委托（Delegation Governance）
 
-### 5.1 常见问题
+MAOP 是**外部 CLI agent 的编排与治理层**（ADR-031）：不提供 agent 运行时，只负责编译委托
+规格、把关审批、追溯委托链与产物归属。
+
+### 5.1 核心概念
+
+- **委托规格（DelegationSpec）**：delegator / delegatee（应用 + subagent）/ task /
+  scopes（权限声明）/ approval_required / dag_id + node_id / idempotency_key。
+- **审批**：scopes 为空 ⇒ 默认进入 `pending_approval`（不执行）；显式 `approval_required`
+  强制审批。仅 pending 可批准/拒绝（事务化 CAS：并发批准唯一赢家执行，败者 409）。
+- **委托链**：每笔委托登记 delegator/delegatee/scopes/审批状态/产物 hash + 归属/parent 链，
+  可沿 parent 回溯完整授权路径（跨租户在边界截断）。
+- **多步 DAG**：多个委托节点 + depends_on 拓扑执行；整链审批；DAG 级幂等键。
+
+### 5.2 HTTP API（`/api/engine`，需 admin 角色）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| POST | `/delegate` | 提交委托规格（scopes 空 ⇒ pending_approval） |
+| GET | `/delegations?limit=` | 最近委托列表（limit 1–200） |
+| GET | `/delegations/{id}` | 详情 + root→leaf 授权链 + `cost_usd` 现算 |
+| POST | `/delegate/{id}/approve` | 批准并执行（仅 pending；并发 CAS） |
+| POST | `/delegate/{id}/reject` | 拒绝（终态，不执行） |
+| POST | `/delegate-dag` | 提交多步 DAG（`idempotency_key` 可选） |
+| POST | `/delegate-dag/{dag_id}/approve` | 整链审批 + 拓扑执行 |
+| GET | `/delegate-dags/{dag_id}` | DAG 全部节点状态 |
+
+### 5.3 CLI（`maop delegate`）
+
+```bash
+maop delegate submit --app kilo --task "fix the bug" --scopes read,write
+maop delegate submit --app codebuddy --task "review PR" --approval
+maop delegate approve <id>        # 批准并执行
+maop delegate reject <id>         # 拒绝（终态）
+maop delegate list                # 最近委托
+maop delegate show <id>           # 详情：授权链 / tenant / usage / cost
+maop delegate dag submit --nodes-file dag.json --idempotency-key k1
+maop delegate dag show <dag_id> / dag approve <dag_id>
+```
+
+连接参数：`--base-url`（env `MAOP_DASHBOARD_URL`）/ `--api-key`（env `MAOP_API_KEY`）/
+`--json` / `--http-timeout`。
+
+### 5.4 dashboard
+
+「委托链」页：列表（审批/状态徽标）、详情（规格 / 授权链 / 生命周期事件 / DAG 节点 /
+租户 / 用量 / 成本）、pending 委托的批准/拒绝按钮、「新建 DAG」内联表单。
+
+### 5.5 租户与成本
+
+- **租户隔离**：委托写/读/审批全链按认证上下文 `tenant_id` 过滤——跨租户 id 一律 404；
+  个人版（空租户）不参与过滤；幂等键租户内唯一。
+- **用量与成本**：单笔委托完成时把 usage 快照（prompt/completion tokens + model）落链；
+  详情 API 按 `models.yaml` 定价现算 `cost_usd`——**`null` = 未计价**（模型未登记定价），
+  与 `$0`（免费模型）严格区分。
+
+### 5.6 边界（诚实）
+
+- 不提供 agent 运行时；自研 LLM 子 agent 默认停用（`MAOP_SUBAGENT_LLM=1` 临时恢复）。
+- DAG 的 usage 是整单聚合；**逐节点成本**需 per-step usage 协议，暂不支持。
+- 跨项目委托（外部应用接入）暂缓，等对方成熟。
+
+## 第6章 故障排查
+
+### 6.1 常见问题
 
 | 问题 | 原因 | 解决方案 |
 |------|------|---------|
@@ -223,7 +286,7 @@ print(f"authenticated={auth4uth.authenticated}, roles={auth.roles}")
 | `ImportError: ldap3` | 未安装 LDAP 库 | `pip install maop-orchestrator[ldap]` |
 | `HuggingFace Hub 超时` | 网络问题 | 设置 `HF_HUB_OFFLINE=1` |
 
-### 5.2 日志
+### 6.2 日志
 
 日志默认输出到 stderr，可通过 `MAOP_LOG_LEVEL` 调整级别：
 
