@@ -157,7 +157,22 @@ class AuthMiddleware(BaseHTTPMiddleware):
             elif auth_manager is not None and hasattr(auth_manager, "authenticate"):
                 result = auth_manager.authenticate(api_key=api_key)
             else:
-                return cast(Response, await call_next(request))  # No auth configured = pass through
+                # P1-10 fix (balanced with the bearer branch above): a
+                # credential was PRESENTED but no verifier is wired.
+                # Passing through anonymously let a bogus X-API-Key
+                # grant anonymous read on a deployment whose API-key
+                # verifier is missing/misconfigured. Presenting a
+                # credential commits this request to verification —
+                # reject with 401 instead of anonymous pass-through.
+                logger.warning(
+                    "X-API-Key credential present but no verifier "
+                    "configured; rejecting (fail-closed)"
+                )
+                return JSONResponse(
+                    status_code=401,
+                    content={"error": "Authentication verifier unavailable",
+                             "detail": "auth manager not initialized"},
+                )
 
             if result.authenticated:
                 request.state.auth_identity = result.identity
