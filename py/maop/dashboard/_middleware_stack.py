@@ -130,15 +130,33 @@ def setup_security_middleware(app: FastAPI) -> dict[str, Any]:
             "/api/csp-report",
             "/api/alerts/webhook",  # Alertmanager webhook receiver (server-to-server, no auth)
             "/api/stream",  # P0 fix: SSE token validated via _check_sse_token in handler
-            # SSO 公开端点（PRD 4.1）：登录跳转/回调/metadata/enabled 需在未认证下可访问
+            # SSO 公开端点（PRD 4.1）：单一路径精确匹配。
             "/api/sso/enabled",
-            "/api/sso/oidc",  # /api/sso/oidc/{id}/login + /callback
-            "/api/sso/saml",  # /api/sso/saml/{id}/login + /acs
-            "/api/sso/providers",  # GET /providers/{id}/metadata 公开；CRUD 由 require_admin 守卫
+            "/api/sso/authorize",  # 单 IdP 登录跳转（向后兼容）
+            "/api/sso/callback",  # 单 IdP OAuth 回调（向后兼容）
+            "/api/sso/config",  # 登录页非敏感配置（与 /enabled 同口径）
             "/api/v1/sso/enabled",
+            "/api/v1/sso/authorize",
+            "/api/v1/sso/callback",
+            "/api/v1/sso/config",
+        ],
+        # SSO 动态子路径（/oidc/{id}/login|callsback、/saml/{id}/login|acs）
+        # 需前缀匹配。P0-3 后精确匹配默认，这些子树必须显式 opt-in
+        # 前缀豁免，否则 /api/sso/oidc/1/login 被 401，SSO 登录入口失效。
+        public_prefix_paths=[
+            "/api/stream",
+            "/api/sso/oidc",  # /oidc/{id}/login + /callback
+            "/api/sso/saml",  # /saml/{id}/login + /acs
             "/api/v1/sso/oidc",
             "/api/v1/sso/saml",
-            "/api/v1/sso/providers",
+        ],
+        # SAML SP Metadata：IdP 端拉取，须未认证可访问。用正则全匹配
+        # 只豁免 /providers/{id}/metadata，不波及同前缀下的 providers
+        # CRUD（create/list/get/update/delete/test 由 require_admin 守卫，
+        # 且中间件层仍要求认证）。
+        public_path_patterns=[
+            r"^/api/sso/providers/\d+/metadata$",
+            r"^/api/v1/sso/providers/\d+/metadata$",
         ],
     )
     # CSP & security headers (Content-Security-Policy, X-Frame-Options, etc.)
