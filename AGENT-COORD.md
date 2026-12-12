@@ -2594,3 +2594,31 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **范围**：仅 SSO 公开端点豁免口径，不改其他鉴权路径行为。
 - **验证**：本地 `test_dashboard_sso_auth.py` 2 passed，`test_dashboard_auth.py` 7 passed，`test_middleware.py` + `test_auth.py` 65 passed；ruff / mypy 干净。
 - **收板口径**：CLAIM 与修复分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## #353 DONE — 产品评估核对 + dogfood 首日修 warmup 导入死锁（ZCode，2026-12-12）
+
+- **评估核对**（`docs/audits/product-gap-2026-12-12.md`，随 #353 合入）：治理域
+  **8.3%**（14,527/174,583 行；编排运行时 8.5%）、582 端点 / 80 router / 59 页
+  （55/59 真接 API——原「真假混杂」判断修正为「功能面过多」）、真实工作库
+  `~/.maop/data/maop.db` **delegations 表不存在**（治理链 zero dogfood，唯一历史
+  是 run_events=165 的 PEV 痕迹）、ADR-013 死代码 / 自研运行时残留为伪问题
+  （已不存在 / 已停用）。
+- **#353=`4e89d631`**（trunk 31/31 全绿）——**dogfood 首日抓到的 P1**：
+  - 现象：server 起来后**所有经 engine 的派发**（`/api/engine/delegate`、`/run`）
+    整 timeout（60/120/300s **恰为超时值**）；`maop run` 前台 11–81s 成功、
+    独立进程复刻 `Dispatcher(ConfigLoader().load()).dispatch(...)` 28.5s 成功。
+  - 根因：`maop-multimodal-warmup` daemon 线程的 sklearn→pandas→pyarrow 导入链
+    与首次派发的模块导入交错成 **per-module import 死锁**（py-spy 两次相隔 15
+    分钟停在同一行；全线程 idle、无子进程）。决定性对照：
+    `MAOP_BACKGROUND_TASKS=0` **5.4s 成功** vs 默认 server 60s 整超时（同机同任务）。
+  - 修复：预热改显式 opt-in `settings.multimodal_warmup`（env
+    `MAOP_MULTIMODAL_WARMUP`，默认 **False**）；lifespan 闸门抽为
+    `_should_warm_multimodal(bg_enabled)`；旧测试 `test_lifespan_startup_shutdown`
+    改显式 opt-in；gate 测试 6 例（矩阵 4 + 默认关 + env opt-in）。
+  - 真机验收：**默认 server 派发 opencode 25.1s success(FIXED-OK)**；完整
+    delegate 链 `completed` + artifact hash 落链（17.1s）。
+- **诊断方法论**（供后续复用）：「整 timeout 恰为超时值 + 全线程 idle + 无子进程」
+  = 孤儿 await / 导入死锁信号（不是慢、不是 adapter）。二分序列：前台 `maop run`
+  → stdin=/dev/null → subprocess/asyncio 形态 → 独立进程复刻 dispatch → py-spy
+  全线程栈 → 关后台任务对照 → 锁定 warmup。
+- **收板口径**：本回执为 DONE（#353 已合，trunk 全绿）。
