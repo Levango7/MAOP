@@ -388,6 +388,17 @@ class MAOPSettings(BaseSettings):
         description="Whether this process runs background work "
                     "(env: MAOP_BACKGROUND_TASKS; 0 in multi-worker mode)",
     )
+    # 多模态启动预热（2026-12-12 dogfood 发现导入死锁后改为显式 opt-in）。
+    # 默认 0 = 不预热：首张图片上传时 inline 加载 CLIP（慢但不影响其它请求面）。
+    # 置 1 时启动后起 daemon 线程预热 —— ⚠️ 已实证该线程的 sklearn/pandas/pyarrow
+    # 导入链会与首次 engine 派发的模块导入形成 per-module 死锁，把全部派发卡死
+    # （症状：所有 /api/engine/* 整 timeout、无线程活动、无子进程；关掉本开关后
+    # 同机同任务 5.4s 成功）。子进程预热方案落地前请保持默认关闭。
+    multimodal_warmup: bool = Field(
+        default=False,
+        description="Preload the multimodal provider at startup (env: MAOP_MULTIMODAL_WARMUP). "
+                    "Default off: startup warm-up can import-deadlock the dispatch path.",
+    )
     # 派发权限门（见 py/maop/core/security/dispatch_gate.py）。默认 True = 门默认生效：
     # 显式 deny 规则、ask 人工审批、pre_dispatch 钩子否决**默认全部有效**。
     # ⚠️ 语义变更（ADR-031，2026-12-01）：无匹配规则时**默认放行并记账**（implicit allow），

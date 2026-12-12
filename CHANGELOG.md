@@ -39,6 +39,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 修：启动多模态预热导入死锁——默认关闭（dogfood 首日发现，2026-12-12）
+
+- **现象**：dashboard server 起来后，**所有经 engine 的派发**（`/api/engine/delegate`、
+  `/api/engine/run`）整 timeout（60/120/300s），症状之一：恰为超时值；
+  同一 adapter 用 `maop run` 前台跑 11–81s 成功、独立进程复刻
+  `Dispatcher(ConfigLoader().load()).dispatch(...)` 28.5s 成功。
+- **根因**：`maop-multimodal-warmup` 启动 daemon 线程的 sklearn→pandas→pyarrow 导入链
+  与首次 engine 派发的模块导入交错形成 **per-module import 死锁**。py-spy 两次（相隔
+  15 分钟）都停在 `pyarrow/__init__.py:71` 同一行（死锁非慢）；全线程 idle、无子进程。
+  **对照实验（决定性）**：`MAOP_BACKGROUND_TASKS=0` 的 server 派发同任务 **5.4s 成功**；
+  默认 server 60s 整超时（同机同任务）。
+- **修复**：预热改为显式 opt-in——新增 settings `multimodal_warmup`（env
+  `MAOP_MULTIMODAL_WARMUP`，默认 **False**）；server lifespan 的闸门抽成
+  `_should_warm_multimodal(bg_enabled)`（bg 开 **且** opt-in 才预热），关闭时启动日志
+  明确提示。子进程预热方案落地前保持默认关闭。
+- **测试**：`test_multimodal_warmup_gate.py` 6 例（闸门矩阵 4 + 默认关 + env opt-in）。
+- **暴露路径**：CI/单测不覆盖此运行时形态，只有 dogfood（真实 server + 真实派发）能
+  撞到——治理链记分牌的第一条实证产出。
+
 ### 治理层 P2：dashboard 提交 DAG + 使用文档（2026-12-11）
 
 - **dashboard「委托链」页新增「新建 DAG」**：页头按钮展开内联表单（非弹窗）——
