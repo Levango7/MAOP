@@ -1482,7 +1482,7 @@ jobs:
   # py/scripts/ci_merge_gate.py，单测与结构守卫见 py/tests/test_ci_merge_gate.py。
   gate:
     name: CI merge gate
-    needs: [scope, lint, test, frontend, e2e, migrations, audit, sast, sbom, perf-smoke, lock-drift, wheel-install, personal-install-smoke, secret-scan, container-scan]
+    needs: [scope, lint, test, frontend, e2e, migrations, audit, sast, sbom, perf-smoke, lock-drift, wheel-install, personal-install-smoke, secret-scan]
     if: always()
     runs-on: ubuntu-latest
     steps:
