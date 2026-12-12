@@ -29,6 +29,13 @@ Entry (maop.ps1 / cli.py)
 | Infrastructure | `core/` (11 files + 17 subpackages) | Shared services & utilities |
 | Data | SQLite, JSON, YAML | Persistence & configuration |
 
+> **定位提醒（ADR-031，2026-12-01）**：对外产品面是**外部 CLI agent 的编排与治理层**。
+> **治理能力在 Infrastructure 层**——`core/agent/delegation`（委托账本 / 审批 CAS /
+> DAG 幂等 / 成本快照）、`core/security`（派发门 / 审计）、`core/tenant`（隔离）、
+> `core/cost_*` + `budget_guard`（成本与预算）。Orchestration 层的 PEV 循环
+> （`maop_loop`）是历史资产，不作为"自研 agent 运行时"出售；个人版内置 LLM provider
+> 只承担对话/分析/建议，不承担 agent 执行引擎角色。
+
 ## 双版架构（Dual Edition）
 
 MAOP 自 2026-07-20 起采用 **单一代码库 + 运行时 Edition 检测** 的双版架构（详见 [ADR-016](docs/adr/016-dual-edition-architecture.md)），同一套核心代码同时服务两类用户。自 2026-08-20 起进一步采用 **双仓库物理隔离**（详见 [ADR-017](docs/adr/017-dual-repo-isolation.md)），企业代码移至私有仓库 [MAOS](https://github.com/Levango7/MAOS)：
