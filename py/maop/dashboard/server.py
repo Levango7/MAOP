@@ -218,6 +218,17 @@ async def shutdown_layering_services(app: FastAPI) -> None:
             logger.warning("[shutdown] Health service stop failed: %s", exc)
 
 
+def _should_warm_multimodal(bg_enabled: bool) -> bool:
+    """Startup multimodal warm-up gate (2026-12-12 import-deadlock hotfix).
+
+    Warm-up runs only when background tasks are enabled AND the explicit
+    ``MAOP_MULTIMODAL_WARMUP=1`` opt-in is set. The startup warm-up thread's
+    sklearn→pandas→pyarrow import chain deadlocked the first engine
+    dispatch's module imports, freezing every /api/engine/* request.
+    """
+    return bool(bg_enabled and _get_settings().multimodal_warmup)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> Any:
     if _auth_mod._auth_enabled:
@@ -268,7 +279,7 @@ async def lifespan(app: FastAPI) -> Any:
     # weights, and uvicorn binds its socket only after lifespan startup. A
     # synchronous warm-up therefore leaves the dashboard unreachable for
     # minutes on a fresh/offline machine.
-    if _bg_enabled:
+    if _should_warm_multimodal(_bg_enabled):
         def _warm_multimodal() -> None:
             try:
                 from maop.memory.multimodal import warm_multimodal_space
@@ -281,6 +292,16 @@ async def lifespan(app: FastAPI) -> Any:
         threading.Thread(
             target=_warm_multimodal, name="maop-multimodal-warmup", daemon=True
         ).start()
+    else:
+        # 2026-12-12：启动预热改为显式 opt-in（MAOP_MULTIMODAL_WARMUP=1）。
+        # 实测该 daemon 线程的 sklearn→pandas→pyarrow 导入链会与首次 engine
+        # 派发的模块导入交错成 per-module 死锁 —— 之后所有 /api/engine/*
+        # 请求整 timeout（无线程活动、无子进程）；关掉本预热后同机同任务
+        # 5.4s 成功。子进程预热方案落地前保持关闭。
+        logger.info(
+            "[lifespan] multimodal warm-up DISABLED (set MAOP_MULTIMODAL_WARMUP=1 to enable; "
+            "startup warm-up can import-deadlock the dispatch path)"
+        )
 
     # ── 主动监护器（2026-11-10 接线审计）────────────────────────
     # 此前 Supervisor 整块不可达：全仓无任何 settings/env 开关，唯一开启途径是

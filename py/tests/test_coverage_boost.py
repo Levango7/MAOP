@@ -152,6 +152,15 @@ class TestServerLifespan:
         # Disable auth so lifespan skips auth_manager setup branch lightly.
         monkeypatch.setattr(srv._auth_mod, "_auth_enabled", False)
 
+        # 2026-12-12: startup warm-up is opt-in (MAOP_MULTIMODAL_WARMUP=1,
+        # settings.multimodal_warmup). This test covers the warm-up branch,
+        # so opt in explicitly; the default-off behaviour is pinned by
+        # tests/test_multimodal_warmup_gate.py.
+        class _WarmupOn:
+            multimodal_warmup = True
+
+        monkeypatch.setattr(srv, "_get_settings", lambda: _WarmupOn)
+
         from fastapi.testclient import TestClient
 
         # Reset global ws push task guard.
