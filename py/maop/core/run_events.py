@@ -109,7 +109,7 @@ def record_run_event(
         if conn is not None:
             try:
                 conn.rollback()
-            except sqlite3.Error:
+            except sqlite3.Error:  # silent-ok: best-effort-cleanup — 回滚失败不改变已失败写入的语义
                 pass
         return False
     finally:
@@ -176,8 +176,9 @@ def fetch_recent_runs(limit: int = 20) -> list[dict[str, Any]]:
         # 一次取回全部候选 trace 的事件，替代逐 trace 的 N+1 查询。
         placeholders = ",".join("?" * len(traces))
         trace_ids = [t["trace_id"] for t in traces]
+        # placeholders 仅由 "?" 字面量构成（数量=trace 数），无注入面。
         rows = conn.execute(
-            f"SELECT * FROM run_events WHERE trace_id IN ({placeholders})"
+            f"SELECT * FROM run_events WHERE trace_id IN ({placeholders})"  # nosec B608 — placeholders 是 "?" 字面量，非数据
             " ORDER BY trace_id, seq",
             trace_ids,
         ).fetchall()
