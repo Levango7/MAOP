@@ -27,6 +27,7 @@
             v-if="group.collapsible"
             type="button"
             class="nav-section nav-section-toggle"
+            :data-nav-group="group.section"
             :aria-expanded="isGroupOpen(group)"
             :title="isGroupOpen(group) ? t('nav.less') : t('nav.more')"
             @click.stop="toggleGroup(group)"

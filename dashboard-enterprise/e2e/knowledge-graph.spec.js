@@ -30,6 +30,15 @@ function makeEdge(id, src, tgt, type) {
   return { id, source: src, target: tgt, type, timestamp: '', properties: {}, confidence: 1 };
 }
 
+// 2026-12-13 导航收窄（批次 3）：记忆与检索组默认折叠。e2e 走真实用户路径——
+// 先点组标题展开，再断言/点击里面的导航项。用 data-nav-group 锚（语言无关）。
+async function expandMemoryGroup(page) {
+  const toggle = page.locator('button[data-nav-group="nav.group.memory"]');
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') {
+    await toggle.click();
+  }
+}
+
 function smallGraph() {
   return {
     status: 'ok',
@@ -138,6 +147,8 @@ test.describe('Knowledge Graph visualization', () => {
     await page.goto('/');
     // 2026-09-04 IA redesign: the nav entry now links to /memory/graph
     // (the legacy /knowledge-graph path 301-redirects to it).
+    // 2026-12-13: the Memory group is collapsed by default — expand first.
+    await expandMemoryGroup(page);
     const navLink = page.locator('a[href="/memory/graph"]');
     await expect(navLink).toBeVisible();
   });
@@ -145,6 +156,7 @@ test.describe('Knowledge Graph visualization', () => {
   test('clicking nav entry navigates to /memory/graph', async ({ page }) => {
     await stubApi(page);
     await page.goto('/');
+    await expandMemoryGroup(page);
     await page.click('a[href="/memory/graph"]');
     await expect(page).toHaveURL(/\/memory\/graph$/);
   });
