@@ -2657,3 +2657,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程**：首跑 `pytest (windows-latest, Python 3.10)` 在 `test_chat_memory.py::test_chat_stream` 的 HookManager sqlite 初始化 60s 超时（与本改动无代码路径交集，master 近期同 job 均 success，属已知偶发假红），rerun-failed 后全绿；其后 master 前进（#351 归一化 AGENT-COORD.md 行尾）致 merge 冲突，重基于当前 master `8593c4cd` 重建分支后全绿。
 - **CI**：收口 run 全绿；必检 4/4（CI scope / Secret Scan / Docs consistency / CI merge gate）+ canary success。
 - **合并**：squash `1c75939b`（2026-12-11）。
+
+## #355 DONE — 前端 npm audit 门禁 + gate 纳入 secret-scan（Qoder-CN 会话，2026-12-13）
+
+- **PR**：[#355](https://github.com/Levango7/MAOP/pull/355)；head `27863c4a`，base master。
+- **内容**：前端 `dashboard-enterprise` 作业加 `npm audit --omit=dev --audit-level=high` 门禁，抓到真实 HIGH 漏洞 dompurify `<3.5.0`（GHSA-hrxw-jjj6-2g2j，SAFE_FOR_TEMPLATES 绕过），升级 `dompurify` → `^3.5.1`；CI merge gate needs 修正——移除 trunk-only 的 `container-scan`（仅 push 触发），保留 PR 可跑的 `secret-scan`。
+- **过程**：首跑 gate needs 含 `container-scan` 致 `test_gate_does_not_need_trunk_only_jobs` 与 `test_required_jobs_are_reachable_on_pull_request` 双红，移除后全绿。
+- **CI**：run 48993815387 全绿（25/25 检查 pass，含必检 canary）。
+- **合并**：squash `66beffb`（2026-12-13）。
