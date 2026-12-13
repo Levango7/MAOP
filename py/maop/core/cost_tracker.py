@@ -26,7 +26,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from maop.core.backends.db_utils import get_db_path, sqlite_connect
+from maop.core.backends.db_utils import get_db_path, get_pool, sqlite_connect
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +156,9 @@ class CostTracker:
 
     def _init_db(self) -> None:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite_connect(self._db_path) as conn:
+        pool = get_pool(self._db_path)
+        conn = pool.acquire()
+        try:
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS cost_entries (
                     id TEXT PRIMARY KEY,
@@ -176,6 +178,9 @@ class CostTracker:
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cost_agent ON cost_entries(agent, created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cost_model ON cost_entries(model, created_at)")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_cost_time ON cost_entries(created_at)")
+            conn.commit()
+        finally:
+            pool.release(conn)
 
     # ── Record ──────────────────────────────────────────────────
 
