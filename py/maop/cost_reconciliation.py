@@ -44,6 +44,26 @@ def _unpriced_call_cost_usd() -> float:
         return 0.0
 
 
+def _record_reconcile_error(trace_id: str, agent: str, reason: str) -> None:
+    """把成本对账失败写进 ``run.policy``（ADR-031：与预算门 bypass_error 对称）。
+
+    对账是 best-effort 记账，失败不阻断派发；但"看不见的失败"会让成本
+    数据静默漂移。记一条 ``run.policy``（``gate="cost"``）让运维在审计链
+    里能查到"本次花费因对账故障未入账"。``record_run_event`` 内部对存储
+    失败只记日志不抛异常。
+    """
+    if not trace_id:
+        return
+    try:
+        record_run_event(
+            trace_id, "run.policy", agent=agent,
+            payload={"gate": "cost", "decision": "reconcile_error",
+                     "reason": reason[:2000]},
+        )
+    except (OSError, ValueError, ImportError) as exc:
+        logger.warning("[cost] run.policy(cost) 审计写入失败: %s", exc)
+
+
 def reconcile_cost(root: str | Path, exec_result: Any, trace_id: str) -> None:
     """把一次执行的 token 用量写成 ``cost_entries`` 行 + ``run.cost`` 事件。
 
@@ -155,6 +175,14 @@ def reconcile_cost(root: str | Path, exec_result: Any, trace_id: str) -> None:
         )
     except Exception as exc:
         logger.warning("[MAOP-loop] Budget reconciliation failed: %s", exc)
+        # ADR-031：对账失败不能是"看不见的失败" —— 记一条
+        # run.policy（gate=cost），与预算门 bypass_error 对称，
+        # 让"本次花费因对账故障未入账"在审计里可查。
+        _record_reconcile_error(
+            trace_id,
+            getattr(exec_result, "agent", "") or "",
+            f"cost reconciliation failed: {exc}",
+        )
 
 
 class CostReconciliationMixin:

@@ -126,6 +126,40 @@ def test_reconciliation_reads_cache_from_usage(tmp_path, monkeypatch) -> None:
     assert payload["cache_write_tokens"] == 0
 
 
+def test_reconciliation_failure_writes_run_policy_event(tmp_path, monkeypatch) -> None:
+    """对账失败不能静默 —— 异常路径必须写一条 ``run.policy``（gate=cost）。
+
+    与 ``dispatch_core`` 的预算门 ``bypass_error`` 对称：记账失败
+    不阻断派发，但要在审计链里可见，否则成本数据静默漂移无任何
+    线索（此前异常路径只 ``logger.warning``）。
+    """
+    captured: list[dict[str, Any]] = []
+
+    def _capture(trace_id: str, kind: str, **kwargs: Any) -> None:
+        captured.append({"kind": kind, "payload": kwargs.get("payload", {})})
+
+    monkeypatch.setattr("maop.cost_reconciliation.record_run_event", _capture)
+
+    class _Boom:
+        def __init__(self, **kwargs: Any) -> None:
+            pass
+
+        def record_actual_cost(self, **kwargs: Any) -> None:
+            raise RuntimeError("db down")
+
+    monkeypatch.setattr("maop.core.cost_tracker.CostTracker", _Boom)
+
+    host = _Host(str(tmp_path))
+    result = _ExecResult(usage={"prompt_tokens": 10, "completion_tokens": 5})
+    host._budget_reconciliation(result, "t-err")
+
+    policy = [c for c in captured if c["kind"] == "run.policy"]
+    assert len(policy) == 1
+    assert policy[0]["payload"]["gate"] == "cost"
+    assert policy[0]["payload"]["decision"] == "reconcile_error"
+    assert "db down" in policy[0]["payload"]["reason"]
+
+
 def test_reconciliation_without_cache_keys_is_unchanged(tmp_path, monkeypatch) -> None:
     """协议行 / 启发式路径没有 cache 键时，行为与既往一致（不写、不报错）。"""
     monkeypatch.setattr("maop.cost_reconciliation.record_run_event", lambda *a, **k: None)
