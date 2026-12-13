@@ -39,6 +39,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 导航收窄：主线 12 项 + 折叠组（批次 3，2026-12-13）
+
+- **导航层收窄**（**路由 59 条零改动、页面不删、企业守卫不变**，深链不断）：
+  - 新「治理」组：**Delegations（治理控制面第一入口）** / Cost / Audit* / Quotas*
+  - 主线 12 项（个人版）：首页 2 + 执行 3 + 治理 2 + 能力 2 + 运维 2 + 系统 1
+  - 折叠组（默认收起；**当前页所在组自动展开**；展开状态 localStorage 记忆）：
+    能力扩展 18 / 记忆与检索 3 / 运维扩展 6 / 其他 2 / 管理（企业）6 / 系统与文档 3
+  - `nav.js` 新增 `groupNav` / `itemMatchesPath` / `groupHasActive`；`App.vue`
+    分组渲染 + `nav-section-toggle` 折叠按钮（rail 窄栏模式自动全展开，
+    标题隐藏且折叠无意义）
+- 测试：`nav-narrowing.test.js` 9 例（主线 12 项、Delegations 在治理组且第一、
+  企业组个人版消失/企业版折叠、旧路径别名归组与激活、to 唯一）；`nav-coverage`
+  6 例原样通过（不可达路由守护不受影响）。vitest 15/15、eslint 干净、
+  vite build 通过（`✓ built in 2.89s`）。
+
+**范围诚实**：本刀只动导航层——页面仍是 59 个（折叠 ≠ 删除）；批次 3.2 的
+5 分钟 demo 与 3.3 的无 API 页（KnowledgeGraph 等）定性未包含。
+
 ### 修：启动多模态预热导入死锁——默认关闭（dogfood 首日发现，2026-12-12）
 
 - **现象**：dashboard server 起来后，**所有经 engine 的派发**（`/api/engine/delegate`、
