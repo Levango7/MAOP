@@ -2665,3 +2665,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程**：首跑 gate needs 含 `container-scan` 致 `test_gate_does_not_need_trunk_only_jobs` 与 `test_required_jobs_are_reachable_on_pull_request` 双红，移除后全绿。
 - **CI**：run 48993815387 全绿（25/25 检查 pass，含必检 canary）。
 - **合并**：squash `66beffb`（2026-12-13）。
+
+## #356 DONE — 对账失败写 run.policy 审计事件（Qoder-CN 会话，2026-12-13）
+
+- **PR**：[#356](https://github.com/Levango7/MAOP/pull/356)；head `d9d5673d`，base master。
+- **内容**：`py/maop/cost_reconciliation.py` 新增 `_record_reconcile_error` 并在 `reconcile_cost` 异常分支调用——对账失败写一条 `run.policy`（`gate="cost"`、`decision="reconcile_error"`、`reason` 截断 2000 字），与派发层预算门 `bypass_error` 对称，堵住「对账失败仅 warning、成本数据静默漂移」缺口（评估发现 F=D6）。`py/tests/test_cost_cache_attribution.py` 新增 `test_reconciliation_failure_writes_run_policy_event` 钉死该调用边。
+- **过程**：docs-only 回执 PR #357 首版误带 F 片代码，已剔除重建为纯板面 PR（head `a93d1852`）。
+- **CI**：run 49084704605 全绿（必检 4/4：CI scope / Secret Scan / Docs consistency / CI merge gate + canary success；pytest 全矩阵 success）。
+- **合并**：squash `35fa708b`（2026-12-13）。
