@@ -34,6 +34,18 @@
 | [接口盘点报告](./_盘点_MAOP_OpsMesh_Interaction.md) | MAOP × OpsMesh × Interaction 三项目接口盘点，含 API 端点/鉴权/事件总线 |
 | [架构决策记录](./adr/README.md) | ADR 001–021，含双版架构、HA 设计、Python 主引擎、安全加固等关键决策 |
 
+### 战略文档的权威顺序（2026-12-12 落文）
+
+同一主题存在多份战略文档时，按以下顺序取权威口径（ADR-031 曾指出"五份并行互不引用"，本表收口）：
+
+| 顺序 | 文档 | 职权 |
+|---|---|---|
+| 1 | [ROADMAP](../ROADMAP.md) | **范围与验收标准正本**——各版本节的内容/验收以 ROADMAP 为准 |
+| 2 | [ADR-031](./adr/031-governance-layer-positioning.md) | **产品定位正本**——外部 CLI agent 的编排与治理层，不提供 agent 运行时 |
+| 3 | [PRD 三阶段](./prd-three-phase-roadmap.md) / [HLD 三阶段](./hld-three-phase-roadmap.md) | 阶段路线与高层设计（背景与方向；具体范围回落到 ROADMAP） |
+| 4 | [investment-plan-2026Q4](./investment-plan-2026Q4.md) | 施工记录 / 优先级建议（ROADMAP v5.2.x 段已将其降级为施工记录） |
+| 5 | [v6 产品蓝图](./product-v6-blueprint.md) | 历史参考（2026-10-20 的 Run-first 设想；与 ADR-031 冲突处以 ADR-031 为准） |
+
 ---
 
 ## 第3章 部署运维
