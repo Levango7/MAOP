@@ -538,6 +538,15 @@ jobs:
         working-directory: dashboard-enterprise
         run: npm ci
 
+      - name: npm audit (production deps)
+        # 门禁：生产依赖漏洞 high 及以上阻塞。此前前端无
+        # npm audit 门禁（专项评估发现 D）——dashboard-enterprise
+        # 的漏洞面完全不可见。--omit=dev 只审会部署的依赖；
+        # --audit-level=high 让 low/moderate 仅报告不阻塞，
+        # 避免噪声把门禁变成每日常红。
+        working-directory: dashboard-enterprise
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Lint frontend
         run: npm run lint
         working-directory: dashboard-enterprise
@@ -1473,7 +1482,7 @@ jobs:
   # py/scripts/ci_merge_gate.py，单测与结构守卫见 py/tests/test_ci_merge_gate.py。
   gate:
     name: CI merge gate
-    needs: [scope, lint, test, frontend, e2e, migrations, audit, sast, sbom, perf-smoke, lock-drift, wheel-install, personal-install-smoke]
+    needs: [scope, lint, test, frontend, e2e, migrations, audit, sast, sbom, perf-smoke, lock-drift, wheel-install, personal-install-smoke, secret-scan]
     if: always()
     runs-on: ubuntu-latest
     steps:
