@@ -52,6 +52,9 @@ NOSEC_INVENTORY: frozenset[str] = frozenset({
     "maop/core/coordination/a2a_gateway.py:B104:1",
     "maop/core/coordination/a2a_transport_server.py:B104:1",
     "maop/core/cost_tracker.py:B608:1",
+    # 2026-12-13 run_events：IN 列表仅由 "?" 字面量按 trace 数拼成，
+    # 值一律走 params 绑定 ⇒ 无注入路径，登记而非改写。
+    "maop/core/run_events.py:B608:1",
     "maop/core/mcp/mcp_hub_ops.py:B608:1",
     "maop/core/mcp/mcp_hub_transport.py:B310:1",
     "maop/core/mcp/mcp_marketplace.py:B310:1",
