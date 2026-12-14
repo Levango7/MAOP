@@ -2658,6 +2658,28 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：收口 run 全绿；必检 4/4（CI scope / Secret Scan / Docs consistency / CI merge gate）+ canary success。
 - **合并**：squash `1c75939b`（2026-12-11）。
 
+## #360 DONE — 批次 3 第一刀：导航收窄（主线 12 项 + 折叠组）（ZCode，2026-12-14）
+
+- **#360=`371933ae`**（trunk 31/31 全绿）——只动导航层，**路由 59 条零改动、
+  页面不删、企业守卫不变**：
+  - 新「治理」组：Delegations（治理控制面第一入口）/ Cost / Audit* / Quotas*
+  - 主线 12 项（个人版）：首页 2 + 执行 3 + 治理 2 + 能力 2 + 运维 2 + 系统 1
+  - 折叠组（默认收起；当前页所在组自动展开；展开状态 localStorage 记忆）：
+    能力扩展 18 / 记忆与检索 3 / 运维扩展 6 / 其他 2 / 管理（企业）6 / 系统与文档 3
+  - `nav.js` 新增 `groupNav` / `itemMatchesPath` / `groupHasActive`；`App.vue`
+    分组渲染 + `nav-section-toggle` 折叠按钮（带 `data-nav-group` 锚，e2e 稳定）；
+    rail 窄栏模式自动全展开
+- **测试**：`nav-narrowing.test.js` 9 例（主线 12、Delegations 在治理组且第一、
+  企业组个人版消失/企业版折叠、旧别名归组与激活）+ `nav-coverage` 6 例原样
+  通过；knowledge-graph e2e 适配折叠默认态（先展开再断言/点击）本地 14/14；
+  eslint 干净；vite build 通过。
+- **过程**：PR 首轮 Playwright E2E 红——`knowledge-graph.spec.js` 断言折叠组
+  链接可见（预期冲突，非回归），改为先点组标题展开（真实用户路径）+
+  `data-nav-group` 语言无关锚后全绿；合并走 REST（GraphQL 443 瞬断）。
+- **收板口径**：本回执为 DONE（#360 已合，trunk 全绿）。
+- **批次状态**：批次 3 第一刀完成；3.2 五分钟 demo、3.3 无 API 页定性待排；
+  批次 2.2/2.3 dogfood 记分牌（持续项）。
+
 ## #355 DONE — 前端 npm audit 门禁 + gate 纳入 secret-scan（Qoder-CN 会话，2026-12-13）
 
 - **PR**：[#355](https://github.com/Levango7/MAOP/pull/355)；head `27863c4a`，base master。
