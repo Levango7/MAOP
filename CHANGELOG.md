@@ -39,6 +39,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 批次 3.2/3.3 + 记分牌首快照：五分钟 demo / 页面定性修正 / dogfood 数据（2026-12-14）
+
+- **五分钟 demo**（`docs/audits/five-minute-demo.md`）：init → 起服务 → 配 adapter →
+  派单（审批 / 直接执行两条路径）→ 看成本与审计。全部命令本机实跑，耗时来自
+  dogfood 实测（server ~10s、执行 5.4–25.1s、完整链 17.1s）。
+- **页面定性修正**：KnowledgeGraph 经 `useKnowledgeGraph` composable 调
+  `fetchGraph()`——**有真 API**（此前静态扫描漏了间接调用）⇒「59 页真接 API」
+  由 55 修正为 **56/59**；真正无 API 仅 Examples（静态示例）/ Docs（markdown 渲染）/
+  NotFound（404），三者合理。
+- **dogfood 记分牌首快照**（`docs/audits/dogfood-scorecard.md`）：
+  `delegation_ledger` 7 笔真实委托——修复前 0% 成功（5 笔 300s 整超时）→
+  修复后 100%（17.1s completed + artifact hash）；**治理状态机零缺陷**（失败全为
+  基础设施原因：warmup 死锁 / 会话中断）；孤儿 `dispatched` 记为**真缺口**
+  （进程被杀后无 stale 清扫，待修）。
+
 ### 导航收窄：主线 12 项 + 折叠组（批次 3，2026-12-13）
 
 - **导航层收窄**（**路由 59 条零改动、页面不删、企业守卫不变**，深链不断）：
