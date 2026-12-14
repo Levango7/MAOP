@@ -39,6 +39,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 修：stale dispatched 收敛——孤儿委托不再永远卡在执行中（2026-12-15）
+
+- **问题（记分牌首快照发现）**：执行器死亡（进程被杀 / 协程被取消）后委托永远
+  停在 `dispatched`，且仍占用 `idempotency_key`——同键重试被 `duplicate` 永久阻塞。
+- **三个收敛入口**（均只动 `status='dispatched'`；pending_approval / compiled 是
+  合法长期态不动；收敛后清空幂等键）：
+  - `cancel_dispatched`——人工取消，CAS（`dispatched→canceled`），API
+    `POST /api/engine/delegate/{id}/cancel` + CLI `maop delegate cancel <id>`；
+  - `reconcile_dispatched_on_startup`——重启对账：单进程模型下执行上下文已消失，
+    启动时一次性收敛（多 worker 跳过并记日志，避免误杀其他 worker 的执行）；
+  - `sweep_stale_dispatched`——周期清扫：`updated + timeout + grace` 已过仍
+    dispatched ⇒ 执行器已死（正常路径由 engine 的 `wait_for` 保证终态必写），
+    后台线程按 `MAOP_DELEGATION_SWEEP_INTERVAL_S`（默认 60s）运行。
+- 测试：`test_delegation_stale.py` 11 例（CAS 唯一赢家/重复取消 409/终态与
+  pending 不可取消/租户范围/对账幂等/清扫边界 timeout+grace/键清空/API 200·404·409）。
+
 ### 批次 3.2/3.3 + 记分牌首快照：五分钟 demo / 页面定性修正 / dogfood 数据（2026-12-14）
 
 - **五分钟 demo**（`docs/audits/five-minute-demo.md`）：init → 起服务 → 配 adapter →

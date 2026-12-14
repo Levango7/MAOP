@@ -21,6 +21,7 @@
   maop delegate show <delegation_id>
   maop delegate approve <delegation_id>
   maop delegate reject <delegation_id>
+  maop delegate cancel <delegation_id>    # 取消执行中的委托（孤儿 dispatched 兜底）
   maop delegate dag submit --nodes-file dag.json
   maop delegate dag show <dag_id>
   maop delegate dag approve <dag_id>
@@ -454,6 +455,13 @@ def cmd_delegate(argv: list[str]) -> None:
     p_reject = sub.add_parser("reject", parents=[common], help="拒绝待审批委托（终态，不执行）")
     p_reject.add_argument("delegation_id")
     p_reject.set_defaults(func=lambda a: _cmd_action(a, "reject"))
+
+    p_cancel = sub.add_parser(
+        "cancel", parents=[common],
+        help="取消执行中的委托（dispatched → canceled；孤儿兜底）",
+    )
+    p_cancel.add_argument("delegation_id")
+    p_cancel.set_defaults(func=lambda a: _cmd_action(a, "cancel"))
 
     p_dag = sub.add_parser("dag", help="多步委托 DAG（节点/依赖/整链审批）")
     dag_sub = p_dag.add_subparsers(dest="dag_op", required=True)

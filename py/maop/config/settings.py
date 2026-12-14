@@ -399,6 +399,21 @@ class MAOPSettings(BaseSettings):
         description="Preload the multimodal provider at startup (env: MAOP_MULTIMODAL_WARMUP). "
                     "Default off: startup warm-up can import-deadlock the dispatch path.",
     )
+    # 委托账本 stale dispatched 收敛（2026-12-15）。执行器死亡后委托会永远停在
+    # dispatched 并占用 idempotency_key；启动对账兜住「进程重启」，周期清扫用
+    # updated + timeout + grace 推算兜住「进程活着但协程被杀」。
+    delegation_sweep_interval_s: int = Field(
+        default=60,
+        ge=5,
+        description="Interval for sweeping stale dispatched delegations "
+                    "(env: MAOP_DELEGATION_SWEEP_INTERVAL_S; default 60s).",
+    )
+    delegation_sweep_grace_s: int = Field(
+        default=60,
+        ge=0,
+        description="Grace added to the per-delegation timeout before a dispatched "
+                    "row counts as stale (env: MAOP_DELEGATION_SWEEP_GRACE_S).",
+    )
     # 派发权限门（见 py/maop/core/security/dispatch_gate.py）。默认 True = 门默认生效：
     # 显式 deny 规则、ask 人工审批、pre_dispatch 钩子否决**默认全部有效**。
     # ⚠️ 语义变更（ADR-031，2026-12-01）：无匹配规则时**默认放行并记账**（implicit allow），

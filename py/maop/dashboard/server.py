@@ -82,6 +82,11 @@ DASH_VUE3_SRC_DIR = MAOP_ROOT / "dashboard-enterprise"
 #   (Legacy native JS dashboard was removed in v4; see git history.)
 from maop.config.settings import get_settings as _get_settings
 
+# stale dispatched 收敛（2026-12-15）：与 engine_router 共用账本构造口径。
+from maop.dashboard.services.delegation_store import (
+    get_delegation_ledger as _make_delegation_ledger,
+)
+
 _edition_cfg = _get_settings()
 _resolved_dashboard = _resolve_dashboard_dir(MAOP_ROOT)
 if _resolved_dashboard is not None and _resolved_dashboard.name == "dist-enterprise":
@@ -387,6 +392,53 @@ async def lifespan(app: FastAPI) -> Any:
         except Exception as exc:
             logger.warning("[lifespan] Failed to start run-events prune scheduler: %s", exc)
 
+    # ── 委托账本 stale dispatched 收敛（2026-12-15）──────────────
+    # 执行器死亡后委托会永远停在 dispatched 并占用 idempotency_key：
+    #   ① 启动对账：单 worker 重启时可确定执行上下文已消失（零误杀）；
+    #   ② 周期清扫：updated + timeout + grace 已过仍 dispatched ⇒ 执行器已死
+    #     （正常路径由 engine 的 wait_for 保证终态必写）。
+    _delegation_sweeper_stop = None
+    if _bg_enabled:
+        try:
+            _delegation_ledger = _make_delegation_ledger()
+            _workers = int(getattr(_get_settings(), "dash_workers", 1) or 1)
+            if _workers <= 1:
+                _reconciled = _delegation_ledger.reconcile_dispatched_on_startup()
+                if _reconciled:
+                    logger.warning(
+                        "[lifespan] delegation reconcile: %s stale dispatched → failed",
+                        _reconciled,
+                    )
+            else:
+                logger.info(
+                    "[lifespan] delegation reconcile skipped (workers=%s > 1; "
+                    "another worker may still be executing)",
+                    _workers,
+                )
+        except Exception as exc:
+            logger.warning("[lifespan] delegation reconcile skipped: %s", exc)
+
+        _delegation_sweeper_stop = threading.Event()
+
+        def _delegation_sweep_loop() -> None:
+            interval = float(_get_settings().delegation_sweep_interval_s)
+            grace = int(_get_settings().delegation_sweep_grace_s)
+            while not _delegation_sweeper_stop.wait(interval):
+                try:
+                    swept = _make_delegation_ledger().sweep_stale_dispatched(
+                        grace_seconds=grace
+                    )
+                    if swept:
+                        logger.warning(
+                            "[lifespan] stale dispatched swept: %s → failed", swept
+                        )
+                except Exception as exc:
+                    logger.debug("[lifespan] delegation sweep failed: %s", exc)
+
+        threading.Thread(
+            target=_delegation_sweep_loop, name="maop-delegation-sweeper", daemon=True
+        ).start()
+
     # ── 从 config/mcp_servers.yaml 播种 MCP 服务器 ──────────────
     # 2026-09-24: 此前该配置文件**静默失效** —— MCPDiscovery 写好了却零调用方，
     # 也没有任何启动播种路径，写在里面的服务器从未被连接。
@@ -463,6 +515,8 @@ async def lifespan(app: FastAPI) -> Any:
                 _run_events_pruner.stop()
             except Exception as exc:
                 logger.warning("[shutdown] Run-events prune scheduler stop failed: %s", exc)
+        if _delegation_sweeper_stop is not None:
+            _delegation_sweeper_stop.set()
         # ── Flush the multimodal ingest queue (M2.2 B2 收尾) ─────
         # close(drain=True), not drain(): the worker may be holding a partial
         # batch that drain() cannot see — without this every graceful
