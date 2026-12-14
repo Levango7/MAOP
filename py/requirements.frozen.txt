@@ -27,7 +27,7 @@ charset-normalizer==3.5.3
     # via requests
 click==8.5.1
     # via uvicorn
-cryptography==50.0.2
+cryptography==51.0.1
     # via maop-orchestrator (pyproject.toml)
 fastapi==0.162.5
     # via maop-orchestrator (pyproject.toml)
