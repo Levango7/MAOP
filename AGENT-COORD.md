@@ -2695,3 +2695,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程**：docs-only 回执 PR #357 首版误带 F 片代码，已剔除重建为纯板面 PR（head `a93d1852`）。
 - **CI**：run 49084704605 全绿（必检 4/4：CI scope / Secret Scan / Docs consistency / CI merge gate + canary success；pytest 全矩阵 success）。
 - **合并**：squash `35fa708b`（2026-12-13）。
+
+## #361 DONE — run_events 连接池复用 + fetch_recent_runs N+1 合并（Qoder-CN 会话，2026-12-14）
+
+- **PR**：[#361](https://github.com/Levango7/MAOP/pull/361)；head `5ca47033`，base master `35fa708b`。
+- **内容**：`py/maop/core/run_events.py` `record_run_event`/`fetch_run_events`/`fetch_recent_runs` 改走 `db_utils.get_pool` 连接复用；`fetch_recent_runs` 逐 trace N+1（21 连接/105 SQL）合并为 2 条查询（1 连接）。`py/tests/test_run_events.py` 新增 2 钉测（recent-runs 摘要一致性 + 连接复用）。`py/tests/test_bandit_security_fixes.py` 登记新 `# nosec B608`（`maop/core/run_events.py:B608:1`）。
+- **过程**：`cost_tracker` 池化已回退（池与 `sqlite_connect` 混用致连接生命周期分叉——测试 unlink 重建 DB 后池连接指向已删 inode、`sqlite_connect` 开新空库 → `no such table: cost_entries`），仅保留 run_events 池优化。CI 三轮：① silent-ok 标记（`run_events.py:112` 回滚兜底）+ nosec B608（IN 查询 f-string）+ cost_tracker 回退；② `test_nosec_inventory_matches` 要求新 nosec 登记进 `NOSEC_INVENTORY`；③ 收口 run 49213531176 全绿（24/24 检查 pass，4 必检 + 9/9 pytest 矩阵）。
+- **回执口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+- **合并**：squash `3a3c4573`（2026-12-14）。
