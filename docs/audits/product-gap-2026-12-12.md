@@ -86,3 +86,18 @@
 **修复（批次 2.4 第一刀）**：warmup 默认关闭（`MAOP_MULTIMODAL_WARMUP=1` 显式开启），
 启动日志明确提示；后续再做子进程预热方案。CI/单元测试不覆盖此路径——只有
 dogfood 能暴露，正是记分牌的第一条证据。
+
+### 2026-12-13 批次 1 / 3 执行记录
+
+- **批次 1（叙事收口）完成**：PR #354（squash `6858ac4e`，trunk 31/31 全绿）——
+  `docs/README.md` 战略文档权威顺序表（ROADMAP 正本 → ADR-031 定位 → PRD/HLD →
+  investment-plan 施工记录 → v6-blueprint 历史参考）；README 五层表后治理定位
+  提醒；investment-plan 加 docs-gate 豁免（并入索引后暴露 14 处历史路径不误报）。
+- **批次 3 第一刀（导航收窄）**：主线 12 项 + 折叠组（能力扩展 18 / 记忆 3 /
+  运维扩展 6 / 其他 2 / 管理 6 / 系统文档 3）；新「治理」组含 Delegations（第一
+  入口）/ Cost / Audit* / Quotas*；只动 `nav.js` + `App.vue` + i18n，路由 59 条
+  零改动；折叠组当前页自动展开、展开状态记忆；测试 15/15、eslint、vite build 通过。
+- **批次 3 余项**：3.2 五分钟 demo（init → 配 adapter → 派单 → 审批 → 成本/审计）；
+  3.3 无 API 页定性（KnowledgeGraph / Examples / Docs / NotFound）。
+- **批次 2.2/2.3**：dogfood 日常化 + 30 日记分牌（持续项，每次真实任务走
+  `maop delegate` 积累账本数据）。

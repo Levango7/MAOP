@@ -39,6 +39,14 @@ export const coreMessages = {
     // ── IA 扩展：新增分析与反馈组 ──
     'nav.group.analysis': 'Analysis',
     'nav.group.feedback': 'Feedback',
+    // ── 2026-12-13 导航收窄（批次 3）──
+    'nav.group.governance': 'Governance',
+    'nav.group.capabilityMore': 'Capability · More',
+    'nav.group.operateMore': 'Operate · More',
+    'nav.group.other': 'Other',
+    'nav.group.systemMore': 'System · Documents',
+    'nav.more': 'More',
+    'nav.less': 'Less',
     'nav.dispatch': 'Agent Dispatch',
     'nav.dispatch.subtitle': 'Dispatch a task to a specific CLI agent',
     'nav.skills': 'Skills & Tools',
@@ -383,6 +391,14 @@ export const coreMessages = {
     // ── IA 扩展：新增分析与反馈组 ──
     'nav.group.analysis': '分析',
     'nav.group.feedback': '反馈',
+    // ── 2026-12-13 导航收窄（批次 3）──
+    'nav.group.governance': '治理',
+    'nav.group.capabilityMore': '能力扩展',
+    'nav.group.operateMore': '运维扩展',
+    'nav.group.other': '其他',
+    'nav.group.systemMore': '系统与文档',
+    'nav.more': '更多',
+    'nav.less': '收起',
     'nav.dispatch': '智能体调度',
     'nav.dispatch.subtitle': '向指定 CLI 智能体分发任务',
     'nav.skills': '技能与工具',
