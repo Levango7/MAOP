@@ -7,11 +7,19 @@
 
 | 指标 | 值 |
 |---|---|
-| 委托总数 | 8（kilo 1 / opencode 7） |
-| 完成 | 2（25%） |
-| 失败 | 6（75%） |
-| 审批记录 | 2 笔 pending→approved（CAS 赢家执行） |
+| 委托总数 | 9（kilo 1 / opencode 8） |
+| 完成 | 3（33.3%） |
+| 失败 | 6（66.7%） |
+| 审批记录 | 3 笔 pending→approved（CAS 赢家执行） |
 | 孤儿 `dispatched` | 0（三入口收敛已落地，#367） |
+
+## 第三轮：demo 脚本一键跑通（2026-12-15）
+
+- `scripts/demo-delegation.sh --approve` 真机全链：委托 `41d81dbd` →
+  pending_approval → approve → **completed**，artifact `702d04d3` 落链。
+- 该笔同时是脚本的验收：4 步输出（健康 / 提交 / 执行 / 审计结果）全部正确；
+  脚本无 jq 依赖（python 解析 JSON），全参数可覆盖（BASE_URL/ADAPTER/TASK/SCOPES）。
+- 累计 9 笔（completed 3 / failed 6，**治理逻辑失败 0，孤儿 0**）。
 
 ## 第二轮：新代码 + 真实任务（2026-12-15）
 
