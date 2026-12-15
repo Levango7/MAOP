@@ -2717,3 +2717,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   - gpt-5.4：`https://developers.openai.com/api/docs/models/gpt-5.4` — $2.50/$15.00 per 1M，缓存输入 $0.25。
 - **口径**：`cost_per_1k_*` 保持 USD/1K tokens；官网 RMB 价目不混入（StepFun 中文页仅作交叉参考，不落值）。
 - **收板口径**：CLAIM 与 models.yaml/gate 分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## #84 DONE — models.yaml 6 个计价模型逐型号官网核价（Qoder-Desktop 会话 1973591b，2026-12-14）
+
+- **PR**：[#358](https://github.com/Levango7/MAOP/pull/358)；head `c69b3662`，base `9d31ecc8`。
+- **内容**：`config/models.yaml` 现有 6 条带价条目逐型号官网核价、补 `source:` + `fetched_at 2026-12-13`；`py/scripts/check_config_drift.py` 销掉 `KNOWN_UNSOURCED_LEGACY` 缺口并抬 `SOURCED_ANNOTATION_BASELINE` 4→6，`py/tests/test_check_config_drift_models.py` 跟随。
+- **价格修正**：`yi-large` 原 `$0.02/$0.06 per 1K`（= $20/$60 per 1M，错）→ 01.AI 官方 $3/$3 per 1M ⇒ `0.003`/`0.003` per 1K；`step-3.7-flash` → StepFun 官方 $0.20（缓存未命中输入）/$1.15 per 1M ⇒ `0.0002`/`0.00115` per 1K。其余 4 条（agnes-2.5-pro / MiniMax-M3 / qwen3.5-plus / gpt-5.4）核价不变。
+- **过程**：base 三次漂移（`f9d90c07`→`35fa708b`→`b177eeae`→`9d31ecc8`），每次 rebase 均在 `AGENT-COORD.md` 末尾按上游 LF+BOM 形态保留双方块；守望器一度把「1 条 SKIPPED」误判成绿，判据已修为 4 条 required 全 SUCCESS + total≥20 + `MERGEABLE/CLEAN`。
+- **CI**：run 49432203187 全绿（25 SUCCESS / 7 SKIPPED / 0 failed；必检 4/4 CI scope / Secret Scan / Docs consistency / CI merge gate + canary success）。
+- **合并**：待用户明确授权。
