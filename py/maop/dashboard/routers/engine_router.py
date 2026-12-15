@@ -26,6 +26,15 @@ from pydantic import BaseModel, Field
 from maop.core.security.middleware import require_admin
 from maop.dashboard.error_handler import handle_api_errors
 
+# 账本构造与租户解析抽到 services（2026-12-15）：路由与 server 生命周期
+# （启动对账 / stale 清扫）共用同一构造口径。alias 保持既有调用点不变。
+from maop.dashboard.services.delegation_store import (
+    get_delegation_ledger as _get_ledger,
+)
+from maop.dashboard.services.delegation_store import (
+    request_tenant_id as _tenant,
+)
+
 # ``StepType`` 成员名；请求里出现未知值时回退到 AGENT（与两个端点一致）。
 _STEP_TYPES = ("plan", "agent", "dag", "verify", "condition", "terminal")
 
@@ -332,25 +341,6 @@ class DelegationDAGResponse(BaseModel):
     nodes: list[DelegationRow] = Field(default_factory=list)
 
 
-def _get_ledger() -> Any:
-    from maop.core.agent.delegation.ledger import DelegationLedger
-    from maop.core.backends.db_utils import get_db_path
-
-    return DelegationLedger(get_db_path("delegation_ledger"))
-
-
-def _tenant(request: Request) -> str:
-    """当前请求的租户 id（委托链写/读/审批统一过滤依据）。
-
-    统一走 ``maop.core.tenant.context.tenant_id_from_request``——路由层不得
-    直读 ``request.state``（分层门禁 test_tenant_context 守）；空串 = 个人版
-    单租户回退，跨租户的 id 在账本层视为不存在（404）。
-    """
-    from maop.core.tenant.context import tenant_id_from_request
-
-    return tenant_id_from_request(request)
-
-
 def _validate_delegatee(spec: Any) -> None:
     """Agent Card 能力校验：目标应用与 subagent 必须存在且健康。"""
     from maop.core.agent.delegation.agent_card import load_agent_cards
@@ -551,6 +541,28 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
         )
     ledger.mark_status(delegation_id, "canceled")
     return {"status": "rejected", "delegation_id": delegation_id}
+
+
+@router.post("/delegate/{delegation_id}/cancel", response_model=DelegationActionResponse)
+@handle_api_errors("Delegate cancel")
+async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str, Any]:
+    """取消执行中的委托（dispatched → canceled，CAS；2026-12-15）。
+
+    孤儿 dispatched（执行器死亡）的人工兜底：只有 ``dispatched`` 可取消，
+    completed/failed/canceled（终态）与 pending_approval（走 reject）一律 409。
+    取消会清空 idempotency_key——同键重试不再被 duplicate 永久阻塞。
+    """
+    require_admin(request)
+    ledger = _get_ledger()
+    row = ledger.get(delegation_id, _tenant(request))
+    if row is None:
+        raise HTTPException(status_code=404, detail="delegation not found")
+    if not ledger.cancel_dispatched(delegation_id, _tenant(request)):
+        raise HTTPException(
+            status_code=409,
+            detail=f"delegation cannot be canceled (status={row['status']})",
+        )
+    return {"status": "canceled", "delegation_id": delegation_id}
 
 
 # ── 多步委托 DAG（切片6：多个委托节点 + depends_on + 整链审批 + 拓扑执行）──

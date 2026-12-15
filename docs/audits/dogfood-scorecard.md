@@ -28,8 +28,13 @@
   （审批 / 租户 / 幂等 / CAS）失败——治理状态机在真实数据下零缺陷。
 - usage 全为 None：opencode CLI 无原生 usage 出口、也无 `[USAGE]` 协议行——
   成本「未计价」是**诚实结果**，不是记账缺失。
-- **孤儿 `dispatched` 是真缺口**：进程被杀/中断后无 stale 清扫，委托永远停在
-  dispatched（已记录，待修复——状态机需要 stale 收敛）。
+- **孤儿 `dispatched` 曾是真缺口，已修（2026-12-15）**：进程被杀/中断后委托永远
+  停在 dispatched 且占用幂等键。现在三入口收敛：启动对账（重启）+ 周期清扫
+  （`updated + timeout + grace` 推算，默认 60s 间隔 + 60s 宽限）+ 人工
+  `maop delegate cancel`（CAS）；收敛后清空幂等键。
+  **已验证**：实测启动日志 `[lifespan] delegation reconcile: 1 stale dispatched → failed`，
+  孤儿 6b5e58 → failed 且幂等键清空；对 failed 委托调 cancel 返回 409。
+  账本终态：**1 completed / 6 failed**。
 
 ## 累计方法
 

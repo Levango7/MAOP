@@ -106,5 +106,11 @@ dogfood 能暴露，正是记分牌的第一条证据。
 - **批次 2.3 第一刀（完成）**：`docs/audits/dogfood-scorecard.md`——7 笔真实委托
   首快照：修复前 0% → 修复后 100%（n=1），孤儿 `dispatched` 记为真缺口待修
   （进程被杀后无 stale 清扫）。
+- **批次 2.3 后续（2026-12-15，已修）**：stale dispatched 三入口收敛落地——
+  `cancel_dispatched`（CAS + API + CLI）、`reconcile_dispatched_on_startup`
+  （实测 `[lifespan] delegation reconcile: 1 stale dispatched → failed`，孤儿
+  6b5e58 → failed 且幂等键清空）、`sweep_stale_dispatched`（`updated + timeout +
+  grace` 推算，60s 间隔 + 60s 宽限）；多 worker 下对账跳过（防误杀其他 worker）。
+  账本终态 1 completed / 6 failed。
 - **批次 2.2/2.3 剩余**：dogfood 日常化 + 30 日记分牌（持续项，每次真实任务走
   `maop delegate` 积累账本数据）。

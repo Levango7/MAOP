@@ -1,0 +1,33 @@
+"""委托账本访问的共享入口（2026-12-15 从 engine_router 抽出的职责）。
+
+路由端点（批准/拒绝/取消/DAG）与 server 生命周期（启动对账 / stale 清扫）
+必须用**同一构造口径**访问账本——此前两边各写一份
+``DelegationLedger(get_db_path(...))``，拆分后单点维护。
+
+``request_tenant_id`` 是委托链写/读/审批的统一过滤依据：统一走
+``maop.core.tenant.context.tenant_id_from_request``——路由层不得直读
+``request.state``（分层门禁 test_tenant_context 守）；空串 = 个人版单租户
+回退，跨租户的 id 在账本层视为不存在（404）。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+
+def get_delegation_ledger() -> Any:
+    """构造委托账本实例（默认库路径 ``delegation_ledger``）。"""
+    from maop.core.agent.delegation.ledger import DelegationLedger
+    from maop.core.backends.db_utils import get_db_path
+
+    return DelegationLedger(get_db_path("delegation_ledger"))
+
+
+def request_tenant_id(request: Any) -> str:
+    """当前请求的租户 id（委托链统一过滤依据）。"""
+    from maop.core.tenant.context import tenant_id_from_request
+
+    return tenant_id_from_request(request)
+
+
+__all__ = ["get_delegation_ledger", "request_tenant_id"]

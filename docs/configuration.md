@@ -235,6 +235,8 @@
 | `MAOP_WORKERS` | `4` | 否 | **已废弃**（v5.0.0）：使用 `MAOP_DASH_WORKERS`，v6.0.0 移除 |
 | `MAOP_BACKGROUND_TASKS` | `1` | 否 | 启用每 worker 后台任务（备份、日志轮转、WS 推送）。多 worker 时自动禁用 |
 | `MAOP_MULTIMODAL_WARMUP` | `0` | 否 | 启动预热多模态 provider。**默认关**——2026-12-12 实测预热线程导入链会与首次 engine 派发死锁（全部派发卡死），子进程预热方案落地前保持关闭 |
+| `MAOP_DELEGATION_SWEEP_INTERVAL_S` | `60` | 否 | 委托账本 stale dispatched 清扫间隔（秒，最小 5）。执行器死亡后委托不会永远停在 dispatched |
+| `MAOP_DELEGATION_SWEEP_GRACE_S` | `60` | 否 | 清扫宽限（秒）：`updated + timeout + grace` 已过仍 dispatched 即判执行器已死，收敛为 failed 并释放幂等键 |
 | `MAOP_EXPOSE_DOCS` | （空） | 否 | 强制暴露 API 文档端点（`/api/docs`）。生产环境默认禁用 |
 | `MAOP_AUTO_SCHED` | `0` | 否 | 自动调度开关 |
 
