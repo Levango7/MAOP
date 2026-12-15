@@ -2766,3 +2766,15 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   - scorecard 累计：8 笔（completed 2 / failed 6，**治理逻辑失败 0，孤儿 0**，
     修复后正确环境成功率 **2/2**）。
 - **收板口径**：本回执为 DONE（#368 已合，trunk 全绿）。
+
+## #369 DONE — 五分钟 demo 脚本化（ZCode，2026-12-15）
+
+- **#369=`7894929d`**（trunk 31/31 全绿）：`scripts/demo-delegation.sh`（100755）——
+  一键跑完整委托链：健康检查 → 提交 → 审批（`--approve`）/ 直接执行 → 审计结果
+  （status / artifact / tenant / usage / cost）；`BASE_URL`/`ADAPTER`/`TASK`/
+  `SCOPES`/`PYTHON` 全参数可覆盖，**无 jq 依赖**（python 解析 JSON）。
+- **真机验收 = dogfood 第三笔**：委托 `41d81dbd` pending_approval → approve →
+  **completed**，artifact `702d04d3` 落链；4 步输出全部正确。
+- scorecard 累计：9 笔（completed 3 / failed 6，**治理逻辑失败 0，孤儿 0**）；
+  `five-minute-demo.md` 新增「一键」入口。
+- **收板口径**：本回执为 DONE（#369 已合，trunk 全绿）。
