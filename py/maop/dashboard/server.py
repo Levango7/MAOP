@@ -28,6 +28,7 @@ import asyncio
 import logging
 import os
 import signal
+import sqlite3
 import sys
 import threading
 from contextlib import asynccontextmanager
@@ -415,7 +416,7 @@ async def lifespan(app: FastAPI) -> Any:
                     "another worker may still be executing)",
                     _workers,
                 )
-        except Exception as exc:
+        except (ImportError, OSError, ValueError, sqlite3.Error) as exc:
             logger.warning("[lifespan] delegation reconcile skipped: %s", exc)
 
         _delegation_sweeper_stop = threading.Event()
@@ -432,7 +433,7 @@ async def lifespan(app: FastAPI) -> Any:
                         logger.warning(
                             "[lifespan] stale dispatched swept: %s → failed", swept
                         )
-                except Exception as exc:
+                except (OSError, ValueError, sqlite3.Error) as exc:
                     logger.debug("[lifespan] delegation sweep failed: %s", exc)
 
         threading.Thread(
