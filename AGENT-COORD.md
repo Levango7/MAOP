@@ -2778,3 +2778,25 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - scorecard 累计：9 笔（completed 3 / failed 6，**治理逻辑失败 0，孤儿 0**）；
   `five-minute-demo.md` 新增「一键」入口。
 - **收板口径**：本回执为 DONE（#369 已合，trunk 全绿）。
+
+## #370 DONE — 治理记分牌进产品 + 契约脚本增强（ZCode，2026-12-16）
+
+- **#370=`a10e64f9`**（trunk 31/31 全绿）：
+  - **后端**：`DelegationLedger.stats()`（按状态聚合 + 待审批，租户过滤与列表
+    同口径）+ `GET /api/engine/delegations/stats`——handler/schema 拆到
+    `routers/delegation_stats.py`（engine_router 800 行门），在 engine_router
+    **顶部**用 `add_api_route` 注册（必须先于 `/delegations/{id}`）。
+    **FastAPI 0.141 的 `include_router` 生成 `_IncludedRouter` 包装后与路径
+    参数路由的匹配顺序实测失效**（stats 被捕获成 404）——故不用 include。
+  - **前端**：委托链页 4 格统计条（总数 / 完成 / 失败 / 待审批），真实账本聚合；
+    stats 失败不阻断列表；i18n 双语。
+  - **契约脚本增强**：`check_api_contract.py` 识别 `add_api_route` 动态注册
+    （`_ADD_ROUTE` 正则）+ 拆分模块的 `ROUTER_PREFIX` 常量——CI 首轮 Lint 腿
+    正是被它拦下（前端调用的真实端点被误判「后端不存在」）。
+- **验证**：真机 `GET /delegations/stats` → `{"total":9,"completed":3,"failed":6,
+  "dispatched":0,"pending_approval":0}`（与记分牌文档一致）；后端 45 passed
+  （stats 5 / stale 11 / endpoint 29）、前端 21/21、eslint/build/docs/silent/
+  mypy/file-size(800) 全过。
+- **过程教训**：本地只跑改动文件的 ruff 子集，漏了 `delegation_stats.py` 的
+  I001（CI 全仓 ruff）——本地验证配方要按 CI 扫描口径跑。
+- **收板口径**：本回执为 DONE（#370 已合，trunk 全绿）。
