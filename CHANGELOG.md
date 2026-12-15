@@ -39,6 +39,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 治理记分牌进产品：dashboard 委托链页统计条 + `GET /delegations/stats`（2026-12-16）
+
+- **后端**：`DelegationLedger.stats()`（按状态聚合 + 待审批计数，租户过滤与列表
+  同口径）+ `GET /api/engine/delegations/stats`（handler/schema 拆到
+  `routers/delegation_stats.py`，在 engine_router **顶部**用 `add_api_route`
+  注册——必须先于 `/delegations/{id}`，否则 "stats" 被路径参数捕获；
+  FastAPI 0.141 的 `include_router` 生成 `_IncludedRouter` 包装后匹配顺序实测
+  失效，故不用它）。
+- **前端**：委托链页新增 4 格统计条（委托总数 / 完成 / 失败 / 待审批），数据来自
+  真实账本聚合；stats 失败不阻断列表（辅助面）。i18n 双语。
+- **验证**：真机 `GET /delegations/stats` → `{"total":9,"completed":3,"failed":6,
+  "dispatched":0,"pending_approval":0}`（与记分牌文档一致）；`test_delegation_stats.py`
+  5 例（聚合/租户/空库/端点/路由顺序回归）；前端 21/21、eslint、build 通过。
+
 ### 五分钟 demo 脚本化 + dogfood 第三笔（2026-12-15）
 
 - **`scripts/demo-delegation.sh`**：一键跑完整委托链（健康检查 → 提交 → 审批 /
