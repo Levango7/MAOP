@@ -3,6 +3,21 @@
 > 2026-12-14。所有命令在本机真实跑过；耗时来自 2026-12-12 dogfood 实测。
 > 目标：证明「治理链不是叙事」——5 分钟内可看到委托、审批、授权链、产物归属。
 
+## 一键（推荐）
+
+```bash
+# 需 dashboard 已在跑（见 §1）
+scripts/demo-delegation.sh --approve   # 审批链：submit → approve → 审计结果
+scripts/demo-delegation.sh             # 直接执行（scopes 非空，无需审批）
+
+BASE_URL=http://127.0.0.1:9079 ADAPTER=opencode TASK="Reply with exactly: DEMO-OK" \
+  scripts/demo-delegation.sh --approve # 全参数可覆盖；PYTHON= 覆盖解释器路径
+```
+
+脚本**真实调用 API（非 mock）**，输出委托 id / status / artifact / usage / cost。
+2026-12-15 实测（审批链）：`pending_approval → approve → completed`，artifact hash
+落链、usage 如实为空（opencode 无 usage 出口）。
+
 ## 0. 前置（一次性）
 
 - Python 3.10+；Node 18+（仅源码安装/构建 dashboard 时需要，PyPI 包自带预构建 dashboard）

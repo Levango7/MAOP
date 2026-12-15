@@ -39,6 +39,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 五分钟 demo 脚本化 + dogfood 第三笔（2026-12-15）
+
+- **`scripts/demo-delegation.sh`**：一键跑完整委托链（健康检查 → 提交 → 审批 /
+  直接执行 → 审计结果），支持 `BASE_URL`/`ADAPTER`/`TASK`/`SCOPES`/`PYTHON`
+  覆盖，**无 jq 依赖**（python 解析 JSON）；`--approve` 走审批链，默认直接执行。
+- **真机实测（审批链）**：委托 `41d81dbd` pending_approval → approve →
+  **completed**，artifact hash 落链；4 步输出全部正确。
+- 记分牌累计 9 笔（completed 3 / failed 6，治理逻辑失败 0，孤儿 0）；
+  `docs/audits/five-minute-demo.md` 新增「一键」入口。
+
 ### 修：stale dispatched 收敛——孤儿委托不再永远卡在执行中（2026-12-15）
 
 - **问题（记分牌首快照发现）**：执行器死亡（进程被杀 / 协程被取消）后委托永远
