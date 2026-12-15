@@ -2753,3 +2753,16 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程**：base 三次漂移（`f9d90c07`→`35fa708b`→`b177eeae`→`9d31ecc8`），每次 rebase 均在 `AGENT-COORD.md` 末尾按上游 LF+BOM 形态保留双方块；守望器一度把「1 条 SKIPPED」误判成绿，判据已修为 4 条 required 全 SUCCESS + total≥20 + `MERGEABLE/CLEAN`。
 - **CI**：run 49432203187 全绿（25 SUCCESS / 7 SKIPPED / 0 failed；必检 4/4 CI scope / Secret Scan / Docs consistency / CI merge gate + canary success）。
 - **合并**：待用户明确授权。
+
+## #368 DONE — dogfood 第二轮：真实任务 completed + 环境事故如实记账（ZCode，2026-12-15）
+
+- **#368=`5a222e28`**（trunk 31/31 全绿）：`docs/audits/dogfood-scorecard.md` 滚动更新——
+  - 委托 `8957997f`：pending → approved → **completed 32.7s**，artifact `f6b69f66`
+    落链，usage 空 → cost「未计价」；任务为**真实工作**（opencode 审阅缺口清单并
+    指出最重要缺口——独立复述「治理链从未被真实使用」核心结论，输出有效）。
+  - **环境事故如实记账（非产品缺陷）**：同批 `18ae5509` 240s 整超时 = 本机 9079
+    被主仓线 dashboard（`F:\Nexus\MAOP\py\.venv` 的 start_dashboard.py）占用，误连
+    旧代码 server；换 9381 + 显式 launcher 立即成功——**勿杀他线进程、换端口**。
+  - scorecard 累计：8 笔（completed 2 / failed 6，**治理逻辑失败 0，孤儿 0**，
+    修复后正确环境成功率 **2/2**）。
+- **收板口径**：本回执为 DONE（#368 已合，trunk 全绿）。
