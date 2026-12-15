@@ -166,10 +166,11 @@ CONTROL_MODEL_VALUES: tuple[str, ...] = ("auto", "native", "built-in", "n/a")
 SECTION_COMMENT_RE = re.compile(r"^  #")
 SOURCE_MARKERS = ("source:", "fetched_at")
 SOURCE_ONLY_PROVIDER_NOTE = "provider 仅作来源标注"
-# 既知缺口实名钉死：带价但无来源标注的存量条目（批 6 明文「本批不复核」）。
-KNOWN_UNSOURCED_LEGACY: tuple[str, ...] = ("yi-large", "step-3.7-flash")
+# 既知缺口实名钉死：带价但无来源标注的存量条目（批 8 销账：6 条
+# 计价条目均已补 source/fetched_at）。
+KNOWN_UNSOURCED_LEGACY: tuple[str, ...] = ()
 # 已钉 source 的基线条目数（只增不减；删标注即红）。
-SOURCED_ANNOTATION_BASELINE = 4
+SOURCED_ANNOTATION_BASELINE = 6
 # ModelDef 声明字段镜像（py/maop/model/schema.py，2026-11-13 快照）。
 # 测试交叉核对 ModelDef.model_fields；schema 增删字段时此处必须同步。
 MODEL_DEF_FIELDS = frozenset(
