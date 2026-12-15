@@ -42,6 +42,12 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/engine", tags=["engine"])
 
+# 治理记分牌（2026-12-16）：须在任何 /delegations/{id} 之前注册，否则 "stats"
+# 会被路径参数捕获；handler/schema/register 在 delegation_stats.py（800 行门拆分）。
+from maop.dashboard.routers import delegation_stats as _delegation_stats
+
+_delegation_stats.register(router)
+
 
 # ── Request models ────────────────────────────────────────────
 

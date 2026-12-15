@@ -88,11 +88,20 @@ _CALL = re.compile(
 )
 # 任意 api.xxx( 调用（用于统计盲区）
 _ANY_CALL = re.compile(r"api\.(get|post|put|delete)\(", re.IGNORECASE)
-# 后端：APIRouter(prefix="...")
+# 后端：APIRouter(prefix="...")；或拆分模块声明的 ROUTER_PREFIX 常量
+# （register(router) 形态：模块本身不建 APIRouter，前缀由调用方提供）
 _PREFIX = re.compile(r"APIRouter\([^)]*?prefix\s*=\s*[\"']([^\"']*)[\"']", re.DOTALL)
+_ROUTER_PREFIX_CONST = re.compile(r"ROUTER_PREFIX\s*=\s*[\"']([^\"']*)[\"']")
 # 后端：@router.<method>("...")
 _DECORATOR = re.compile(
     r"@\w+\.(get|post|put|delete|patch)\(\s*[\"']([^\"']*)[\"']"
+)
+# 后端：router.add_api_route("/sub", handler, methods=["GET"])
+# （2026-12-16：动态注册形态，纯装饰器扫描覆盖不到——delegation_stats 用
+#  add_api_route 保证注册顺序先于 /delegations/{id}）
+_ADD_ROUTE = re.compile(
+    r"\.add_api_route\(\s*[\"']([^\"']*)[\"'][^)]*?methods\s*=\s*\[([^\]]*)\]",
+    re.DOTALL,
 )
 # README 中的 /api/* 引用：完整 URL 式、内联代码式、散文裸路径式
 # （裸路径排除前导 \w 以免命中 URL 尾部，URL 由第一条正则负责）
@@ -114,11 +123,18 @@ def parse_backend() -> set[tuple[str, str]]:
     routes: set[tuple[str, str]] = set()
     for f in BACKEND.rglob("*.py"):
         text = f.read_text(encoding="utf-8", errors="ignore")
-        prefixes = _PREFIX.findall(text) or [""]
+        prefixes = (
+            _PREFIX.findall(text) or _ROUTER_PREFIX_CONST.findall(text) or [""]
+        )
         for method, sub in _DECORATOR.findall(text):
             for prefix in prefixes:
                 full = (prefix.rstrip("/") + "/" + sub.lstrip("/")).rstrip("/") or "/"
                 routes.add((method.upper(), _normalize(full)))
+        for sub, methods in _ADD_ROUTE.findall(text):
+            for method in re.findall(r"[\"'](\w+)[\"']", methods):
+                for prefix in prefixes:
+                    full = (prefix.rstrip("/") + "/" + sub.lstrip("/")).rstrip("/") or "/"
+                    routes.add((method.upper(), _normalize(full)))
     return routes
 
 

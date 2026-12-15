@@ -338,6 +338,41 @@ class DelegationLedger:
         chain.reverse()
         return chain
 
+    def stats(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """委托统计（治理记分牌数据源）：总数 / 按状态 / 待审批数。
+
+        ``tenant_id`` 非空时只统计该租户（与委托链读口径一致）。
+        """
+        with self._lock, self._conn() as conn:
+            if tenant_id:
+                rows = conn.execute(
+                    "SELECT status, COUNT(*) AS n FROM delegation_ledger "
+                    "WHERE tenant_id = ? GROUP BY status",
+                    (tenant_id,),
+                ).fetchall()
+                pending = conn.execute(
+                    "SELECT COUNT(*) FROM delegation_ledger "
+                    "WHERE approval_state = 'pending' AND tenant_id = ?",
+                    (tenant_id,),
+                ).fetchone()[0]
+            else:
+                rows = conn.execute(
+                    "SELECT status, COUNT(*) AS n FROM delegation_ledger GROUP BY status"
+                ).fetchall()
+                pending = conn.execute(
+                    "SELECT COUNT(*) FROM delegation_ledger "
+                    "WHERE approval_state = 'pending'"
+                ).fetchone()[0]
+        by_status = {str(r[0]): int(r[1]) for r in rows}
+        return {
+            "total": sum(by_status.values()),
+            "by_status": by_status,
+            "completed": by_status.get("completed", 0),
+            "failed": by_status.get("failed", 0),
+            "dispatched": by_status.get("dispatched", 0),
+            "pending_approval": int(pending),
+        }
+
     def list_recent(self, limit: int = 50, tenant_id: str | None = None) -> list[dict]:
         with self._lock, self._conn() as conn:
             if tenant_id:

@@ -233,9 +233,11 @@ MAOP 是**外部 CLI agent 的编排与治理层**（ADR-031）：不提供 agen
 |---|---|---|
 | POST | `/delegate` | 提交委托规格（scopes 空 ⇒ pending_approval） |
 | GET | `/delegations?limit=` | 最近委托列表（limit 1–200） |
+| GET | `/delegations/stats` | 治理记分牌：总数 / 完成 / 失败 / 孤儿 / 待审批（2026-12-16） |
 | GET | `/delegations/{id}` | 详情 + root→leaf 授权链 + `cost_usd` 现算 |
 | POST | `/delegate/{id}/approve` | 批准并执行（仅 pending；并发 CAS） |
 | POST | `/delegate/{id}/reject` | 拒绝（终态，不执行） |
+| POST | `/delegate/{id}/cancel` | 取消执行中委托（仅 dispatched；CAS，2026-12-15） |
 | POST | `/delegate-dag` | 提交多步 DAG（`idempotency_key` 可选） |
 | POST | `/delegate-dag/{dag_id}/approve` | 整链审批 + 拓扑执行 |
 | GET | `/delegate-dags/{dag_id}` | DAG 全部节点状态 |

@@ -12,6 +12,25 @@
         </button>
       </template>
       <template #content>
+        <!-- ── 治理记分牌（2026-12-16）：来自 /delegations/stats 的真实账本聚合 ── -->
+        <div v-if="stats" class="stats-strip" data-testid="delegation-stats">
+          <div class="stats-strip__item">
+            <span class="stats-strip__label">{{ t('view.delegations.stats.total') }}</span>
+            <span class="stats-strip__value">{{ stats.total }}</span>
+          </div>
+          <div class="stats-strip__item">
+            <span class="stats-strip__label">{{ t('view.delegations.stats.completed') }}</span>
+            <span class="stats-strip__value stats-strip__value--ok">{{ stats.completed }}</span>
+          </div>
+          <div class="stats-strip__item">
+            <span class="stats-strip__label">{{ t('view.delegations.stats.failed') }}</span>
+            <span class="stats-strip__value stats-strip__value--bad">{{ stats.failed }}</span>
+          </div>
+          <div class="stats-strip__item">
+            <span class="stats-strip__label">{{ t('view.delegations.stats.pending') }}</span>
+            <span class="stats-strip__value">{{ stats.pending_approval }}</span>
+          </div>
+        </div>
         <!-- ── DAG create panel (inline; no modal component dependency) ── -->
         <Card
           v-if="showCreate"
@@ -589,12 +608,57 @@ function approvalTone(s) {
   return 'neutral';
 }
 
+const stats = ref(null);
+// 治理记分牌（2026-12-16）：/delegations/stats 聚合；失败不阻断列表（stats 为辅助面）。
+async function loadStats() {
+  try {
+    stats.value = await api.get('/api/engine/delegations/stats');
+  } catch {
+    stats.value = null;
+  }
+}
+
 onMounted(() => {
   loadList();
+  loadStats();
 });
 </script>
 
 <style scoped>
+/* 治理记分牌（2026-12-16）：4 格统计条，描边卡片风（无阴影，与列表页一致） */
+.stats-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+}
+@media (max-width: 720px) {
+  .stats-strip { grid-template-columns: repeat(2, 1fr); }
+}
+.stats-strip__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg2);
+}
+.stats-strip__label {
+  font-size: var(--fs-xs);
+  color: var(--text-faint);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.stats-strip__value {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.stats-strip__value--ok { color: var(--success, #16a34a); }
+.stats-strip__value--bad { color: var(--danger, #dc2626); }
+
 .blk { display: flex; flex-direction: column; gap: var(--sp-2); }
 .muted { color: var(--text-muted); }
 .mono { font-family: var(--font-mono); font-size: var(--fs-xs); }
