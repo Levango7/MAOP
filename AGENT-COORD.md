@@ -2696,6 +2696,33 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：run 49084704605 全绿（必检 4/4：CI scope / Secret Scan / Docs consistency / CI merge gate + canary success；pytest 全矩阵 success）。
 - **合并**：squash `35fa708b`（2026-12-13）。
 
+## #367 DONE — stale dispatched 三入口收敛（ZCode，2026-12-15）
+
+- **#367=`4f603adc`**（trunk 31/31 全绿）——孤儿委托不再卡在执行中：
+  - **问题**（记分牌首快照发现）：执行器死亡（进程被杀 / 协程被取消）后委托永远
+    停在 `dispatched`，且占用 `idempotency_key`——同键重试被 duplicate 永久阻塞。
+  - **三入口**（只动 `status='dispatched'`；pending_approval / compiled 是合法长期态；
+    收敛后清空幂等键）：`cancel_dispatched`（CAS → canceled；API
+    `/api/engine/delegate/{id}/cancel` + CLI `maop delegate cancel`）、
+    `reconcile_dispatched_on_startup`（单进程零误杀；多 worker 跳过）、
+    `sweep_stale_dispatched`（`julianday('now')-julianday(updated) > (timeout+grace)/86400`，
+    默认 60s 间隔 + 60s 宽限）。
+  - 职责拆分：账本构造 / 租户解析抽到 `dashboard/services/delegation_store.py`
+    （engine_router 804→791 过 800 规模门；路由与 server 生命周期同源）。
+- **测试**：`test_delegation_stale.py` 11 例（CAS 唯一赢家 / 重复取消 / 终态与
+  pending 不可取消 / 租户范围 / 对账幂等 / 清扫边界 / 键清空 / API 200·404·409）；
+  PR CI 32/32 全绿。
+- **过程**：CI 首轮 Docs gate job 抓到本线新增 2 个宽口径 `except Exception`
+  （silent gate 1077 > 基线 1075，ADR-023）⇒ 收窄为
+  `(ImportError, OSError, ValueError, sqlite3.Error)` 后转绿。
+- **真机验证**：`[lifespan] delegation reconcile: 1 stale dispatched → failed`，
+  孤儿 6b5e58 → failed 且幂等键清空；对 failed 调 cancel 返回 409。
+  ⚠️ 验证须用显式 launcher `sys.path.insert(0,'F:/Nexus/MAOP-op/py')`——本机
+  editable `.pth` 指向主仓 `F:\Nexus\MAOP\py` 且 site-packages 有 5.1.0 旧版，
+  `python -m maop` 实际跑主仓/旧代码（此前 12-12 server 验证同此；主仓含等价
+  warmup 修复故结论仍成立）。
+- **收板口径**：本回执为 DONE（#367 已合，trunk 全绿）。
+
 ## #361 DONE — run_events 连接池复用 + fetch_recent_runs N+1 合并（Qoder-CN 会话，2026-12-14）
 
 - **PR**：[#361](https://github.com/Levango7/MAOP/pull/361)；head `5ca47033`，base master `35fa708b`。
