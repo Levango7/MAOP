@@ -28,7 +28,7 @@ MAOP（Multi Agents Orchestration Platform）是一个企业级多智能体编�
 
 ### 1.3 版本说明
 
-MAOP 个人版（v5.4.0）为单机/小团队设计，包含完整的 Agent 编排、记忆系统、工具集成能力。
+MAOP 个人版（v5.8.0）为单机/小团队设计，包含完整的 Agent 编排、记忆系统、工具集成能力。
 
 **企业版功能**（RBAC、多租户、SSO、配额管理、审计日志、分布式执行等）由独立的商业包 **MAOS**（`maop-enterprise`）提供，需商业授权。个人版不包含这些功能。
 
@@ -249,6 +249,7 @@ maop delegate submit --app kilo --task "fix the bug" --scopes read,write
 maop delegate submit --app codebuddy --task "review PR" --approval
 maop delegate approve <id>        # 批准并执行
 maop delegate reject <id>         # 拒绝（终态）
+maop delegate cancel <id>         # 取消执行中委托（仅 dispatched，孤儿兜底）
 maop delegate list                # 最近委托
 maop delegate show <id>           # 详情：授权链 / tenant / usage / cost
 maop delegate dag submit --nodes-file dag.json --idempotency-key k1
