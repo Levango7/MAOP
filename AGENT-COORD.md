@@ -2800,3 +2800,24 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程教训**：本地只跑改动文件的 ruff 子集，漏了 `delegation_stats.py` 的
   I001（CI 全仓 ruff）——本地验证配方要按 CI 扫描口径跑。
 - **收板口径**：本回执为 DONE（#370 已合，trunk 全绿）。
+
+## #373 DONE — v5.8.0 发布准备（ZCode，2026-12-17）
+
+- **#373=`d9b7cf90`**（trunk 27 success / 4 skipped[发布类条件作业，push 上正常跳过] /
+  0 红 / 0 cancelled，`CI merge gate` success）：
+  - **版本同步四处**：`py/maop/__init__.py`、`py/pyproject.toml`、`py/Dockerfile`（LABEL）、
+    `dashboard-enterprise/package.json` —— 5.7.0 → **5.8.0**。
+  - **CHANGELOG**：新增 `## [5.8.0] — 2026-12-16`，把 Unreleased 的 11 条治理控制平面
+    批次条目归段（stale 三入口收敛 / 记分牌 / demo 脚本 / 取消命令 / stats 端点等）。
+  - **文档**：user-guide 第 5 章「治理层委托」（5.1–5.6 + API 表 + CLI，含 stats/cancel）、
+    ROADMAP 当前状态行、README 版本引用。
+  - **本地门禁**：版本同步 4 处一致、docs consistency --gate、`test_version_sync_guard` 13 passed。
+- **CI 过程（macos 抽签）**：#373 首轮与重跑两度的 `pytest (macos-latest, 3.13)` 都因
+  **排队始终没有 runner 而被取消**（`runner_name` 空、`steps=0`；其中 attempt 2 实测
+  16:02→16:25 排队约 23 分钟）；对照 12-14 nightly 同形态（排队 31 分钟、steps=0）与
+  当日 13:10Z nightly 该腿 5 分钟跑完 ⇒ GitHub macOS 池时段性抽签，非仓库配置。处置：
+  **单点重跑该腿**（`POST /actions/jobs/{id}/rerun`，不整条重跑），拿到 runner 后
+  10m17s success；GitHub 自动级联重跑依赖它的 `CI merge gate`，32/32 全绿后 squash 合并。
+- **未做（等确认）**：`git tag v5.8.0` 未推——tag 会触发 PyPI publish，属对外动作，
+  等用户明确确认。
+- **收板口径**：本回执为 DONE（代码/文档侧），发布动作（tag）待确认。
