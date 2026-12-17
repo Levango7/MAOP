@@ -184,6 +184,34 @@ class TestPublishArtifactPath:
         assert "run" in build, "构建步骤必须是 run 步骤，否则不继承 defaults.working-directory"
 
 
+class TestPublishAttestations:
+    """PEP 740 keyless attestation 必须显式钉住（H5）。
+
+    ``pypa/gh-action-pypi-publish`` 的 ``attestations`` 输入默认虽为
+    true，但默认值不属于本仓可控 —— 未来 action 改默认会让签名静默
+    消失。钉死 ``attestations: true`` + ``id-token: write``，让"wheel
+    带 Sigstore attestation 发布"成为可执行事实而非暗示。
+    """
+
+    @pytest.mark.parametrize("job_name", ["publish", "publish-manual"])
+    def test_attestations_enabled(self, job_name: str) -> None:
+        job = cast(dict[str, Any], _doc()["jobs"][job_name])
+        step = next(
+            s for s in job["steps"]
+            if str(s.get("uses", "")).startswith("pypa/gh-action-pypi-publish")
+        )
+        assert (step.get("with") or {}).get("attestations") is True, (
+            f"{job_name}: attestations 必须显式为 true"
+        )
+
+    @pytest.mark.parametrize("job_name", ["publish", "publish-manual"])
+    def test_id_token_write_permission(self, job_name: str) -> None:
+        perms = cast(dict[str, Any], _doc()["jobs"][job_name]).get("permissions") or {}
+        assert perms.get("id-token") == "write", (
+            f"{job_name}: OIDC keyless 签名需要 id-token: write，实际 {perms}"
+        )
+
+
 class TestManualPublishEscapeHatch:
     """手工发布逃生舱（2026-10-10 建）：tag 发布链自身有 bug 时的修复通道。
 
