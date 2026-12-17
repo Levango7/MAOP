@@ -2837,3 +2837,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：run `49792006882` 全绿（必检 4/4 + canary success；pytest 9/9 矩阵 success）。
 - **合并**：squash `34b51018`（2026-12-17）。
 - **收板口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+
+
+## #373 补记 — v5.8.0 已发布（ZCode，2026-12-18）
+
+- tag `v5.8.0`（注解 tag `327cbe40` → 提交 `a77817af`，当时 master 头）已推；
+  tag 全量 CI run `50139443335` **全绿**（31 jobs：26 success + 5 skipped，0 红 0 cancelled；
+  macos 腿 19:39–19:50 success）。
+- **PyPI `maop-orchestrator` 5.8.0 已上架**（wheel + sdist，2026-12-17 20:20Z，publish 作业 success）；
+  GitHub Release「MAOP v5.8.0」已建（非 draft/prerelease），附件 wheel 3.9MB + sdist 5.0MB。
+- 原「未做（等确认）」条目至此关闭。
