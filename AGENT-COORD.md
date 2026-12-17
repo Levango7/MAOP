@@ -2658,6 +2658,28 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：收口 run 全绿；必检 4/4（CI scope / Secret Scan / Docs consistency / CI merge gate）+ canary success。
 - **合并**：squash `1c75939b`（2026-12-11）。
 
+## #360 DONE — 批次 3 第一刀：导航收窄（主线 12 项 + 折叠组）（ZCode，2026-12-14）
+
+- **#360=`371933ae`**（trunk 31/31 全绿）——只动导航层，**路由 59 条零改动、
+  页面不删、企业守卫不变**：
+  - 新「治理」组：Delegations（治理控制面第一入口）/ Cost / Audit* / Quotas*
+  - 主线 12 项（个人版）：首页 2 + 执行 3 + 治理 2 + 能力 2 + 运维 2 + 系统 1
+  - 折叠组（默认收起；当前页所在组自动展开；展开状态 localStorage 记忆）：
+    能力扩展 18 / 记忆与检索 3 / 运维扩展 6 / 其他 2 / 管理（企业）6 / 系统与文档 3
+  - `nav.js` 新增 `groupNav` / `itemMatchesPath` / `groupHasActive`；`App.vue`
+    分组渲染 + `nav-section-toggle` 折叠按钮（带 `data-nav-group` 锚，e2e 稳定）；
+    rail 窄栏模式自动全展开
+- **测试**：`nav-narrowing.test.js` 9 例（主线 12、Delegations 在治理组且第一、
+  企业组个人版消失/企业版折叠、旧别名归组与激活）+ `nav-coverage` 6 例原样
+  通过；knowledge-graph e2e 适配折叠默认态（先展开再断言/点击）本地 14/14；
+  eslint 干净；vite build 通过。
+- **过程**：PR 首轮 Playwright E2E 红——`knowledge-graph.spec.js` 断言折叠组
+  链接可见（预期冲突，非回归），改为先点组标题展开（真实用户路径）+
+  `data-nav-group` 语言无关锚后全绿；合并走 REST（GraphQL 443 瞬断）。
+- **收板口径**：本回执为 DONE（#360 已合，trunk 全绿）。
+- **批次状态**：批次 3 第一刀完成；3.2 五分钟 demo、3.3 无 API 页定性待排；
+  批次 2.2/2.3 dogfood 记分牌（持续项）。
+
 ## #355 DONE — 前端 npm audit 门禁 + gate 纳入 secret-scan（Qoder-CN 会话，2026-12-13）
 
 - **PR**：[#355](https://github.com/Levango7/MAOP/pull/355)；head `27863c4a`，base master。
@@ -2673,3 +2695,155 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程**：docs-only 回执 PR #357 首版误带 F 片代码，已剔除重建为纯板面 PR（head `a93d1852`）。
 - **CI**：run 49084704605 全绿（必检 4/4：CI scope / Secret Scan / Docs consistency / CI merge gate + canary success；pytest 全矩阵 success）。
 - **合并**：squash `35fa708b`（2026-12-13）。
+
+## #367 DONE — stale dispatched 三入口收敛（ZCode，2026-12-15）
+
+- **#367=`4f603adc`**（trunk 31/31 全绿）——孤儿委托不再卡在执行中：
+  - **问题**（记分牌首快照发现）：执行器死亡（进程被杀 / 协程被取消）后委托永远
+    停在 `dispatched`，且占用 `idempotency_key`——同键重试被 duplicate 永久阻塞。
+  - **三入口**（只动 `status='dispatched'`；pending_approval / compiled 是合法长期态；
+    收敛后清空幂等键）：`cancel_dispatched`（CAS → canceled；API
+    `/api/engine/delegate/{id}/cancel` + CLI `maop delegate cancel`）、
+    `reconcile_dispatched_on_startup`（单进程零误杀；多 worker 跳过）、
+    `sweep_stale_dispatched`（`julianday('now')-julianday(updated) > (timeout+grace)/86400`，
+    默认 60s 间隔 + 60s 宽限）。
+  - 职责拆分：账本构造 / 租户解析抽到 `dashboard/services/delegation_store.py`
+    （engine_router 804→791 过 800 规模门；路由与 server 生命周期同源）。
+- **测试**：`test_delegation_stale.py` 11 例（CAS 唯一赢家 / 重复取消 / 终态与
+  pending 不可取消 / 租户范围 / 对账幂等 / 清扫边界 / 键清空 / API 200·404·409）；
+  PR CI 32/32 全绿。
+- **过程**：CI 首轮 Docs gate job 抓到本线新增 2 个宽口径 `except Exception`
+  （silent gate 1077 > 基线 1075，ADR-023）⇒ 收窄为
+  `(ImportError, OSError, ValueError, sqlite3.Error)` 后转绿。
+- **真机验证**：`[lifespan] delegation reconcile: 1 stale dispatched → failed`，
+  孤儿 6b5e58 → failed 且幂等键清空；对 failed 调 cancel 返回 409。
+  ⚠️ 验证须用显式 launcher `sys.path.insert(0,'F:/Nexus/MAOP-op/py')`——本机
+  editable `.pth` 指向主仓 `F:\Nexus\MAOP\py` 且 site-packages 有 5.1.0 旧版，
+  `python -m maop` 实际跑主仓/旧代码（此前 12-12 server 验证同此；主仓含等价
+  warmup 修复故结论仍成立）。
+- **收板口径**：本回执为 DONE（#367 已合，trunk 全绿）。
+
+## #361 DONE — run_events 连接池复用 + fetch_recent_runs N+1 合并（Qoder-CN 会话，2026-12-14）
+
+- **PR**：[#361](https://github.com/Levango7/MAOP/pull/361)；head `5ca47033`，base master `35fa708b`。
+- **内容**：`py/maop/core/run_events.py` `record_run_event`/`fetch_run_events`/`fetch_recent_runs` 改走 `db_utils.get_pool` 连接复用；`fetch_recent_runs` 逐 trace N+1（21 连接/105 SQL）合并为 2 条查询（1 连接）。`py/tests/test_run_events.py` 新增 2 钉测（recent-runs 摘要一致性 + 连接复用）。`py/tests/test_bandit_security_fixes.py` 登记新 `# nosec B608`（`maop/core/run_events.py:B608:1`）。
+- **过程**：`cost_tracker` 池化已回退（池与 `sqlite_connect` 混用致连接生命周期分叉——测试 unlink 重建 DB 后池连接指向已删 inode、`sqlite_connect` 开新空库 → `no such table: cost_entries`），仅保留 run_events 池优化。CI 三轮：① silent-ok 标记（`run_events.py:112` 回滚兜底）+ nosec B608（IN 查询 f-string）+ cost_tracker 回退；② `test_nosec_inventory_matches` 要求新 nosec 登记进 `NOSEC_INVENTORY`；③ 收口 run 49213531176 全绿（24/24 检查 pass，4 必检 + 9/9 pytest 矩阵）。
+- **回执口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+- **合并**：squash `3a3c4573`（2026-12-14）。
+
+## #84 CLAIM — models.yaml 6 个计价模型逐型号官网核价（Qoder-Desktop 会话 1973591b，2026-12-13）
+
+- **授权**：用户「#84 用官网自核，先把 models.yaml 现有 6 个计价模型逐型号核价并补 source/fetched_at」（2026-12-13）。
+- **范围**：`config/models.yaml` 现有 6 条带价条目（agnes-2.5-pro / yi-large / step-3.7-flash / MiniMax-M3 / qwen3.5-plus / gpt-5.4）逐型号核价、补 `source:` + `fetched_at 2026-12-13`；同步销掉 `py/scripts/check_config_drift.py` 的 `KNOWN_UNSOURCED_LEGACY` 缺口并抬 `SOURCED_ANNOTATION_BASELINE` 4→6，`py/tests/test_check_config_drift_models.py` 跟随。
+- **官网证据**：
+  - agnes-2.5-pro：`https://wiki.agnes-ai.com/en/docs/agnes-25-pro` — $0.45/$0.90 per 1M，缓存输入为普通输入 10%。
+  - yi-large：`https://platform.01.ai/docs` — $3/$3 per 1M（32K）。
+  - step-3.7-flash：`https://platform.stepfun.ai/docs/en/guides/pricing/details` — $0.20/$1.15 per 1M（缓存命中输入 $0.04；本表无缓存字段，取缓存未命中输入）。
+  - MiniMax-M3：`https://platform.minimax.io/docs/guides/pricing-paygo` — Standard ≤512K 永久五折 $0.30/$1.20 per 1M（缓存读 $0.06）。
+  - qwen3.5-plus：`https://www.alibabacloud.com/help/en/model-studio/qwen3-5-plus` — International ≤256K $0.40/$2.40 per 1M（256K–1M 档 $0.50/$3.00 不收录）。
+  - gpt-5.4：`https://developers.openai.com/api/docs/models/gpt-5.4` — $2.50/$15.00 per 1M，缓存输入 $0.25。
+- **口径**：`cost_per_1k_*` 保持 USD/1K tokens；官网 RMB 价目不混入（StepFun 中文页仅作交叉参考，不落值）。
+- **收板口径**：CLAIM 与 models.yaml/gate 分笔提交；CI 全绿后追加 DONE 回执；**合并待用户明确授权**。
+
+## #84 DONE — models.yaml 6 个计价模型逐型号官网核价（Qoder-Desktop 会话 1973591b，2026-12-14）
+
+- **PR**：[#358](https://github.com/Levango7/MAOP/pull/358)；head `c69b3662`，base `9d31ecc8`。
+- **内容**：`config/models.yaml` 现有 6 条带价条目逐型号官网核价、补 `source:` + `fetched_at 2026-12-13`；`py/scripts/check_config_drift.py` 销掉 `KNOWN_UNSOURCED_LEGACY` 缺口并抬 `SOURCED_ANNOTATION_BASELINE` 4→6，`py/tests/test_check_config_drift_models.py` 跟随。
+- **价格修正**：`yi-large` 原 `$0.02/$0.06 per 1K`（= $20/$60 per 1M，错）→ 01.AI 官方 $3/$3 per 1M ⇒ `0.003`/`0.003` per 1K；`step-3.7-flash` → StepFun 官方 $0.20（缓存未命中输入）/$1.15 per 1M ⇒ `0.0002`/`0.00115` per 1K。其余 4 条（agnes-2.5-pro / MiniMax-M3 / qwen3.5-plus / gpt-5.4）核价不变。
+- **过程**：base 三次漂移（`f9d90c07`→`35fa708b`→`b177eeae`→`9d31ecc8`），每次 rebase 均在 `AGENT-COORD.md` 末尾按上游 LF+BOM 形态保留双方块；守望器一度把「1 条 SKIPPED」误判成绿，判据已修为 4 条 required 全 SUCCESS + total≥20 + `MERGEABLE/CLEAN`。
+- **CI**：run 49432203187 全绿（25 SUCCESS / 7 SKIPPED / 0 failed；必检 4/4 CI scope / Secret Scan / Docs consistency / CI merge gate + canary success）。
+- **合并**：待用户明确授权。
+
+## #368 DONE — dogfood 第二轮：真实任务 completed + 环境事故如实记账（ZCode，2026-12-15）
+
+- **#368=`5a222e28`**（trunk 31/31 全绿）：`docs/audits/dogfood-scorecard.md` 滚动更新——
+  - 委托 `8957997f`：pending → approved → **completed 32.7s**，artifact `f6b69f66`
+    落链，usage 空 → cost「未计价」；任务为**真实工作**（opencode 审阅缺口清单并
+    指出最重要缺口——独立复述「治理链从未被真实使用」核心结论，输出有效）。
+  - **环境事故如实记账（非产品缺陷）**：同批 `18ae5509` 240s 整超时 = 本机 9079
+    被主仓线 dashboard（`F:\Nexus\MAOP\py\.venv` 的 start_dashboard.py）占用，误连
+    旧代码 server；换 9381 + 显式 launcher 立即成功——**勿杀他线进程、换端口**。
+  - scorecard 累计：8 笔（completed 2 / failed 6，**治理逻辑失败 0，孤儿 0**，
+    修复后正确环境成功率 **2/2**）。
+- **收板口径**：本回执为 DONE（#368 已合，trunk 全绿）。
+
+## #369 DONE — 五分钟 demo 脚本化（ZCode，2026-12-15）
+
+- **#369=`7894929d`**（trunk 31/31 全绿）：`scripts/demo-delegation.sh`（100755）——
+  一键跑完整委托链：健康检查 → 提交 → 审批（`--approve`）/ 直接执行 → 审计结果
+  （status / artifact / tenant / usage / cost）；`BASE_URL`/`ADAPTER`/`TASK`/
+  `SCOPES`/`PYTHON` 全参数可覆盖，**无 jq 依赖**（python 解析 JSON）。
+- **真机验收 = dogfood 第三笔**：委托 `41d81dbd` pending_approval → approve →
+  **completed**，artifact `702d04d3` 落链；4 步输出全部正确。
+- scorecard 累计：9 笔（completed 3 / failed 6，**治理逻辑失败 0，孤儿 0**）；
+  `five-minute-demo.md` 新增「一键」入口。
+- **收板口径**：本回执为 DONE（#369 已合，trunk 全绿）。
+
+## #370 DONE — 治理记分牌进产品 + 契约脚本增强（ZCode，2026-12-16）
+
+- **#370=`a10e64f9`**（trunk 31/31 全绿）：
+  - **后端**：`DelegationLedger.stats()`（按状态聚合 + 待审批，租户过滤与列表
+    同口径）+ `GET /api/engine/delegations/stats`——handler/schema 拆到
+    `routers/delegation_stats.py`（engine_router 800 行门），在 engine_router
+    **顶部**用 `add_api_route` 注册（必须先于 `/delegations/{id}`）。
+    **FastAPI 0.141 的 `include_router` 生成 `_IncludedRouter` 包装后与路径
+    参数路由的匹配顺序实测失效**（stats 被捕获成 404）——故不用 include。
+  - **前端**：委托链页 4 格统计条（总数 / 完成 / 失败 / 待审批），真实账本聚合；
+    stats 失败不阻断列表；i18n 双语。
+  - **契约脚本增强**：`check_api_contract.py` 识别 `add_api_route` 动态注册
+    （`_ADD_ROUTE` 正则）+ 拆分模块的 `ROUTER_PREFIX` 常量——CI 首轮 Lint 腿
+    正是被它拦下（前端调用的真实端点被误判「后端不存在」）。
+- **验证**：真机 `GET /delegations/stats` → `{"total":9,"completed":3,"failed":6,
+  "dispatched":0,"pending_approval":0}`（与记分牌文档一致）；后端 45 passed
+  （stats 5 / stale 11 / endpoint 29）、前端 21/21、eslint/build/docs/silent/
+  mypy/file-size(800) 全过。
+- **过程教训**：本地只跑改动文件的 ruff 子集，漏了 `delegation_stats.py` 的
+  I001（CI 全仓 ruff）——本地验证配方要按 CI 扫描口径跑。
+- **收板口径**：本回执为 DONE（#370 已合，trunk 全绿）。
+
+## #373 DONE — v5.8.0 发布准备（ZCode，2026-12-17）
+
+- **#373=`d9b7cf90`**（trunk 27 success / 4 skipped[发布类条件作业，push 上正常跳过] /
+  0 红 / 0 cancelled，`CI merge gate` success）：
+  - **版本同步四处**：`py/maop/__init__.py`、`py/pyproject.toml`、`py/Dockerfile`（LABEL）、
+    `dashboard-enterprise/package.json` —— 5.7.0 → **5.8.0**。
+  - **CHANGELOG**：新增 `## [5.8.0] — 2026-12-16`，把 Unreleased 的 11 条治理控制平面
+    批次条目归段（stale 三入口收敛 / 记分牌 / demo 脚本 / 取消命令 / stats 端点等）。
+  - **文档**：user-guide 第 5 章「治理层委托」（5.1–5.6 + API 表 + CLI，含 stats/cancel）、
+    ROADMAP 当前状态行、README 版本引用。
+  - **本地门禁**：版本同步 4 处一致、docs consistency --gate、`test_version_sync_guard` 13 passed。
+- **CI 过程（macos 抽签）**：#373 首轮与重跑两度的 `pytest (macos-latest, 3.13)` 都因
+  **排队始终没有 runner 而被取消**（`runner_name` 空、`steps=0`；其中 attempt 2 实测
+  16:02→16:25 排队约 23 分钟）；对照 12-14 nightly 同形态（排队 31 分钟、steps=0）与
+  当日 13:10Z nightly 该腿 5 分钟跑完 ⇒ GitHub macOS 池时段性抽签，非仓库配置。处置：
+  **单点重跑该腿**（`POST /actions/jobs/{id}/rerun`，不整条重跑），拿到 runner 后
+  10m17s success；GitHub 自动级联重跑依赖它的 `CI merge gate`，32/32 全绿后 squash 合并。
+- **未做（等确认）**：`git tag v5.8.0` 未推——tag 会触发 PyPI publish，属对外动作，
+  等用户明确确认。
+- **收板口径**：本回执为 DONE（代码/文档侧），发布动作（tag）待确认。
+## #371 DONE — DAG 整单 usage 落链（D3/E4 读侧聚合）（Qoder-CN 会话，2026-12-17）
+
+- **PR**：[#371](https://github.com/Levango7/MAOP/pull/371)；head `2b62b0ac`，base master `a536fce2`。
+- **内容**：`py/maop/core/run_events.py` 新增 `record_run_usage(trace_id)`——按 trace_id 聚合各节点 `run.cost` 事件（estimated_cost / tokens_in / tokens_out 求和），写入单条 `run.usage` 事件，payload 标注 `source=run.cost-sum`（聚合自 estimated_cost 求和，含估算成分，非实测 usage）；幂等（`BEGIN IMMEDIATE` 事务守卫，同一 trace_id 第二次调用 no-op，append-only 表上防双计，GAP-5 教训）；存储故障静默不抛（best-effort）。`engine_router._execute_dag` 尾调用 `record_run_usage(trace_id)`。不碰 per-step usage 协议（板面明确暂缓的大改）。`py/tests/test_run_events.py` 新增 5 枚钉测（聚合 / 幂等 / 空零 / 缺 trace / 存储故障不抛）。
+- **过程**：首跑 9 平台 pytest 全红——根因是陈旧 worktree 基线（perf/run-events-conn-cache）推送的 `engine_router.py` 回退了 master #370 的 delegation_stats 拆分与 cancel 端点（stats 路由 404 + dead-wiring 判孤儿）；拉当前 master `engine_router.py` 重做净零行插入后重建分支。第二轮 file-size gate 红（engine_router 804 > 800）——收口为净零行（+1 import +1 调用，合并两条 2 行注释为 1 行 ×2）恰 800 行过门，ruff 干净。
+- **CI**：run `50009438642` 全绿（必检 4/4：CI scope / Secret Scan / Docs consistency / CI merge gate + canary success；pytest 9/9 矩阵 success）。
+- **合并**：squash `7d062645`（2026-12-17）。
+- **收板口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+
+## #372 DONE — PyPI 发布显式钉 PEP 740 keyless attestation（H5）（Qoder-CN 会话，2026-12-17）
+
+- **PR**：[#372](https://github.com/Levango7/MAOP/pull/372)；head `7d2d7d4b`，base master `a536fce2`。
+- **内容**：`.github/workflows/ci.yml` publish 与 publish-manual 两个作业显式 `attestations: true`（PEP 740 keyless attestation，不依赖签名密钥）；`SECURITY.md` 新增「Release Artifact Verification」段；`py/tests/test_ci_publish_reachable.py` 新增 `TestPublishAttestations` 钉死该接线。
+- **CI**：run `49792006882` 全绿（必检 4/4 + canary success；pytest 9/9 矩阵 success）。
+- **合并**：squash `34b51018`（2026-12-17）。
+- **收板口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+
+
+## #373 补记 — v5.8.0 已发布（ZCode，2026-12-18）
+
+- tag `v5.8.0`（注解 tag `327cbe40` → 提交 `a77817af`，当时 master 头）已推；
+  tag 全量 CI run `50139443335` **全绿**（31 jobs：26 success + 5 skipped，0 红 0 cancelled；
+  macos 腿 19:39–19:50 success）。
+- **PyPI `maop-orchestrator` 5.8.0 已上架**（wheel + sdist，2026-12-17 20:20Z，publish 作业 success）；
+  GitHub Release「MAOP v5.8.0」已建（非 draft/prerelease），附件 wheel 3.9MB + sdist 5.0MB。
+- 原「未做（等确认）」条目至此关闭。

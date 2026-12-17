@@ -22,13 +22,35 @@
         </button>
       </div>
       <div class="nav-scroll">
-        <template v-for="(item, i) in visibleNav" :key="i">
-          <div v-if="item.section" class="nav-section">{{ t(item.section) }}</div>
-          <router-link v-else :to="item.to" class="nav-link" :title="t(item.label)" :class="{ 'router-link-active': isActive(item) }" :aria-current="isActive(item) ? 'page' : undefined">
-            <AppIcon class="nav-icon" :name="item.icon" :size="18" />
-            <span class="nav-label">{{ t(item.label) }}</span>
-          </router-link>
-        </template>
+        <div v-for="group in navGroups" :key="group.section" class="nav-group">
+          <button
+            v-if="group.collapsible"
+            type="button"
+            class="nav-section nav-section-toggle"
+            :data-nav-group="group.section"
+            :aria-expanded="isGroupOpen(group)"
+            :title="isGroupOpen(group) ? t('nav.less') : t('nav.more')"
+            @click.stop="toggleGroup(group)"
+          >
+            <span class="nav-section-label">{{ t(group.section) }}</span>
+            <AppIcon class="nav-chev" :class="{ open: isGroupOpen(group) }" name="chevron-right" :size="12" />
+          </button>
+          <div v-else class="nav-section">{{ t(group.section) }}</div>
+          <div v-show="isGroupOpen(group)">
+            <router-link
+              v-for="item in group.items"
+              :key="item.to"
+              :to="item.to"
+              class="nav-link"
+              :title="t(item.label)"
+              :class="{ 'router-link-active': isActive(item) }"
+              :aria-current="isActive(item) ? 'page' : undefined"
+            >
+              <AppIcon class="nav-icon" :name="item.icon" :size="18" />
+              <span class="nav-label">{{ t(item.label) }}</span>
+            </router-link>
+          </div>
+        </div>
       </div>
     </nav>
 
@@ -104,7 +126,7 @@ import CommandPalette from './components/CommandPalette.vue';
 import MaopLoadingBar from './components/MaopLoadingBar.vue';
 import { useRouteLoadingBar } from './composables/useMaopEffects.js';
 import { useI18n } from './i18n/index.js';
-import { nav, filterNavByEdition } from './nav.js';
+import { nav, filterNavByEdition, groupNav, groupHasActive } from './nav.js';
 
 // 个人版隐藏企业版菜单项 (RFC-001 修正): 所见即所得, 不再"点了被弹走"
 // 通知收件箱这类"装了企业包才有端点"的入口走能力探针，探针没回之前保持可见。
@@ -113,6 +135,36 @@ const visibleNav = computed(() =>
     notifications: edition.notificationsAvailable,
     n8n: edition.n8nAvailable,
   }));
+
+// ── Nav group collapse（2026-12-13 批次 3 导航收窄）──────────────────
+// 主线组始终可见；collapsible 组默认收起，当前路由所在组自动展开，
+// 用户显式展开/收起后按 localStorage 记忆（rail 窄栏模式全部展开，
+// 标题本就隐藏，折叠无意义）。
+const NAV_EXPANDED_KEY = 'maop_nav_expanded';
+function readExpandedMap() {
+  try {
+    const raw = localStorage.getItem(NAV_EXPANDED_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch { return {}; }
+}
+const expandedGroups = ref(readExpandedMap());
+const navGroups = computed(() => groupNav(visibleNav.value));
+function isGroupOpen(group) {
+  if (!group.collapsible || ui.rail) return true;
+  const override = expandedGroups.value[group.section];
+  if (typeof override === 'boolean') return override;
+  return groupHasActive(group, route.path);
+}
+function toggleGroup(group) {
+  expandedGroups.value = {
+    ...expandedGroups.value,
+    [group.section]: !isGroupOpen(group),
+  };
+  try {
+    localStorage.setItem(NAV_EXPANDED_KEY, JSON.stringify(expandedGroups.value));
+  } catch { /* 存储被拒/满：仅保留内存态，不阻断导航 */ }
+}
 
 const edition = useEditionStore();
 const api = useApiStore();
@@ -446,6 +498,29 @@ onUnmounted(() => {
   border-top: 1px solid var(--border-subtle, var(--border));
   margin-top: 6px;
 }
+/* 折叠组标题（2026-12-13 导航收窄）：button 与 .nav-section 同外观,
+   右侧 chevron 指示展开态; rail 窄栏模式下标题隐藏、组全展开。 */
+.nav-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--border-subtle, var(--border));
+  margin-top: 6px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+.nav-section-toggle:hover { color: var(--text-muted); }
+.nav-section-toggle .nav-chev {
+  flex-shrink: 0;
+  color: var(--text-faint);
+  transition: transform .15s ease;
+}
+.nav-section-toggle .nav-chev.open { transform: rotate(90deg); }
 .nav-link {
   display: flex; align-items: center; gap: var(--sp-3);
   padding: var(--sp-2) var(--sp-4); color: var(--text-muted); text-decoration: none;

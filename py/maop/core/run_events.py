@@ -23,7 +23,7 @@ import time
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from maop.core.backends.db_utils import get_db_path, sqlite_connect
+from maop.core.backends.db_utils import get_db_path, get_pool, sqlite_connect
 
 logger = logging.getLogger(__name__)
 
@@ -85,25 +85,36 @@ def record_run_event(
         logger.warning("[run_events] dropping %s event without trace_id", kind)
         return False
     db_path = get_db_path("run_events", legacy_fallback="maop")
+    pool = get_pool(db_path)
+    conn: sqlite3.Connection | None = None
     try:
-        with sqlite_connect(db_path) as conn:
-            conn.executescript(SCHEMA_DDL)
-            last = conn.execute(
-                "SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE trace_id = ?",
-                (trace_id,),
-            ).fetchone()[0]
-            conn.execute(
-                "INSERT INTO run_events (trace_id, seq, kind, agent, step, status,"
-                " duration_ms, payload, timestamp) VALUES (?,?,?,?,?,?,?,?,?)",
-                (
-                    trace_id, int(last) + 1, kind, agent[:200], step, status[:200],
-                    int(duration_ms), _payload_json(payload), _now(),
-                ),
-            )
+        conn = pool.acquire()
+        conn.executescript(SCHEMA_DDL)
+        last = conn.execute(
+            "SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE trace_id = ?",
+            (trace_id,),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO run_events (trace_id, seq, kind, agent, step, status,"
+            " duration_ms, payload, timestamp) VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                trace_id, int(last) + 1, kind, agent[:200], step, status[:200],
+                int(duration_ms), _payload_json(payload), _now(),
+            ),
+        )
+        conn.commit()
         return True
     except (sqlite3.Error, OSError) as exc:
         logger.warning("[run_events] failed to store %s for %s: %s", kind, trace_id, exc)
+        if conn is not None:
+            try:
+                conn.rollback()
+            except sqlite3.Error:  # silent-ok: best-effort-cleanup — 回滚失败不改变已失败写入的语义
+                pass
         return False
+    finally:
+        if conn is not None:
+            pool.release(conn)
 
 
 def _row_to_event(row: sqlite3.Row) -> dict[str, Any]:
@@ -128,37 +139,65 @@ def _row_to_event(row: sqlite3.Row) -> dict[str, Any]:
 def fetch_run_events(trace_id: str, *, limit: int = 500) -> list[dict[str, Any]]:
     """Return one run's events in write order (empty when nothing was stored)."""
     db_path = get_db_path("run_events", legacy_fallback="maop")
+    pool = get_pool(db_path)
+    conn: sqlite3.Connection | None = None
     try:
-        with sqlite_connect(db_path) as conn:
-            conn.executescript(SCHEMA_DDL)
-            rows = conn.execute(
-                "SELECT * FROM run_events WHERE trace_id = ? ORDER BY seq LIMIT ?",
-                (trace_id, int(limit)),
-            ).fetchall()
+        conn = pool.acquire()
+        conn.executescript(SCHEMA_DDL)
+        rows = conn.execute(
+            "SELECT * FROM run_events WHERE trace_id = ? ORDER BY seq LIMIT ?",
+            (trace_id, int(limit)),
+        ).fetchall()
     except sqlite3.Error as exc:
         logger.warning("[run_events] read failed for %s: %s", trace_id, exc)
         return []
+    finally:
+        if conn is not None:
+            pool.release(conn)
     return [_row_to_event(row) for row in rows]
 
 
 def fetch_recent_runs(limit: int = 20) -> list[dict[str, Any]]:
     """Summarize the newest runs, one entry per trace_id, newest first."""
     db_path = get_db_path("run_events", legacy_fallback="maop")
+    pool = get_pool(db_path)
+    conn: sqlite3.Connection | None = None
     try:
-        with sqlite_connect(db_path) as conn:
-            conn.executescript(SCHEMA_DDL)
-            traces = conn.execute(
-                "SELECT trace_id, MIN(timestamp) AS started_at, MAX(timestamp) AS updated_at"
-                " FROM run_events GROUP BY trace_id"
-                " ORDER BY MAX(id) DESC LIMIT ?",
-                (int(limit),),
-            ).fetchall()
+        conn = pool.acquire()
+        conn.executescript(SCHEMA_DDL)
+        traces = conn.execute(
+            "SELECT trace_id, MIN(timestamp) AS started_at, MAX(timestamp) AS updated_at"
+            " FROM run_events GROUP BY trace_id"
+            " ORDER BY MAX(id) DESC LIMIT ?",
+            (int(limit),),
+        ).fetchall()
+        if not traces:
+            return []
+        # 一次取回全部候选 trace 的事件，替代逐 trace 的 N+1 查询。
+        placeholders = ",".join("?" * len(traces))
+        trace_ids = [t["trace_id"] for t in traces]
+        # placeholders 仅由 "?" 字面量构成（数量=trace 数），无注入面。
+        rows = conn.execute(
+            f"SELECT * FROM run_events WHERE trace_id IN ({placeholders})"  # nosec B608 — placeholders 是 "?" 字面量，非数据
+            " ORDER BY trace_id, seq",
+            trace_ids,
+        ).fetchall()
     except sqlite3.Error as exc:
         logger.warning("[run_events] recent-run read failed: %s", exc)
         return []
+    finally:
+        if conn is not None:
+            pool.release(conn)
+
+    events_by_trace: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        bucket = events_by_trace.setdefault(row["trace_id"], [])
+        if len(bucket) < 500:  # 与 fetch_run_events 的默认 limit 对齐
+            bucket.append(_row_to_event(row))
+
     summaries: list[dict[str, Any]] = []
     for trace in traces:
-        events = fetch_run_events(trace["trace_id"])
+        events = events_by_trace.get(trace["trace_id"], [])
         started = next((e for e in events if e["kind"] == "run.started"), None)
         finished = next((e for e in events if e["kind"] == "run.finished"), None)
         steps = [e for e in events if e["kind"] == "run.step"]
@@ -182,6 +221,93 @@ def fetch_recent_runs(limit: int = 20) -> list[dict[str, Any]]:
 #: ``delegations`` table was supposed to hold but never did (no production
 #: writer ever called ``insert_delegation``).
 STEP_KIND = "run.step"
+
+#: Whole-run usage aggregation (D3): one row per trace_id summing the
+#: per-node ``run.cost`` events written during a DAG run, so "what did
+#: this whole run cost" has a single queryable answer on the spine.
+USAGE_KIND = "run.usage"
+
+
+def record_run_usage(trace_id: str) -> bool:
+    """Aggregate this run's ``run.cost`` events into one ``run.usage`` row.
+
+    The DAG path previously left only per-node ``run.cost`` events, so the
+    whole-run total was not on the event spine (D3). This appends one
+    ``run.usage`` row summing ``estimated_cost`` and token counts across
+    every ``run.cost`` row for *trace_id*.
+
+    Idempotent: a second call for the same trace_id is a no-op (returns
+    False). ``run_events`` is append-only, so a duplicate ``run.usage``
+    row would double the whole-run total — the GAP-5 double-billing lesson.
+    """
+    if not trace_id:
+        return False
+    db_path = get_db_path("run_events", legacy_fallback="maop")
+    pool = get_pool(db_path)
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = pool.acquire()
+        conn.executescript(SCHEMA_DDL)
+        # 查重+聚合+写入在同一事务内完成，防并发重跑双写。
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute(
+            "SELECT 1 FROM run_events WHERE trace_id = ? AND kind = ?",
+            (trace_id, USAGE_KIND),
+        ).fetchone() is not None:
+            conn.rollback()
+            return False
+        rows = conn.execute(
+            "SELECT payload FROM run_events"
+            " WHERE trace_id = ? AND kind = ?",
+            (trace_id, "run.cost"),
+        ).fetchall()
+        total = 0.0
+        tokens_in = 0
+        tokens_out = 0
+        priced = 0
+        for row in rows:
+            payload = json.loads(row["payload"] or "{}")
+            total += float(payload.get("estimated_cost", 0.0) or 0.0)
+            tokens_in += int(payload.get("tokens_in", 0) or 0)
+            tokens_out += int(payload.get("tokens_out", 0) or 0)
+            if payload.get("priced"):
+                priced += 1
+        last = conn.execute(
+            "SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE trace_id = ?",
+            (trace_id,),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO run_events (trace_id, seq, kind, agent, step, status,"
+            " duration_ms, payload, timestamp) VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                trace_id, int(last) + 1, USAGE_KIND, "", 0, "",
+                0, _payload_json({
+                    "cost_usd": round(total, 6),
+                    "tokens_in": tokens_in,
+                    "tokens_out": tokens_out,
+                    "cost_events": len(rows),
+                    "priced_events": priced,
+                    "unpriced_events": len(rows) - priced,
+                    # 口径标注：聚合自 run.cost 事件的 estimated_cost 求和，
+                    # 含估算成分（tokens_source 可能为 estimated/mixed），
+                    # 非实测 usage —— 消费侧不应把它当实测值引用。
+                    "source": "run.cost-sum",
+                }), _now(),
+            ),
+        )
+        conn.commit()
+        return True
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("[run_events] run.usage aggregation failed: %s", exc)
+        if conn is not None:
+            try:
+                conn.rollback()
+            except sqlite3.Error:  # silent-ok: best-effort-cleanup — 回滚失败不改变已失败写入的语义
+                pass
+        return False
+    finally:
+        if conn is not None:
+            pool.release(conn)
 
 #: Days of history ``prune_run_events`` keeps when the caller has no opinion.
 DEFAULT_RETENTION_DAYS = 30

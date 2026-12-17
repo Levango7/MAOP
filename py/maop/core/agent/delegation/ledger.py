@@ -246,6 +246,66 @@ class DelegationLedger:
                 )
             return int(cur.rowcount)
 
+    # ── stale dispatched 收敛（2026-12-15）────────────────────────────
+    # 背景：执行期间进程被杀/协程被取消时，委托永远停在 dispatched，且仍占着
+    # idempotency_key（同键重试被 duplicate 永久阻塞）。三个收敛入口：
+    #   · cancel_dispatched          人工取消（CAS，dispatched→canceled）
+    #   · reconcile_dispatched_on_startup  重启对账（单进程模型下执行上下文已消失）
+    #   · sweep_stale_dispatched     周期清扫（updated + timeout + grace 已过）
+    # 三者都清空 idempotency_key（'' 不参与幂等，见 find_by_idempotency_key）。
+
+    def cancel_dispatched(self, delegation_id: str, tenant_id: str | None = None) -> bool:
+        """CAS：仅 ``dispatched`` 可取消（→ canceled 终态）。返回是否赢得迁移。
+
+        并发取消/完成竞争时只有一方 rowcount=1；重复取消返回 False。
+        """
+        with self._lock, self._conn() as conn:
+            if tenant_id:
+                cur = conn.execute(
+                    "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
+                    "updated = datetime('now') "
+                    "WHERE delegation_id = ? AND status = 'dispatched' AND tenant_id = ?",
+                    (delegation_id, tenant_id),
+                )
+            else:
+                cur = conn.execute(
+                    "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
+                    "updated = datetime('now') "
+                    "WHERE delegation_id = ? AND status = 'dispatched'",
+                    (delegation_id,),
+                )
+            return bool(cur.rowcount == 1)
+
+    def reconcile_dispatched_on_startup(self) -> int:
+        """启动对账：重启时 dispatched 的执行上下文已全部消失 ⇒ 收敛为 failed。
+
+        只动 ``status='dispatched'``——``compiled`` / ``pending_approval`` 是合法
+        长期态（等审批可能持续数天），不在此收敛。返回收敛行数。
+        """
+        with self._lock, self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'dispatched'"
+            )
+            return int(cur.rowcount)
+
+    def sweep_stale_dispatched(self, grace_seconds: int = 60) -> int:
+        """周期清扫：``updated + timeout + grace`` 已过仍 dispatched ⇒ 执行器已死。
+
+        正常路径由 engine 的 ``asyncio.wait_for(timeout)`` 保证终态必被写入；
+        写入缺失只可能是执行器已死。``updated`` 在进入 dispatched 时写入，即
+        执行开始时刻。返回收敛行数。
+        """
+        with self._lock, self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'dispatched' "
+                "AND julianday('now') - julianday(updated) "
+                "> (COALESCE(timeout, 0) + ?) / 86400.0",
+                (int(grace_seconds),),
+            )
+            return int(cur.rowcount)
+
     def get(self, delegation_id: str, tenant_id: str | None = None) -> dict | None:
         """按 id 取一条；``tenant_id`` 非空且不匹配时视为不存在（跨租户 404）。"""
         with self._lock, self._conn() as conn:
@@ -277,6 +337,41 @@ class DelegationLedger:
             current = row.get("parent_delegation_id") or ""
         chain.reverse()
         return chain
+
+    def stats(self, tenant_id: str | None = None) -> dict[str, Any]:
+        """委托统计（治理记分牌数据源）：总数 / 按状态 / 待审批数。
+
+        ``tenant_id`` 非空时只统计该租户（与委托链读口径一致）。
+        """
+        with self._lock, self._conn() as conn:
+            if tenant_id:
+                rows = conn.execute(
+                    "SELECT status, COUNT(*) AS n FROM delegation_ledger "
+                    "WHERE tenant_id = ? GROUP BY status",
+                    (tenant_id,),
+                ).fetchall()
+                pending = conn.execute(
+                    "SELECT COUNT(*) FROM delegation_ledger "
+                    "WHERE approval_state = 'pending' AND tenant_id = ?",
+                    (tenant_id,),
+                ).fetchone()[0]
+            else:
+                rows = conn.execute(
+                    "SELECT status, COUNT(*) AS n FROM delegation_ledger GROUP BY status"
+                ).fetchall()
+                pending = conn.execute(
+                    "SELECT COUNT(*) FROM delegation_ledger "
+                    "WHERE approval_state = 'pending'"
+                ).fetchone()[0]
+        by_status = {str(r[0]): int(r[1]) for r in rows}
+        return {
+            "total": sum(by_status.values()),
+            "by_status": by_status,
+            "completed": by_status.get("completed", 0),
+            "failed": by_status.get("failed", 0),
+            "dispatched": by_status.get("dispatched", 0),
+            "pending_approval": int(pending),
+        }
 
     def list_recent(self, limit: int = 50, tenant_id: str | None = None) -> list[dict]:
         with self._lock, self._conn() as conn:

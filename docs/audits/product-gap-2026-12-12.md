@@ -9,7 +9,7 @@
 |---|---------|---------|------|
 | 1 | 治理域代码占比 <15% | `core/agent/delegation` + `core/security` + `core/tenant` + `cost_*` + `budget_guard` + `cli_delegate` = **14,527 / 174,583 行（8.3%）** | ✅ 确认，且比估计更低 |
 | 2 | 端点/页面过多 | 80 个 router、**582 个端点**、59 个页面、253 个前端文件 | ✅ 确认 |
-| 3 | 59 页里真假混杂 | **55/59 接真 API**；无 API 仅 4 页（Docs/Examples/KnowledgeGraph/NotFound） | ⚠️ **修正**：页面基本都真，问题不是「假」而是「多」；KnowledgeGraph 单独核实后定 |
+| 3 | 59 页里真假混杂 | **56/59 接真 API**（2026-12-14 复核修正：KnowledgeGraph 经 `useKnowledgeGraph` composable 调 `fetchGraph()`，静态扫描漏了间接调用；真正无 API = Docs/Examples/NotFound 三页，均合理） | ⚠️ **已修正**：页面基本都真，问题不是「假」而是「多」 |
 | 4 | 没有真实使用/记分牌 | 真实工作库 `~/.maop/data/maop.db`（最后写入 2026-11-07）：`run_events=165`（PEV 时代痕迹），**`delegations` 表不存在**（治理链从未被使用）；repo 内 `data/maop.db` 全表 0 | ✅ **确认且更强**：治理链 zero dogfood |
 | 5 | ADR-013 时代死代码（三个 InProcess 类） | `grep class (OpenAI\|Anthropic\|Ollama)InProcessAgent` 零命中 | ❌ **伪问题**：已不存在 |
 | 6 | 自研 agent 运行时残留 | `subagent_llm` 默认 False + 明标废弃（#316）；`SubAgentManager.spawn` 走 503 逃生舱 | ❌ **已解决** |
@@ -86,3 +86,31 @@
 **修复（批次 2.4 第一刀）**：warmup 默认关闭（`MAOP_MULTIMODAL_WARMUP=1` 显式开启），
 启动日志明确提示；后续再做子进程预热方案。CI/单元测试不覆盖此路径——只有
 dogfood 能暴露，正是记分牌的第一条证据。
+
+### 2026-12-13 批次 1 / 3 执行记录
+
+- **批次 1（叙事收口）完成**：PR #354（squash `6858ac4e`，trunk 31/31 全绿）——
+  `docs/README.md` 战略文档权威顺序表（ROADMAP 正本 → ADR-031 定位 → PRD/HLD →
+  investment-plan 施工记录 → v6-blueprint 历史参考）；README 五层表后治理定位
+  提醒；investment-plan 加 docs-gate 豁免（并入索引后暴露 14 处历史路径不误报）。
+- **批次 3 第一刀（导航收窄）**：主线 12 项 + 折叠组（能力扩展 18 / 记忆 3 /
+  运维扩展 6 / 其他 2 / 管理 6 / 系统文档 3）；新「治理」组含 Delegations（第一
+  入口）/ Cost / Audit* / Quotas*；只动 `nav.js` + `App.vue` + i18n，路由 59 条
+  零改动；折叠组当前页自动展开、展开状态记忆；测试 15/15、eslint、vite build 通过。
+- **批次 3.2（完成）**：`docs/audits/five-minute-demo.md`——真实命令 + 实测耗时
+  （server ~10s / 执行 5.4–25.1s / 完整链 17.1s），含边界诚实声明。
+- **批次 3.3（完成，结论修正）**：KnowledgeGraph **不是**无 API 页——经
+  `useKnowledgeGraph` composable 调 `fetchGraph()`（静态扫描漏了间接调用）；
+  真正无 API 仅 Examples（静态示例）/ Docs（markdown 渲染）/ NotFound（404），
+  三者合理。「59 页真接 API」计数修正为 **56/59**。
+- **批次 2.3 第一刀（完成）**：`docs/audits/dogfood-scorecard.md`——7 笔真实委托
+  首快照：修复前 0% → 修复后 100%（n=1），孤儿 `dispatched` 记为真缺口待修
+  （进程被杀后无 stale 清扫）。
+- **批次 2.3 后续（2026-12-15，已修）**：stale dispatched 三入口收敛落地——
+  `cancel_dispatched`（CAS + API + CLI）、`reconcile_dispatched_on_startup`
+  （实测 `[lifespan] delegation reconcile: 1 stale dispatched → failed`，孤儿
+  6b5e58 → failed 且幂等键清空）、`sweep_stale_dispatched`（`updated + timeout +
+  grace` 推算，60s 间隔 + 60s 宽限）；多 worker 下对账跳过（防误杀其他 worker）。
+  账本终态 1 completed / 6 failed。
+- **批次 2.2/2.3 剩余**：dogfood 日常化 + 30 日记分牌（持续项，每次真实任务走
+  `maop delegate` 积累账本数据）。

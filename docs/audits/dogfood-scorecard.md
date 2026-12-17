@@ -1,0 +1,74 @@
+# 治理层 dogfood 记分牌（滚动快照）
+
+> 数据源：运行目录 `data/maop.db` 的 `delegation_ledger` 表（22 列，含 tenant_id / usage_json）。
+> 最近更新 2026-12-15；累计样本 = **8 笔真实委托**（2026-12-12 首日 7 笔 + 12-15 第二轮 1 笔）。
+
+## 总览（累计）
+
+| 指标 | 值 |
+|---|---|
+| 委托总数 | 9（kilo 1 / opencode 8） |
+| 完成 | 3（33.3%） |
+| 失败 | 6（66.7%） |
+| 审批记录 | 3 笔 pending→approved（CAS 赢家执行） |
+| 孤儿 `dispatched` | 0（三入口收敛已落地，#367） |
+
+## 第三轮：demo 脚本一键跑通（2026-12-15）
+
+- `scripts/demo-delegation.sh --approve` 真机全链：委托 `41d81dbd` →
+  pending_approval → approve → **completed**，artifact `702d04d3` 落链。
+- 该笔同时是脚本的验收：4 步输出（健康 / 提交 / 执行 / 审计结果）全部正确；
+  脚本无 jq 依赖（python 解析 JSON），全参数可覆盖（BASE_URL/ADAPTER/TASK/SCOPES）。
+- 累计 9 笔（completed 3 / failed 6，**治理逻辑失败 0，孤儿 0**）。
+
+## 第二轮：新代码 + 真实任务（2026-12-15）
+
+- 委托 `8957997f`：pending → approved → **completed 32.7s**，artifact `f6b69f66`
+  落链；usage 空 → cost「未计价」（opencode 无 usage 出口，诚实）。
+- **任务本身是真实工作**：让 opencode 审阅 `docs/audits/product-gap-2026-12-12.md`
+  并指出最重要缺口——它**独立复述**了「治理链从未被真实使用、没有真实数据支撑
+  产品决策」这一核心结论（输出有效，非模板应答）。
+- **环境事故记账（非产品缺陷）**：同批 `18ae5509` 240s 整超时——原因是本机 9079
+  端口被**主仓线 dashboard**（另一 worktree）占用，误连旧代码 server。换 9381 +
+  显式 launcher 后立即成功。这也验证了「整 timeout 恰为超时值 = 派发路径异常」
+  的诊断口径。
+
+## 第一轮：warmup 导入死锁修复前后（2026-12-12）
+
+| 时段 | 委托 | 结果 |
+|---|---|---|
+| 修复前（04:00–05:05） | 6 笔 | **5 failed**（全部 300s 整超时）+ 1 孤儿 dispatched |
+| 修复后（05:27） | 1 笔 | **completed 17.1s**，artifact hash 落链 |
+
+⇒ 修复前后成功率 **0% → 100%**（方向明确：死锁消除后同链路即通）；加上第二轮，
+**修复后正确环境下的链路成功率 = 2/2**。
+
+## 阅读口径（别过度解读）
+
+- 失败全部是**基础设施/交互**原因（warmup 死锁、会话中断、端口被占误连旧代码），
+  **零笔**因治理逻辑（审批 / 租户 / 幂等 / CAS）失败——治理状态机在真实数据下零缺陷。
+- usage 全为 None：opencode CLI 无原生 usage 出口、也无 `[USAGE]` 协议行——
+  成本「未计价」是**诚实结果**，不是记账缺失。
+- **孤儿 `dispatched` 曾是真缺口，已修（2026-12-15，#367）**：进程被杀/中断后委托
+  永远停在 dispatched 且占用幂等键。现在三入口收敛：启动对账（重启）+ 周期清扫
+  （`updated + timeout + grace` 推算，默认 60s 间隔 + 60s 宽限）+ 人工
+  `maop delegate cancel`（CAS）；收敛后清空幂等键。
+  **已验证**：实测启动日志 `[lifespan] delegation reconcile: 1 stale dispatched → failed`，
+  孤儿 6b5e58 → failed 且幂等键清空；对 failed 委托调 cancel 返回 409。
+
+## 累计方法
+
+每次真实任务走 `maop delegate submit`（scopes 非空 = 直接执行；空 = 审批），
+30 天后重查本表：
+
+```sql
+SELECT delegatee_app, status, COUNT(*) FROM delegation_ledger GROUP BY 1,2;
+SELECT date(created) AS day, status, COUNT(*) FROM delegation_ledger GROUP BY 1,2;
+```
+
+## 下一步（记分牌要回答的问题）
+
+1. 治理逻辑在**真实并发**下是否零缺陷（审批 CAS / 幂等 / 租户隔离已被单测覆盖，需真实流量）。
+2. 拦截率：多少委托被审批/权限门拦下（当前样本 0，因全部 not_required/approved）。
+3. 成本：多少笔有真实 usage（当前 0，需要接有 usage 出口的 adapter）。
+4. stale 收敛：孤儿 dispatched 的清扫策略（定时清扫 vs 启动对账）。

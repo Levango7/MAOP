@@ -1,21 +1,24 @@
 /**
  * Single source of truth for navigation + page header metadata.
  *
- * ── 2026-09-01 信息架构重设计（一号用户驱动，5 组任务流导航）─────────
- * 旧结构按后端模块罗列 26 个菜单（6 个 section），用户承担"发现负担"。
- * 新结构按用户任务流分 5 组，每组 = 一个 section 标题 + 2~4 个子项：
+ * ── 2026-12-13 导航收窄（批次 3，产品收口）─────────────────────────
+ * 背景：能力组一屏 19 项、运维 9 项、分析/反馈各占一整组——治理主路径被
+ * 淹没（见 docs/audits/product-gap-2026-12-12.md 批次 3）。
  *
- *   首页        看状态 + 任务历史
- *   执行        让 MAOP 做事（对话/结构化任务/Agent 委派）
- *   记忆        MAOP 认识你（三层记忆/搜索/知识图谱）
- *   能力        MAOP 能用谁（Agents/技能/市场/模型）
- *   运维        跑得怎样（监控/日志/链路/成本）
+ * 只改导航层：路由全部保留（59 条 + 301 重定向零改动），页面一个不删，
+ * 企业守卫不变。分组结构 = 主线组（始终可见）+ 可折叠组（collapsible:
+ * true，默认收起；当前路由所在组自动展开；展开状态 localStorage 记忆）。
  *
- * 设置齿轮在 TopBar 右侧（不在侧边栏）；企业专属能力（RBAC/SSO/审计/
- * 租户/许可证/用户/配额/API密钥）保持原有独立路由，由 enterprise:true
- * 过滤隐藏（个人版所见即所得），企业版可见于"管理"组。
+ *   首页        Overview / Tasks
+ *   执行        Run / Workflow / Dispatch
+ *   治理        Delegations（治理控制面第一入口）/ Cost / Audit* / Quotas*
+ *   能力        Agents / Models
+ *   运维        Monitor / Logs
+ *   系统        Settings
+ *   ── 折叠 ── 能力扩展(18) / 记忆与检索(3) / 运维扩展(6) / 其他(2) /
+ *              管理(企业 6) / 系统与文档(3)
  *
- * 全部旧路由保留 301 重定向（router/index.js），深链不断。
+ * 旧结构（2026-09-01 五组任务流）与旧路由 301 重定向全部保留，深链不断。
  */
 
 export const nav = [
@@ -27,24 +30,26 @@ export const nav = [
   // ── 执行 ─────────────────────────────────────────────────────
   { section: 'nav.group.run' },
   { to: '/run', label: 'nav.run', icon: 'play', subtitle: 'nav.run.subtitle', matchPaths: ['/control', '/chat'] },
-  { to: '/run/agents', label: 'nav.dispatch', icon: 'route', subtitle: 'nav.dispatch.subtitle', matchPaths: ['/agents'] },
   { to: '/run/workflow', label: 'nav.workflow', icon: 'layers', subtitle: 'nav.workflow.subtitle', matchPaths: ['/workflow-editor'] },
+  { to: '/run/agents', label: 'nav.dispatch', icon: 'route', subtitle: 'nav.dispatch.subtitle', matchPaths: ['/agents'] },
+
+  // ── 治理（2026-12-13 新组：治理控制面的第一入口）──────────────
+  { section: 'nav.group.governance' },
   { to: '/run/delegations', label: 'nav.delegations', icon: 'git-commit', subtitle: 'nav.delegations.subtitle' },
+  { to: '/operate/cost', label: 'nav.cost', icon: 'dollar', subtitle: 'nav.cost.subtitle' },
+  { to: '/audit', label: 'nav.audit', icon: 'history', subtitle: 'nav.audit.subtitle', enterprise: true },
+  { to: '/quotas', label: 'nav.quotas', icon: 'gauge', subtitle: 'nav.quotas.subtitle', enterprise: true },
 
-  // ── 记忆 ─────────────────────────────────────────────────────
-  { section: 'nav.group.memory' },
-  { to: '/memory', label: 'nav.memory', icon: 'brain', subtitle: 'nav.memory.subtitle' },
-  { to: '/memory/search', label: 'nav.search', icon: 'search', subtitle: 'nav.search.subtitle', matchPaths: ['/vector'] },
-  { to: '/memory/graph', label: 'nav.knowledgeGraph', icon: 'network', subtitle: 'nav.knowledgeGraph.subtitle', matchPaths: ['/knowledge-graph'] },
-
-  // ── 能力 ─────────────────────────────────────────────────────
+  // ── 能力（主线：目录与模型）──────────────────────────────────
   { section: 'nav.group.capability' },
   { to: '/capability/agents', label: 'nav.agents', icon: 'bot', subtitle: 'nav.agents.subtitle' },
+  { to: '/capability/models', label: 'nav.models', icon: 'database', subtitle: 'nav.models.subtitle', matchPaths: ['/models'] },
+
+  // ── 能力扩展（折叠）──────────────────────────────────────────
+  { section: 'nav.group.capabilityMore', collapsible: true },
   { to: '/capability/skills', label: 'nav.skills', icon: 'beaker', subtitle: 'nav.skills.subtitle', matchPaths: ['/tools', '/skill-editor'] },
   { to: '/capability/market', label: 'nav.skillMarket', icon: 'archive', subtitle: 'nav.skillMarket.subtitle', matchPaths: ['/skill-market'] },
-  { to: '/capability/models', label: 'nav.models', icon: 'database', subtitle: 'nav.models.subtitle', matchPaths: ['/models'] },
   { to: '/capability/evolve', label: 'nav.evolve', icon: 'sparkles', subtitle: 'nav.evolve.subtitle', matchPaths: ['/evolve', '/evolution-history'] },
-  // ── 能力扩展：工具/插件/代理编排 ──
   { to: '/capability/mcp', label: 'nav.mcp', icon: 'plug', subtitle: 'nav.mcp.subtitle' },
   { to: '/capability/plugins', label: 'nav.plugins', icon: 'box', subtitle: 'nav.plugins.subtitle' },
   { to: '/capability/subagents', label: 'nav.subagents', icon: 'cpu', subtitle: 'nav.subagents.subtitle' },
@@ -53,64 +58,55 @@ export const nav = [
   { to: '/capability/protocols', label: 'nav.protocols', icon: 'radio', subtitle: 'nav.protocols.subtitle' },
   { to: '/capability/worktrees', label: 'nav.worktrees', icon: 'git-compare', subtitle: 'nav.worktrees.subtitle' },
   { to: '/capability/agent-proxy', label: 'nav.agentProxy', icon: 'arrow-left-right', subtitle: 'nav.agentProxy.subtitle' },
-  // ── 2026-10-29 补齐：以下 4 个页面此前只有路由、没有导航入口 ──
-  // 实测 `git grep "capability/examples"` 只命中 router/index.js 本身，
-  // 全仓没有任何 router-link / router.push 指向它们 —— 除了手输 URL，
-  // 用户永远到不了。这几页是 5.5.0 新增能力，不可达等于没交付。
   { to: '/capability/agent-versions', label: 'nav.agentVersions', icon: 'git-branch', subtitle: 'nav.agentVersions.subtitle' },
   { to: '/capability/credential-vault', label: 'nav.credentialVault', icon: 'key', subtitle: 'nav.credentialVault.subtitle' },
   { to: '/capability/long-running-tasks', label: 'nav.longRunningTasks', icon: 'timer', subtitle: 'nav.longRunningTasks.subtitle' },
   { to: '/capability/examples', label: 'nav.examples', icon: 'file', subtitle: 'nav.examples.subtitle' },
-  // ── 同上：再 3 个成型的 Agent 页同样没有入口 ──
-  // 判定口径见 src/__tests__/ 的不可达路由核查：router 里带 component 的真页面，
-  // 既不在 nav 的 to / matchPaths 里，全仓也没有 to=/push()/href= 指向它。
-  // 注意 /capability/agent-recommend **不补**：AgentRecommend.vue 已被
-  // AgentRegistry.vue 作为 recommend tab 嵌入（第 289 行 `<AgentRecommend />`），
-  // 推荐功能经由本项即可达，独立路由属冗余别名，保留只为深链不断。
   { to: '/capability/agent-registry', label: 'nav.agentRegistry', icon: 'grid', subtitle: 'nav.agentRegistry.subtitle' },
   { to: '/capability/agent-billing', label: 'nav.agentBilling', icon: 'chart', subtitle: 'nav.agentBilling.subtitle' },
   { to: '/capability/agent-gateway', label: 'nav.agentGateway', icon: 'share-nodes', subtitle: 'nav.agentGateway.subtitle' },
+  // 注：/capability/agent-recommend 不进 nav（AgentRecommend.vue 已作为
+  // AgentRegistry 的 recommend tab 嵌入，独立路由是冗余别名，保留只为深链不断）。
 
-  // ── 运维 ─────────────────────────────────────────────────────
+  // ── 记忆与检索（折叠）────────────────────────────────────────
+  { section: 'nav.group.memory', collapsible: true },
+  { to: '/memory', label: 'nav.memory', icon: 'brain', subtitle: 'nav.memory.subtitle' },
+  { to: '/memory/search', label: 'nav.search', icon: 'search', subtitle: 'nav.search.subtitle', matchPaths: ['/vector'] },
+  { to: '/memory/graph', label: 'nav.knowledgeGraph', icon: 'network', subtitle: 'nav.knowledgeGraph.subtitle', matchPaths: ['/knowledge-graph'] },
+
+  // ── 运维（主线）──────────────────────────────────────────────
   { section: 'nav.group.operate' },
   { to: '/operate', label: 'nav.monitor', icon: 'heart-pulse', subtitle: 'nav.monitor.subtitle' },
   { to: '/operate/logs', label: 'nav.logs', icon: 'file-text', subtitle: 'nav.logs.subtitle' },
+
+  // ── 运维扩展（折叠）──────────────────────────────────────────
+  { section: 'nav.group.operateMore', collapsible: true },
   { to: '/operate/tracing', label: 'nav.observability', icon: 'zap', subtitle: 'nav.observability.subtitle', matchPaths: ['/observability'] },
-  { to: '/operate/cost', label: 'nav.cost', icon: 'dollar', subtitle: 'nav.cost.subtitle' },
-  // ── 运维扩展：协作/告警/集成 ──
   { to: '/operate/debate', label: 'nav.debate', icon: 'message-square', subtitle: 'nav.debate.subtitle' },
   { to: '/operate/blackboard', label: 'nav.blackboard', icon: 'clipboard', subtitle: 'nav.blackboard.subtitle' },
   { to: '/operate/alerts', label: 'nav.alertRules', icon: 'alert', subtitle: 'nav.alertRules.subtitle' },
   { to: '/operate/webhooks', label: 'nav.webhooks', icon: 'link', subtitle: 'nav.webhooks.subtitle' },
   { to: '/operate/integrations', label: 'nav.integrations', icon: 'share2', subtitle: 'nav.integrations.subtitle', capability: 'n8n' },
 
-  // ── 分析（IA 新增组：数据分析仪表盘）──────────────────────────
-  { section: 'nav.group.analysis' },
+  // ── 其他（分析 / 反馈，折叠）─────────────────────────────────
+  { section: 'nav.group.other', collapsible: true },
   { to: '/analysis', label: 'nav.analysis', icon: 'activity', subtitle: 'nav.analysis.subtitle' },
-
-  // ── 反馈（IA 新增组：用户反馈评价）────────────────────────────
-  { section: 'nav.group.feedback' },
   { to: '/feedback', label: 'nav.feedback', icon: 'star', subtitle: 'nav.feedback.subtitle' },
 
-  // ── 管理（企业版；个人版整组隐藏）─────────────────────────────
-  { section: 'nav.group.admin', enterprise: true },
+  // ── 管理（企业；个人版整组隐藏，企业版默认折叠）───────────────
+  { section: 'nav.group.admin', enterprise: true, collapsible: true },
   { to: '/users', label: 'nav.users', icon: 'user', subtitle: 'nav.users.subtitle', enterprise: true },
-  { to: '/audit', label: 'nav.audit', icon: 'history', subtitle: 'nav.audit.subtitle', enterprise: true },
   { to: '/rbac', label: 'nav.rbac', icon: 'shield', subtitle: 'nav.rbac.subtitle', enterprise: true },
   { to: '/tenants', label: 'nav.tenants', icon: 'building', subtitle: 'nav.tenants.subtitle', enterprise: true },
-  { to: '/quotas', label: 'nav.quotas', icon: 'gauge', subtitle: 'nav.quotas.subtitle', enterprise: true },
   { to: '/apikeys', label: 'nav.apikeys', icon: 'lock', subtitle: 'nav.apikeys.subtitle', enterprise: true },
   { to: '/sso', label: 'nav.sso', icon: 'log-in', subtitle: 'nav.sso.subtitle', enterprise: true },
   { to: '/licenses', label: 'nav.licenses', icon: 'check-circle', subtitle: 'nav.licenses.subtitle', enterprise: true },
 
-  // ── 设置（TopBar 齿轮直达；侧边栏保留入口方便直达）────────────
-  // 通知引擎在商业 overlay 里：个人版没装企业包时，notifications router
-  // 导入失败、整块端点不注册。收件箱对任何已登录用户都开放（读操作不限
-  // admin），所以按"能力探针"隐藏而不是按 edition 隐藏 —— 企业版安装上的
-  // 普通用户 edition 只能回落 personal，用 edition 判断会把他该用的入口也藏掉。
-  // 配置页的端点全部 require_admin，继续按企业版入口隐藏。
+  // ── 系统（主线：设置；其余折叠）──────────────────────────────
   { section: 'nav.group.system' },
   { to: '/settings', label: 'nav.settings', icon: 'gear', subtitle: 'nav.settings.subtitle' },
+
+  { section: 'nav.group.systemMore', collapsible: true },
   { to: '/notifications', label: 'nav.notifications', icon: 'inbox', subtitle: 'nav.notifications.subtitle', capability: 'notifications' },
   { to: '/notifications/config', label: 'nav.notificationConfig', icon: 'wrench', subtitle: 'nav.notificationConfig.subtitle', enterprise: true },
   { to: '/docs', label: 'nav.docs', icon: 'book-open', subtitle: 'nav.docs.subtitle' },
@@ -140,6 +136,53 @@ export function filterNavByEdition(navList, edition, capabilities = {}) {
     }
   }
   return result;
+}
+
+/**
+ * 按 section 把（已过滤的）nav 列表切成导航组。
+ *
+ * 返回 `[{ section, collapsible, enterprise, items }]`；无子项的组被丢弃，
+ * 与 filterNavByEdition 的"空组不渲染"语义一致。
+ *
+ * @param {Array<object>} items filterNavByEdition 的输出
+ * @returns {Array<{section: string, collapsible: boolean, enterprise: boolean, items: Array<object>}>}
+ */
+export function groupNav(items) {
+  const groups = [];
+  let current = null;
+  for (const item of items) {
+    if (item.section) {
+      current = {
+        section: item.section,
+        collapsible: !!item.collapsible,
+        enterprise: !!item.enterprise,
+        items: [],
+      };
+      groups.push(current);
+    } else if (current) {
+      current.items.push(item);
+    }
+  }
+  return groups.filter((g) => g.items.length > 0);
+}
+
+/**
+ * 单个 nav 项是否匹配当前路由（与 App.vue 的 isActive 同口径）。
+ */
+export function itemMatchesPath(item, path) {
+  if (!path || !item || !item.to) return false;
+  if (item.to === '/') return path === '/';
+  if (path === item.to || path.startsWith(item.to + '/')) return true;
+  if (Array.isArray(item.matchPaths)
+    && item.matchPaths.some((p) => path === p || path.startsWith(p + '/'))) return true;
+  return false;
+}
+
+/**
+ * 折叠组是否包含当前路由 —— 用于「当前页所在组默认展开」。
+ */
+export function groupHasActive(group, path) {
+  return group.items.some((item) => itemMatchesPath(item, path));
 }
 
 /**

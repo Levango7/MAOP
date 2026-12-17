@@ -39,6 +39,81 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.8.0] — 2026-12-16
+
+### 治理记分牌进产品：dashboard 委托链页统计条 + `GET /delegations/stats`（2026-12-16）
+
+- **后端**：`DelegationLedger.stats()`（按状态聚合 + 待审批计数，租户过滤与列表
+  同口径）+ `GET /api/engine/delegations/stats`（handler/schema 拆到
+  `routers/delegation_stats.py`，在 engine_router **顶部**用 `add_api_route`
+  注册——必须先于 `/delegations/{id}`，否则 "stats" 被路径参数捕获；
+  FastAPI 0.141 的 `include_router` 生成 `_IncludedRouter` 包装后匹配顺序实测
+  失效，故不用它）。
+- **前端**：委托链页新增 4 格统计条（委托总数 / 完成 / 失败 / 待审批），数据来自
+  真实账本聚合；stats 失败不阻断列表（辅助面）。i18n 双语。
+- **验证**：真机 `GET /delegations/stats` → `{"total":9,"completed":3,"failed":6,
+  "dispatched":0,"pending_approval":0}`（与记分牌文档一致）；`test_delegation_stats.py`
+  5 例（聚合/租户/空库/端点/路由顺序回归）；前端 21/21、eslint、build 通过。
+
+### 五分钟 demo 脚本化 + dogfood 第三笔（2026-12-15）
+
+- **`scripts/demo-delegation.sh`**：一键跑完整委托链（健康检查 → 提交 → 审批 /
+  直接执行 → 审计结果），支持 `BASE_URL`/`ADAPTER`/`TASK`/`SCOPES`/`PYTHON`
+  覆盖，**无 jq 依赖**（python 解析 JSON）；`--approve` 走审批链，默认直接执行。
+- **真机实测（审批链）**：委托 `41d81dbd` pending_approval → approve →
+  **completed**，artifact hash 落链；4 步输出全部正确。
+- 记分牌累计 9 笔（completed 3 / failed 6，治理逻辑失败 0，孤儿 0）；
+  `docs/audits/five-minute-demo.md` 新增「一键」入口。
+
+### 修：stale dispatched 收敛——孤儿委托不再永远卡在执行中（2026-12-15）
+
+- **问题（记分牌首快照发现）**：执行器死亡（进程被杀 / 协程被取消）后委托永远
+  停在 `dispatched`，且仍占用 `idempotency_key`——同键重试被 `duplicate` 永久阻塞。
+- **三个收敛入口**（均只动 `status='dispatched'`；pending_approval / compiled 是
+  合法长期态不动；收敛后清空幂等键）：
+  - `cancel_dispatched`——人工取消，CAS（`dispatched→canceled`），API
+    `POST /api/engine/delegate/{id}/cancel` + CLI `maop delegate cancel <id>`；
+  - `reconcile_dispatched_on_startup`——重启对账：单进程模型下执行上下文已消失，
+    启动时一次性收敛（多 worker 跳过并记日志，避免误杀其他 worker 的执行）；
+  - `sweep_stale_dispatched`——周期清扫：`updated + timeout + grace` 已过仍
+    dispatched ⇒ 执行器已死（正常路径由 engine 的 `wait_for` 保证终态必写），
+    后台线程按 `MAOP_DELEGATION_SWEEP_INTERVAL_S`（默认 60s）运行。
+- 测试：`test_delegation_stale.py` 11 例（CAS 唯一赢家/重复取消 409/终态与
+  pending 不可取消/租户范围/对账幂等/清扫边界 timeout+grace/键清空/API 200·404·409）。
+
+### 批次 3.2/3.3 + 记分牌首快照：五分钟 demo / 页面定性修正 / dogfood 数据（2026-12-14）
+
+- **五分钟 demo**（`docs/audits/five-minute-demo.md`）：init → 起服务 → 配 adapter →
+  派单（审批 / 直接执行两条路径）→ 看成本与审计。全部命令本机实跑，耗时来自
+  dogfood 实测（server ~10s、执行 5.4–25.1s、完整链 17.1s）。
+- **页面定性修正**：KnowledgeGraph 经 `useKnowledgeGraph` composable 调
+  `fetchGraph()`——**有真 API**（此前静态扫描漏了间接调用）⇒「59 页真接 API」
+  由 55 修正为 **56/59**；真正无 API 仅 Examples（静态示例）/ Docs（markdown 渲染）/
+  NotFound（404），三者合理。
+- **dogfood 记分牌首快照**（`docs/audits/dogfood-scorecard.md`）：
+  `delegation_ledger` 7 笔真实委托——修复前 0% 成功（5 笔 300s 整超时）→
+  修复后 100%（17.1s completed + artifact hash）；**治理状态机零缺陷**（失败全为
+  基础设施原因：warmup 死锁 / 会话中断）；孤儿 `dispatched` 记为**真缺口**
+  （进程被杀后无 stale 清扫，待修）。
+
+### 导航收窄：主线 12 项 + 折叠组（批次 3，2026-12-13）
+
+- **导航层收窄**（**路由 59 条零改动、页面不删、企业守卫不变**，深链不断）：
+  - 新「治理」组：**Delegations（治理控制面第一入口）** / Cost / Audit* / Quotas*
+  - 主线 12 项（个人版）：首页 2 + 执行 3 + 治理 2 + 能力 2 + 运维 2 + 系统 1
+  - 折叠组（默认收起；**当前页所在组自动展开**；展开状态 localStorage 记忆）：
+    能力扩展 18 / 记忆与检索 3 / 运维扩展 6 / 其他 2 / 管理（企业）6 / 系统与文档 3
+  - `nav.js` 新增 `groupNav` / `itemMatchesPath` / `groupHasActive`；`App.vue`
+    分组渲染 + `nav-section-toggle` 折叠按钮（rail 窄栏模式自动全展开，
+    标题隐藏且折叠无意义）
+- 测试：`nav-narrowing.test.js` 9 例（主线 12 项、Delegations 在治理组且第一、
+  企业组个人版消失/企业版折叠、旧路径别名归组与激活、to 唯一）；`nav-coverage`
+  6 例原样通过（不可达路由守护不受影响）。vitest 15/15、eslint 干净、
+  vite build 通过（`✓ built in 2.89s`）。
+
+**范围诚实**：本刀只动导航层——页面仍是 59 个（折叠 ≠ 删除）；批次 3.2 的
+5 分钟 demo 与 3.3 的无 API 页（KnowledgeGraph 等）定性未包含。
+
 ### 修：启动多模态预热导入死锁——默认关闭（dogfood 首日发现，2026-12-12）
 
 - **现象**：dashboard server 起来后，**所有经 engine 的派发**（`/api/engine/delegate`、

@@ -91,6 +91,9 @@ describe('Delegations.vue', () => {
   function defaultRoutes(overrides = {}) {
     return {
       '/api/engine/delegations?limit=100': { status: 'ok', delegations: [], count: 0 },
+      '/api/engine/delegations/stats': {
+        total: 0, completed: 0, failed: 0, dispatched: 0, pending_approval: 0, by_status: {},
+      },
       ...overrides,
     };
   }
@@ -106,6 +109,22 @@ describe('Delegations.vue', () => {
     mockFetch(defaultRoutes());
     const wrapper = await mountView();
     expect(wrapper.find('.delegations-view').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('renders the governance stats strip from /delegations/stats', async () => {
+    mockFetch(defaultRoutes({
+      '/api/engine/delegations/stats': {
+        total: 9, completed: 3, failed: 6, dispatched: 0, pending_approval: 0, by_status: {},
+      },
+    }));
+    const wrapper = await mountView();
+    const strip = wrapper.find('[data-testid="delegation-stats"]');
+    expect(strip.exists()).toBe(true);
+    const text = strip.text();
+    expect(text).toContain('9');
+    expect(text).toContain('3');
+    expect(text).toContain('6');
     wrapper.unmount();
   });
 

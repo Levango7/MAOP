@@ -137,13 +137,13 @@ def test_m2_missing_model_id_fires(tmp_path):
 
 def test_m2_half_cost_pair_fires(tmp_path):
     root = _sandbox(tmp_path)
-    _edit(root / "config" / "models.yaml", "    cost_per_1k_output: 0.06\n", "")
+    _edit(root / "config" / "models.yaml", "    cost_per_1k_output: 0.003\n", "")
     assert any(p.startswith("M2") and "成对" in p and "yi-large" in p for p in _problems(root))
 
 
 def test_m2_nonpositive_cost_fires(tmp_path):
     root = _sandbox(tmp_path)
-    _edit(root / "config" / "models.yaml", "    cost_per_1k_input: 0.02\n", "    cost_per_1k_input: 0\n")
+    _edit(root / "config" / "models.yaml", "    cost_per_1k_input: 0.003\n", "    cost_per_1k_input: 0\n")
     assert any(p.startswith("M2") and "正数" in p and "yi-large" in p for p in _problems(root))
 
 
@@ -200,7 +200,7 @@ def test_m3_sourced_annotation_deleted_fires(tmp_path):
     root = _sandbox(tmp_path)
     _edit(
         root / "config" / "models.yaml",
-        "    # source: https://www.alibabacloud.com/help/zh/model-studio/model-pricing (fetched_at 2026-11-09)\n",
+        "    # source: https://www.alibabacloud.com/help/en/model-studio/qwen3-5-plus (fetched_at 2026-12-13)\n",
         "",
     )
     ps = _problems(root)
@@ -208,24 +208,24 @@ def test_m3_sourced_annotation_deleted_fires(tmp_path):
     assert any(p.startswith("M3") and "棘轮" in p for p in ps)
 
 
-def test_m3_legacy_gap_resolved_note(tmp_path):
-    """yi-large 补来源：判绿，但提示更新钉表（诚实三态：既知缺口可销账）。"""
-    root = _sandbox(tmp_path)
-    _edit(
-        root / "config" / "models.yaml",
-        "    cost_per_1k_input: 0.02\n    cost_per_1k_output: 0.06\n",
-        "    cost_per_1k_input: 0.02\n    cost_per_1k_output: 0.06\n"
-        "    # source: https://example.invalid/yi-large (fetched_at 2026-11-13)\n",
-    )
-    problems, notes = drift.models_yaml_drift(root)
+def test_m3_legacy_gaps_cleared():
+    """批 8 销账：6 条计价条目均已补来源，既知缺口钉表清空且无提示。"""
+    assert drift.KNOWN_UNSOURCED_LEGACY == ()
+    assert drift.SOURCED_ANNOTATION_BASELINE == 6
+    problems, notes = drift.models_yaml_drift(REPO)
     assert problems == []
-    assert any("yi-large" in n for n in notes)
+    assert notes == []
 
 
 def test_m3_marker_comment_not_attributed(tmp_path, monkeypatch):
     """反向钉：批 6 段级登记块若被误计入前一条目（step-3.7-flash）的 source
     标注，删钉后它该判红——实际仍红，证明段级/字段级注释分流正确。"""
     root = _sandbox(tmp_path)
+    _edit(
+        root / "config" / "models.yaml",
+        "    # source: https://platform.stepfun.ai/docs/en/guides/pricing/details (fetched_at 2026-12-13)\n",
+        "",
+    )
     monkeypatch.setattr(drift, "KNOWN_UNSOURCED_LEGACY", ())
     assert any(p.startswith("M3") and "step-3.7-flash" in p for p in _problems(root))
 

@@ -6,6 +6,11 @@ export const messages = {
     'view.delegations.list.emptyHint': 'Delegations compiled via POST /api/engine/delegate appear here with their authorization chain.',
     'view.delegations.list.failedLoad': 'Failed to load delegations',
     'view.delegations.list.refresh': 'Refresh',
+    // ── 治理记分牌（2026-12-16）──
+    'view.delegations.stats.total': 'Delegations',
+    'view.delegations.stats.completed': 'Completed',
+    'view.delegations.stats.failed': 'Failed',
+    'view.delegations.stats.pending': 'Pending approval',
     'view.delegations.create.open': 'New DAG',
     'view.delegations.create.title': 'New delegation DAG',
     'view.delegations.create.delegator': 'Delegator',
@@ -101,6 +106,11 @@ export const messages = {
     'view.delegations.list.emptyHint': '通过 POST /api/engine/delegate 编译的委托会连同其授权链显示在这里。',
     'view.delegations.list.failedLoad': '委托加载失败',
     'view.delegations.list.refresh': '刷新',
+    // ── 治理记分牌（2026-12-16）──
+    'view.delegations.stats.total': '委托总数',
+    'view.delegations.stats.completed': '完成',
+    'view.delegations.stats.failed': '失败',
+    'view.delegations.stats.pending': '待审批',
     'view.delegations.create.open': '新建 DAG',
     'view.delegations.create.title': '新建委托 DAG',
     'view.delegations.create.delegator': '委托方',

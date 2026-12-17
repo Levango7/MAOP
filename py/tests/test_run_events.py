@@ -29,6 +29,16 @@ def _backdate(db: Path, *, trace_id: str, stamp: str) -> None:
         conn.commit()
 
 
+class _BoomPool:
+    """注入存储故障的假池：acquire 即抛，锁死记录/读取路径。"""
+
+    def acquire(self) -> Any:
+        raise sqlite3.OperationalError("database is locked")
+
+    def release(self, conn: Any) -> None:
+        pass
+
+
 def test_record_and_fetch_preserves_order(db: Path) -> None:
     assert ev.record_run_event("t1", "run.started", payload={"task": "重构 auth"})
     assert ev.record_run_event("t1", "run.step", agent="claude", step=1,
@@ -61,7 +71,7 @@ def test_storage_failure_does_not_raise(db: Path, monkeypatch: pytest.MonkeyPatc
     def _boom(*args: Any, **kwargs: Any):
         raise sqlite3.OperationalError("database is locked")
 
-    monkeypatch.setattr(ev, "sqlite_connect", _boom)
+    monkeypatch.setattr(ev, "get_pool", lambda *a, **k: _BoomPool())
     assert ev.record_run_event("t3", "run.started") is False
     assert ev.fetch_run_events("t3") == []
     assert ev.fetch_recent_runs() == []
@@ -277,3 +287,117 @@ def test_run_events_has_kind_timestamp_index(db: Path) -> None:
             "AND name='idx_run_events_kind_timestamp'"
         ).fetchone()
     assert row is not None
+
+
+def test_fetch_recent_runs_matches_per_trace_fetch(db: Path) -> None:
+    """N+1 合并后摘要与逐 trace 读取一致（防回归）。"""
+    for i in range(3):
+        ev.record_run_event(f"rt{i}", "run.started", agent="claude",
+                            payload={"task": f"任务{i}"})
+        for s in range(4):
+            ev.record_run_event(f"rt{i}", "run.step", agent="claude",
+                                status="ok", duration_ms=s, payload={"s": s})
+        ev.record_run_event(f"rt{i}", "run.finished", agent="claude",
+                            status="ok", duration_ms=10,
+                            payload={"success": i % 2 == 0})
+
+    runs = {r["trace_id"]: r for r in ev.fetch_recent_runs(limit=10)}
+    for i in range(3):
+        events = ev.fetch_run_events(f"rt{i}")
+        r = runs[f"rt{i}"]
+        assert r["event_count"] == len(events) == 6
+        assert r["steps"] == 4
+        assert r["agent"] == "claude"
+        assert r["task"] == f"任务{i}"
+        assert r["duration_ms"] == 10
+        assert r["success"] is (i % 2 == 0)
+        assert r["status"] == "finished"
+
+
+def test_record_run_event_reuses_pooled_connection(
+    db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """连续多次写入复用同一连接对象（连接复用防回归）。"""
+    from maop.core.backends.db_utils import ConnectionPool
+
+    seen: set[int] = set()
+    orig_acquire = ConnectionPool.acquire
+
+    def counting_acquire(self):
+        conn = orig_acquire(self)
+        seen.add(id(conn))
+        return conn
+
+    monkeypatch.setattr(ConnectionPool, "acquire", counting_acquire)
+    try:
+        for i in range(50):
+            assert ev.record_run_event("reuse", "run.step",
+                                       agent="a", status="ok") is True
+    finally:
+        monkeypatch.undo()
+    assert len(seen) == 1, f"expected 1 reused connection, got {len(seen)}"
+    from maop.core.backends.db_utils import close_all_pools
+    close_all_pools()
+
+
+# ── whole-run usage aggregation (D3) ────────────────────────
+
+
+def test_record_run_usage_aggregates_cost_events(db: Path) -> None:
+    ev.record_run_event("u1", "run.cost", payload={
+        "estimated_cost": 1.25, "tokens_in": 100, "tokens_out": 50,
+        "priced": True, "cost_source": "priced",
+    })
+    ev.record_run_event("u1", "run.cost", payload={
+        "estimated_cost": 0.75, "tokens_in": 40, "tokens_out": 20,
+        "priced": False, "cost_source": "unpriced",
+    })
+    assert ev.record_run_usage("u1") is True
+
+    usage = [e for e in ev.fetch_run_events("u1") if e["kind"] == "run.usage"]
+    assert len(usage) == 1
+    p = usage[0]["payload"]
+    assert p["cost_usd"] == 2.0
+    assert p["tokens_in"] == 140
+    assert p["tokens_out"] == 70
+    assert p["cost_events"] == 2
+    assert p["priced_events"] == 1
+    assert p["unpriced_events"] == 1
+    assert p["source"] == "run.cost-sum"
+
+
+def test_record_run_usage_is_idempotent(db: Path) -> None:
+    """重复调用不双写（append-only 表上防双计，GAP-5 教训）。"""
+    ev.record_run_event("u2", "run.cost", payload={
+        "estimated_cost": 0.5, "tokens_in": 10, "tokens_out": 5,
+        "priced": True,
+    })
+    assert ev.record_run_usage("u2") is True
+    assert ev.record_run_usage("u2") is False
+    assert len([e for e in ev.fetch_run_events("u2")
+                if e["kind"] == "run.usage"]) == 1
+
+
+def test_record_run_usage_empty_run_writes_zero(db: Path) -> None:
+    """无 run.cost 的 run 仍落一条零值 run.usage（空/零口径钉测）。"""
+    assert ev.record_run_usage("u3") is True
+    usage = [e for e in ev.fetch_run_events("u3") if e["kind"] == "run.usage"]
+    assert len(usage) == 1
+    p = usage[0]["payload"]
+    assert p["cost_usd"] == 0.0
+    assert p["tokens_in"] == 0
+    assert p["tokens_out"] == 0
+    assert p["cost_events"] == 0
+    assert p["priced_events"] == 0
+    assert p["unpriced_events"] == 0
+
+
+def test_record_run_usage_missing_trace_id_refused(db: Path) -> None:
+    assert ev.record_run_usage("") is False
+
+
+def test_record_run_usage_storage_failure_does_not_raise(
+    db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ev, "get_pool", lambda *a, **k: _BoomPool())
+    assert ev.record_run_usage("u4") is False

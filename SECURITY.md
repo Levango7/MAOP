@@ -75,6 +75,31 @@ threat model, and operational guidelines.
 - Cache file: `data/crl_cache.json` (atomic write via temp file + rename)
 - CRL JSON format: `{ "version": 1, "updated_at": "...", "expires_at": "...", "revoked": [...] }`
 
+## Release Artifact Verification
+
+Published wheels and sdists carry a **PEP 740 Sigstore attestation**
+(keyless — signed by this repo's GitHub OIDC identity via PyPI Trusted
+Publishing, workflow `ci.yml`; no private key is held in CI).
+
+Verify an artifact before installing:
+
+1. On PyPI, the release page shows the attestation ("signed by
+   `Levango7/MAOP`"); the attestation bundle is downloadable from the
+   artifact's PyPI JSON API entry.
+2. Verify locally with the Sigstore CLI:
+
+   ```sh
+   sigstore verify <wheel-or-sdist> --bundle <attestation-bundle.json>
+   ```
+
+   The signature chains to GitHub's OIDC issuer and this repo's
+   trusted-publisher identity. If verification fails, do not install —
+   report it via the security contact below.
+
+The GitHub Release fallback assets (`release-assets` job) are the same
+files; verify them against the PyPI attestation by matching filename
+and SHA-256.
+
 ## Threat Model
 
 | Threat | Mitigation |
