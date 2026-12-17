@@ -26,8 +26,7 @@ from pydantic import BaseModel, Field
 from maop.core.security.middleware import require_admin
 from maop.dashboard.error_handler import handle_api_errors
 
-# 账本构造与租户解析抽到 services（2026-12-15）：路由与 server 生命周期
-# （启动对账 / stale 清扫）共用同一构造口径。alias 保持既有调用点不变。
+# 账本构造与租户解析抽到 services（2026-12-15）：路由与 server 生命周期（启动对账 / stale 清扫）共用同一构造口径。alias 保持既有调用点不变。
 from maop.dashboard.services.delegation_store import (
     get_delegation_ledger as _get_ledger,
 )
@@ -42,8 +41,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/engine", tags=["engine"])
 
-# 治理记分牌（2026-12-16）：须在任何 /delegations/{id} 之前注册，否则 "stats"
-# 会被路径参数捕获；handler/schema/register 在 delegation_stats.py（800 行门拆分）。
+# 治理记分牌（2026-12-16）：须在任何 /delegations/{id} 之前注册，否则 "stats" 会被路径参数捕获；handler/schema/register 在 delegation_stats.py（800 行门拆分）。
 from maop.dashboard.routers import delegation_stats as _delegation_stats
 
 _delegation_stats.register(router)
@@ -587,6 +585,7 @@ async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[st
     """
     import json as _json
 
+    from maop.core.run_events import record_run_usage
     from maop.dashboard.services.execution_service import _default_step_executor
     from maop.engine_types import StepType, WorkflowStep
 
@@ -633,6 +632,7 @@ async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[st
             artifact_output=output,
             artifact_owner=r["delegatee_app"],
         )
+    record_run_usage((rows[0]["trace_id"] if rows else "") or dag_id)
     return {
         "status": "ok" if result.success else "error",
         "dag_id": dag_id,

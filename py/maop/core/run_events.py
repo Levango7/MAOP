@@ -222,6 +222,93 @@ def fetch_recent_runs(limit: int = 20) -> list[dict[str, Any]]:
 #: writer ever called ``insert_delegation``).
 STEP_KIND = "run.step"
 
+#: Whole-run usage aggregation (D3): one row per trace_id summing the
+#: per-node ``run.cost`` events written during a DAG run, so "what did
+#: this whole run cost" has a single queryable answer on the spine.
+USAGE_KIND = "run.usage"
+
+
+def record_run_usage(trace_id: str) -> bool:
+    """Aggregate this run's ``run.cost`` events into one ``run.usage`` row.
+
+    The DAG path previously left only per-node ``run.cost`` events, so the
+    whole-run total was not on the event spine (D3). This appends one
+    ``run.usage`` row summing ``estimated_cost`` and token counts across
+    every ``run.cost`` row for *trace_id*.
+
+    Idempotent: a second call for the same trace_id is a no-op (returns
+    False). ``run_events`` is append-only, so a duplicate ``run.usage``
+    row would double the whole-run total — the GAP-5 double-billing lesson.
+    """
+    if not trace_id:
+        return False
+    db_path = get_db_path("run_events", legacy_fallback="maop")
+    pool = get_pool(db_path)
+    conn: sqlite3.Connection | None = None
+    try:
+        conn = pool.acquire()
+        conn.executescript(SCHEMA_DDL)
+        # 查重+聚合+写入在同一事务内完成，防并发重跑双写。
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute(
+            "SELECT 1 FROM run_events WHERE trace_id = ? AND kind = ?",
+            (trace_id, USAGE_KIND),
+        ).fetchone() is not None:
+            conn.rollback()
+            return False
+        rows = conn.execute(
+            "SELECT payload FROM run_events"
+            " WHERE trace_id = ? AND kind = ?",
+            (trace_id, "run.cost"),
+        ).fetchall()
+        total = 0.0
+        tokens_in = 0
+        tokens_out = 0
+        priced = 0
+        for row in rows:
+            payload = json.loads(row["payload"] or "{}")
+            total += float(payload.get("estimated_cost", 0.0) or 0.0)
+            tokens_in += int(payload.get("tokens_in", 0) or 0)
+            tokens_out += int(payload.get("tokens_out", 0) or 0)
+            if payload.get("priced"):
+                priced += 1
+        last = conn.execute(
+            "SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE trace_id = ?",
+            (trace_id,),
+        ).fetchone()[0]
+        conn.execute(
+            "INSERT INTO run_events (trace_id, seq, kind, agent, step, status,"
+            " duration_ms, payload, timestamp) VALUES (?,?,?,?,?,?,?,?,?)",
+            (
+                trace_id, int(last) + 1, USAGE_KIND, "", 0, "",
+                0, _payload_json({
+                    "cost_usd": round(total, 6),
+                    "tokens_in": tokens_in,
+                    "tokens_out": tokens_out,
+                    "cost_events": len(rows),
+                    "priced_events": priced,
+                    "unpriced_events": len(rows) - priced,
+                    # 口径标注：聚合自 run.cost 事件的 estimated_cost 求和，
+                    # 含估算成分（tokens_source 可能为 estimated/mixed），
+                    # 非实测 usage —— 消费侧不应把它当实测值引用。
+                    "source": "run.cost-sum",
+                }), _now(),
+            ),
+        )
+        conn.commit()
+        return True
+    except (sqlite3.Error, OSError) as exc:
+        logger.warning("[run_events] run.usage aggregation failed: %s", exc)
+        if conn is not None:
+            try:
+                conn.rollback()
+            except sqlite3.Error:  # silent-ok: best-effort-cleanup — 回滚失败不改变已失败写入的语义
+                pass
+        return False
+    finally:
+        if conn is not None:
+            pool.release(conn)
+
 #: Days of history ``prune_run_events`` keeps when the caller has no opinion.
 DEFAULT_RETENTION_DAYS = 30
 
