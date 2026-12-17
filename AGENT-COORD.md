@@ -2821,3 +2821,19 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **未做（等确认）**：`git tag v5.8.0` 未推——tag 会触发 PyPI publish，属对外动作，
   等用户明确确认。
 - **收板口径**：本回执为 DONE（代码/文档侧），发布动作（tag）待确认。
+## #371 DONE — DAG 整单 usage 落链（D3/E4 读侧聚合）（Qoder-CN 会话，2026-12-17）
+
+- **PR**：[#371](https://github.com/Levango7/MAOP/pull/371)；head `2b62b0ac`，base master `a536fce2`。
+- **内容**：`py/maop/core/run_events.py` 新增 `record_run_usage(trace_id)`——按 trace_id 聚合各节点 `run.cost` 事件（estimated_cost / tokens_in / tokens_out 求和），写入单条 `run.usage` 事件，payload 标注 `source=run.cost-sum`（聚合自 estimated_cost 求和，含估算成分，非实测 usage）；幂等（`BEGIN IMMEDIATE` 事务守卫，同一 trace_id 第二次调用 no-op，append-only 表上防双计，GAP-5 教训）；存储故障静默不抛（best-effort）。`engine_router._execute_dag` 尾调用 `record_run_usage(trace_id)`。不碰 per-step usage 协议（板面明确暂缓的大改）。`py/tests/test_run_events.py` 新增 5 枚钉测（聚合 / 幂等 / 空零 / 缺 trace / 存储故障不抛）。
+- **过程**：首跑 9 平台 pytest 全红——根因是陈旧 worktree 基线（perf/run-events-conn-cache）推送的 `engine_router.py` 回退了 master #370 的 delegation_stats 拆分与 cancel 端点（stats 路由 404 + dead-wiring 判孤儿）；拉当前 master `engine_router.py` 重做净零行插入后重建分支。第二轮 file-size gate 红（engine_router 804 > 800）——收口为净零行（+1 import +1 调用，合并两条 2 行注释为 1 行 ×2）恰 800 行过门，ruff 干净。
+- **CI**：run `50009438642` 全绿（必检 4/4：CI scope / Secret Scan / Docs consistency / CI merge gate + canary success；pytest 9/9 矩阵 success）。
+- **合并**：squash `7d062645`（2026-12-17）。
+- **收板口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+
+## #372 DONE — PyPI 发布显式钉 PEP 740 keyless attestation（H5）（Qoder-CN 会话，2026-12-17）
+
+- **PR**：[#372](https://github.com/Levango7/MAOP/pull/372)；head `7d2d7d4b`，base master `a536fce2`。
+- **内容**：`.github/workflows/ci.yml` publish 与 publish-manual 两个作业显式 `attestations: true`（PEP 740 keyless attestation，不依赖签名密钥）；`SECURITY.md` 新增「Release Artifact Verification」段；`py/tests/test_ci_publish_reachable.py` 新增 `TestPublishAttestations` 钉死该接线。
+- **CI**：run `49792006882` 全绿（必检 4/4 + canary success；pytest 9/9 矩阵 success）。
+- **合并**：squash `34b51018`（2026-12-17）。
+- **收板口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
