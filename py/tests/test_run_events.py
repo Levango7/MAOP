@@ -338,3 +338,66 @@ def test_record_run_event_reuses_pooled_connection(
     assert len(seen) == 1, f"expected 1 reused connection, got {len(seen)}"
     from maop.core.backends.db_utils import close_all_pools
     close_all_pools()
+
+
+# ── whole-run usage aggregation (D3) ────────────────────────
+
+
+def test_record_run_usage_aggregates_cost_events(db: Path) -> None:
+    ev.record_run_event("u1", "run.cost", payload={
+        "estimated_cost": 1.25, "tokens_in": 100, "tokens_out": 50,
+        "priced": True, "cost_source": "priced",
+    })
+    ev.record_run_event("u1", "run.cost", payload={
+        "estimated_cost": 0.75, "tokens_in": 40, "tokens_out": 20,
+        "priced": False, "cost_source": "unpriced",
+    })
+    assert ev.record_run_usage("u1") is True
+
+    usage = [e for e in ev.fetch_run_events("u1") if e["kind"] == "run.usage"]
+    assert len(usage) == 1
+    p = usage[0]["payload"]
+    assert p["cost_usd"] == 2.0
+    assert p["tokens_in"] == 140
+    assert p["tokens_out"] == 70
+    assert p["cost_events"] == 2
+    assert p["priced_events"] == 1
+    assert p["unpriced_events"] == 1
+    assert p["source"] == "run.cost-sum"
+
+
+def test_record_run_usage_is_idempotent(db: Path) -> None:
+    """重复调用不双写（append-only 表上防双计，GAP-5 教训）。"""
+    ev.record_run_event("u2", "run.cost", payload={
+        "estimated_cost": 0.5, "tokens_in": 10, "tokens_out": 5,
+        "priced": True,
+    })
+    assert ev.record_run_usage("u2") is True
+    assert ev.record_run_usage("u2") is False
+    assert len([e for e in ev.fetch_run_events("u2")
+                if e["kind"] == "run.usage"]) == 1
+
+
+def test_record_run_usage_empty_run_writes_zero(db: Path) -> None:
+    """无 run.cost 的 run 仍落一条零值 run.usage（空/零口径钉测）。"""
+    assert ev.record_run_usage("u3") is True
+    usage = [e for e in ev.fetch_run_events("u3") if e["kind"] == "run.usage"]
+    assert len(usage) == 1
+    p = usage[0]["payload"]
+    assert p["cost_usd"] == 0.0
+    assert p["tokens_in"] == 0
+    assert p["tokens_out"] == 0
+    assert p["cost_events"] == 0
+    assert p["priced_events"] == 0
+    assert p["unpriced_events"] == 0
+
+
+def test_record_run_usage_missing_trace_id_refused(db: Path) -> None:
+    assert ev.record_run_usage("") is False
+
+
+def test_record_run_usage_storage_failure_does_not_raise(
+    db: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(ev, "get_pool", lambda *a, **k: _BoomPool())
+    assert ev.record_run_usage("u4") is False
