@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.8.0] — 2026-12-16
+
 ### 治理记分牌进产品：dashboard 委托链页统计条 + `GET /delegations/stats`（2026-12-16）
 
 - **后端**：`DelegationLedger.stats()`（按状态聚合 + 待审批计数，租户过滤与列表
