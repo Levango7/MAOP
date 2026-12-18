@@ -2855,3 +2855,10 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：run `50178083364` 全绿（必检 4/4 + canary success；pytest 9/9 矩阵 success）。
 - **合并**：squash `00766b28`（2026-12-18）。
 - **收板口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+
+
+## CLAIM — 委托记分牌生成器（批次 2.3 口径固化）（ZCode，2026-12-18）
+
+- 认领：`py/scripts/delegation_scorecard.py` + 对应测试 + `docs/audits/dogfood-scorecard.md` 的「自动生成」段。
+- 口径：失败率 / 审批拦截率 / 人工介入率 / 成本三态（priced·unpriced·usage_missing）/ 孤儿（与 sweep 同口径，只统计不清理）。
+- 边界：只读账本，不改 ledger/治理逻辑、不动前端；上述三处文件之外不碰。
