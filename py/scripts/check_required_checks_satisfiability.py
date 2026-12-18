@@ -31,6 +31,13 @@
 两个信号任一为空（env 没接上）时判 **UNVERIFIED**，不静默退回旧行为——"没接线"不能冒充
 "接了线且通过"。
 
+**BLOCKED 复查（2026-12-18 第二次真实假红）**：base 推进后 GitHub 重算 mergeability 的
+窗口里，`mergeStateStatus` 可能短暂回到上一次的 `BLOCKED`，而 rollup 已全绿。当日
+Dependabot PR #363 连续两次因此判 DRIFT；直读 `/branches/master/protection` 与
+`.github/ci-required-checks.json` 逐字一致、仓库无 rulesets，证明不是真漂移（同一 PR
+数分钟后自行变 `UNSTABLE`）。现在：DRIFT 仅由「BLOCKED + 清单全绿」推出时，先有限次
+重读平台实况（6 × 15s）；真漂移会持续 BLOCKED，终态仍是 DRIFT，检测面不变。
+
 用法（由 `.github/workflows/ci.yml` 的 canary 作业调用）：:
 
     python scripts/check_required_checks_satisfiability.py --repo Levango7/MAOP --pr 99 \\
@@ -65,6 +72,12 @@ GREEN = frozenset({"SUCCESS", "SKIPPED"})
 # mergeStateStatus 里表示"平台认为这 PR 能合"的值（strict:false 下 BEHIND 也能合）。
 MERGEABLE_STATES = frozenset({"CLEAN", "UNSTABLE", "HAS_HOOKS", "BEHIND"})
 
+# 「rollup 全绿却 BLOCKED」的复查预算（2026-12-18 假红复盘）：base 推进后平台重算窗口
+# 会短暂给出这种自相矛盾的读数；真漂移（存在清单外的 required）会持续，暂态会自行消失。
+# 只在 DRIFT 仅由这一条推导出来时启用，逐次重新读平台状态再定性。
+DRIFT_RECHECK_ATTEMPTS = 6
+DRIFT_RECHECK_INTERVAL_S = 15.0
+
 _QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -72,6 +85,7 @@ query($owner: String!, $name: String!, $number: Int!) {
       number
       isDraft
       mergeStateStatus
+      mergeable
       headRefOid
       statusCheckRollup {
         contexts(first: 100) {
@@ -255,6 +269,11 @@ def evaluate(
     ]
 
 
+def _manifest_all_satisfied(manifest: list[str], observed: dict[str, str]) -> bool:
+    """清单里的 required 是否全部 success/skipped（与 evaluate 的满足语义一致）。"""
+    return all(observed.get(name) in GREEN for name in manifest)
+
+
 def fetch_pr(repo: str, number: int, token: str | None, timeout: int = 20) -> dict:
     """读 PR 的汇总实况。读不到就抛异常 —— 由调用方归入 UNVERIFIED，绝不返回空壳冒充。"""
     if not token:
@@ -290,13 +309,20 @@ def fetch_pr(repo: str, number: int, token: str | None, timeout: int = 20) -> di
 def poll_until_settled(
     repo: str, number: int, token: str | None, attempts: int = 4, interval: float = 5.0
 ) -> dict:
-    """`mergeStateStatus` 偶发 `UNKNOWN`（平台还在算可合并性）。有界轮询直到不再是 UNKNOWN。
+    """等平台把 PR 的可合并性算完（有界轮询）。
 
-    只在 UNKNOWN 时等；其余状态立刻返回（含 BLOCKED —— 那是实况，不是"没算完"）。
+    两个字段都可能「还没算完」：`mergeStateStatus=UNKNOWN`，以及 **base 推进后的重算
+    窗口里 `mergeable=UNKNOWN`**（此时 `mergeStateStatus` 可能仍是上一次的旧值，
+    2026-12-18 实测：清单/保护一致、rollup 全绿，却读到 `BLOCKED`，几分钟后自行变
+    `UNSTABLE`）。两个都结算完才返回；轮询有界，超时按读到的值如实返回（由调用方判）。
     """
     pr = fetch_pr(repo, number, token)
     for _ in range(attempts - 1):
-        if str(pr.get("mergeStateStatus") or "UNKNOWN") != "UNKNOWN":
+        settled = (
+            str(pr.get("mergeStateStatus") or "UNKNOWN") != "UNKNOWN"
+            and str(pr.get("mergeable") or "UNKNOWN") != "UNKNOWN"
+        )
+        if settled:
             break
         time.sleep(interval)
         pr = fetch_pr(repo, number, token)
@@ -385,6 +411,21 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_MATCH
 
     verdict, reasons = evaluate(manifest, observed, merge_state, is_draft)
+    if verdict == "DRIFT" and merge_state == "BLOCKED" and _manifest_all_satisfied(manifest, observed):
+        # 2026-12-18 假红复盘：base 推进后的重算窗口里，rollup 已全绿而平台短暂报 BLOCKED。
+        # 真漂移会持续 BLOCKED；逐次重读平台状态，仍 BLOCKED 才维持 DRIFT。
+        for attempt in range(DRIFT_RECHECK_ATTEMPTS):
+            time.sleep(DRIFT_RECHECK_INTERVAL_S)
+            retry = poll_until_settled(args.repo, number, token)
+            observed = normalize_rollup(retry)
+            merge_state = str(retry.get("mergeStateStatus") or "UNKNOWN")
+            verdict, reasons = evaluate(manifest, observed, merge_state, is_draft)
+            print(
+                f"  BLOCKED 复查 {attempt + 1}/{DRIFT_RECHECK_ATTEMPTS}："
+                f"mergeStateStatus={merge_state} verdict={verdict}"
+            )
+            if verdict != "DRIFT":
+                break
     for reason in reasons:
         print(f"::notice title=required checks canary::{reason}")
     if verdict == "DRIFT":

@@ -425,6 +425,59 @@ def test_main_without_attribution_inputs_is_unverified(monkeypatch, capsys) -> N
     assert "不等于通过" in capsys.readouterr().out
 
 
+def test_poll_waits_while_mergeable_unknown(monkeypatch) -> None:
+    """base 推进后的重算窗口：mergeStateStatus 仍是旧 BLOCKED 但 mergeable=UNKNOWN ⇒ 继续等。"""
+    seq = [
+        {"mergeStateStatus": "BLOCKED", "mergeable": "UNKNOWN"},
+        {"mergeStateStatus": "UNSTABLE", "mergeable": "MERGEABLE"},
+    ]
+    calls: list[int] = []
+
+    def fake_fetch(*_a, **_k):
+        calls.append(1)
+        return seq[min(len(calls) - 1, len(seq) - 1)]
+
+    monkeypatch.setattr(canary, "fetch_pr", fake_fetch)
+    monkeypatch.setattr(canary.time, "sleep", lambda *_a, **_k: None)
+    pr = canary.poll_until_settled("Levango7/MAOP", 1, "t", attempts=3, interval=0)
+    assert pr["mergeStateStatus"] == "UNSTABLE"
+    assert len(calls) == 2, "第一次未结算时必须再读一次"
+
+
+def test_main_transient_blocked_with_green_rollup_is_not_drift(monkeypatch, capsys) -> None:
+    """2026-12-18 假红复刻：BLOCKED + rollup 全绿，复查一次后平台变 UNSTABLE ⇒ 不得判 DRIFT。"""
+    seq = [
+        _pr(_all_green(), "BLOCKED", SAME_SHA),
+        _pr(_all_green(), "UNSTABLE", SAME_SHA),
+    ]
+    calls: list[int] = []
+
+    def fake_poll(*_a, **_k):
+        calls.append(1)
+        return seq[min(len(calls) - 1, len(seq) - 1)]
+
+    monkeypatch.setattr(canary, "poll_until_settled", fake_poll)
+    monkeypatch.setattr(canary.time, "sleep", lambda *_a, **_k: None)
+    rc = canary.main(_main_args(_needs(), SAME_SHA))
+    out = capsys.readouterr().out
+    assert rc == canary.EXIT_MATCH, out
+    assert "DRIFT: 平台侧" not in out
+    assert "BLOCKED 复查" in out
+
+
+def test_main_persistent_blocked_with_green_rollup_still_drift(monkeypatch, capsys) -> None:
+    """正对照：复查预算用完仍是 BLOCKED ⇒ 真漂移判定保留（硬化不能变成永远绿）。"""
+    monkeypatch.setattr(
+        canary, "poll_until_settled", lambda *a, **k: _pr(_all_green(), "BLOCKED", SAME_SHA)
+    )
+    monkeypatch.setattr(canary.time, "sleep", lambda *_a, **_k: None)
+    rc = canary.main(_main_args(_needs(), SAME_SHA))
+    out = capsys.readouterr().out
+    assert rc == canary.EXIT_DRIFT, out
+    assert "DRIFT: 平台侧" in out
+    assert f"{canary.DRIFT_RECHECK_ATTEMPTS}/{canary.DRIFT_RECHECK_ATTEMPTS}" in out
+
+
 # ── ci.yml 接线 / 清单 / 文档 三方一致 ───────────────────────────────
 
 
