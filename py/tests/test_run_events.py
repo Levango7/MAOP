@@ -289,6 +289,47 @@ def test_run_events_has_kind_timestamp_index(db: Path) -> None:
     assert row is not None
 
 
+def test_schema_ddl_runs_once_per_db_path(db: Path) -> None:
+    """_ensure_schema 每 db_path 每进程只执行一次 DDL（缓存钉死）。"""
+    ev._schema_ready.clear()
+
+    with sqlite3.connect(str(db)) as conn:
+        ev._ensure_schema(conn, db)  # 未命中 → 建表建索引
+    assert str(db) in ev._schema_ready
+
+    # 手动删掉一个索引；若后续 _ensure_schema 重跑 DDL 会被重建。
+    with sqlite3.connect(str(db)) as conn:
+        conn.execute("DROP INDEX idx_run_events_timestamp")
+        conn.commit()
+    with sqlite3.connect(str(db)) as conn:
+        assert conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' "
+            "AND name='idx_run_events_timestamp'"
+        ).fetchone() is None
+
+    # 缓存命中 → 跳过 DDL → 索引保持缺失。
+    with sqlite3.connect(str(db)) as conn:
+        ev._ensure_schema(conn, db)
+    with sqlite3.connect(str(db)) as conn:
+        assert conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='index' "
+            "AND name='idx_run_events_timestamp'"
+        ).fetchone() is None
+
+    # 不同路径 → 重新执行 DDL（缓存按路径区分）。
+    other = db.with_name("other.db")
+    with sqlite3.connect(str(other)) as conn:
+        ev._ensure_schema(conn, other)
+    assert str(other) in ev._schema_ready
+    with sqlite3.connect(str(other)) as conn:
+        assert conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name='run_events'"
+        ).fetchone() is not None
+
+    ev._schema_ready.clear()  # 恢复，避免污染其他测试
+
+
 def test_fetch_recent_runs_matches_per_trace_fetch(db: Path) -> None:
     """N+1 合并后摘要与逐 trace 读取一致（防回归）。"""
     for i in range(3):
