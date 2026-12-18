@@ -2878,3 +2878,17 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - 过程：首轮 CI 唯一红 = **EXE001**（shebang 无执行位）→ `chmod +x`（`c9e3a620`）后 32/32 绿
   （25 success + 7 skipped）；本地用 CI 同版 ruff 0.17.6 全仓复跑。
 - 收板口径：DONE（#377 已合，trunk 全绿）。
+
+
+## #378 DONE — 金丝雀 BLOCKED 假红硬化（ZCode，2026-12-18）
+
+- **#378=`af7f2434`**（trunk 27 success / 4 skipped[发布类条件作业] / 0 红 / 0 cancelled，`CI merge gate` success；PR 首轮 32/32 全绿，**canary 自身在新逻辑下 success**）：
+  - `py/scripts/check_required_checks_satisfiability.py`：`DRIFT` 仅由「BLOCKED + 清单全绿」推出时，
+    先按 **6 × 15s 重读平台实况**再定性；`poll_until_settled` 同时等 `mergeStateStatus` 与
+    `mergeable` 两个字段结算（base 推进后的重算窗口两者都可能未定）。
+  - 新增 3 条测试：`mergeable=UNKNOWN` 继续等 / BLOCKED→UNSTABLE 不判 DRIFT / **持续 BLOCKED
+    仍是 DRIFT**（正对照，硬化不变成永远绿）；全套 **43 passed**。
+  - `docs/ci-gates.md` §7.7 补第 5 点（成因 + 修法 + 检测面不变）。
+- 背景：#363 的 canary 连续两次假 DRIFT；admin 直读 `/branches/master/protection` 与
+  `ci-required-checks.json` **4 条逐字一致**、仓库无 rulesets，同一 PR 数分钟后自行变 `UNSTABLE`。
+- 收板口径：DONE（#378 已合，trunk 全绿）。
