@@ -2907,3 +2907,42 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：必检 4/4 pass（CI scope / Secret Scan / Docs consistency gate / CI merge gate）+ canary；macos pytest 首次 cancelled（runner 取消，无失败 step）重跑转绿。
 - **合并**：squash `e9eaa5d3`（2026-12-18）。
 - **收板口径**：本线动工时未推 CLAIM（隔离施工 + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
+
+
+## #379 DONE — nightly 记账口径：infra 取消与测试真红分开（T2.3）（ZCode，2026-12-18）
+
+- **#379=`e2d0a0b4`**（自身 run 因 macos 排队取消未闭合；**包含它的下一 master 头 `e9eaa5d3` 全量 run 27 success + 4 skipped / 0 红 / gate success**）：
+  - `py/scripts/nightly_verdict.py`：读本 run 作业列表，按 `runner_name`/`steps` 分三态——
+    实际执行后失败/超时/取消 = FAIL；从未拿到 runner 被取消 = INFRA-PARTIAL（未验证、
+    逐条列出、不计测试假红）；全执行通过 = PASS。
+  - `nightly.yml`：新增 `Nightly verdict (infra vs test)` 作业（`if: always()` + needs
+    全部主作业）；`permissions` 补 `actions: read`（只读本 run jobs）。
+  - `ROADMAP.md` T2.3 验收改为「连续 7 天 verdict 非 FAIL（INFRA-PARTIAL 须附未执行腿清单）」，
+    观察窗 2026-12-18 按新口径重开；附实测依据（12-09/11/14 三次 macos 未获 runner 被取消；
+    12-10 三平台红=确定性 file-size，已修）。
+  - 验证：新增 9 条测试（三态/正对照/未知结论 fail-closed/CLI 退出码/接线）；相关套件 26 passed。
+- 收板口径：DONE（#379 已合，trunk 全绿）。
+
+## #383 DONE — DAG 逐节点 usage / cost_usd 落链（ZCode，2026-12-18）
+
+- **#383=`f0832ea7`**（trunk 27 success / 4 skipped / 0 红 / 0 cancelled，gate success；PR head
+  32 项 = 25 success + 7 skipped，0 红）：
+  - `StepResult` 增 `usage` 字段；Engine 的 AGENT/PLAN 路径把 executor 的 usage 透传
+    （**fallback 成功取 fallback 那次**的 usage）；`_default_step_executor` 返回
+    `usage=getattr(dr.result, "usage", None)`（无该属性的测试桩安全回退——首轮 CI 5 条
+    linux/macos pytest 腿红即此因，修复 `689bc59d`）。
+  - `_execute_dag` 把节点 usage 落进该节点账本 `usage_json`；`GET /delegate-dags/{dag_id}`
+    每节点附 `usage` + 现算 `cost_usd`（`null`=未计价，与 `$0` 区分）；helper 在
+    `delegation_store.node_with_cost`；`engine_router.py` 保持 800 行门（正好 800，未加豁免）。
+  - 文档：user-guide §5.6 边界句更新 + CHANGELOG Unreleased。
+  - 验证：`test_engine_step_usage`（3 条，含 fallback 正对照）+ `test_delegate_endpoint`
+    新增 2 条 + 相关套件 39 passed；CI 同版 ruff 0.17.6 全仓 All checks passed。
+- 收板口径：DONE（#383 已合，trunk 全绿）。
+
+## 补记 — dogfood 第四轮 + 记分牌生成器首跑（ZCode，2026-12-18）
+
+- 记分牌生成器（#377）首跑真实账本：`delegation_scorecard.py --db data/maop.db --days 30`
+  → 12 笔、失败率 58.3%、拦截率 0.0%、人工介入率 25.0%、成本 $0（全无 usage，口径正确）、孤儿 0。
+- 新增 3 笔真实 opencode 只读委托：`24f1f0e3` completed（2m10s）、`4a2dc56a` failed（300s 超时，
+  adapter 侧）、`4e905f44` completed。账本累计 12 笔（completed 5 / failed 7，治理逻辑失败 0、孤儿 0）；
+  `docs/audits/dogfood-scorecard.md` 已更新（commit `84f5e8c8`，随 9401ed27 docs-only 轮 success）。
