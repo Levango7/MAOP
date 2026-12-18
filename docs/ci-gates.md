@@ -395,6 +395,13 @@ required 上下文 4 条，其余保护项全关：
    `py/tests/test_required_checks_satisfiability.py` 里同时钉住**两个方向**：过期 run 的复刻用例
    必须不出现 `DRIFT`，而"needs 全成功 + head 未变 + 一条 required 缺席 + BLOCKED"必须**仍是**
    `DRIFT` —— 否则这道守卫就只是一个把金丝雀永久变成弃权的新式自我失明。
+5. **`BLOCKED + 清单全绿` 先复查再定性（2026-12-18 第二次真实假红）**：base 推进后 GitHub 重算
+   mergeability 的窗口里，`mergeStateStatus` 可能短暂停在旧值 `BLOCKED`，而 rollup 已全绿。
+   当日 Dependabot PR #363 连续两次因此判 `DRIFT`（直读 `/branches/master/protection` 与清单
+   逐字一致、仓库无 rulesets，证明不是真漂移；同一 PR 数分钟后自行变 `UNSTABLE`）。现在
+   `DRIFT` 仅由「BLOCKED + 清单全绿」推出时，先按 6 × 15s 重读平台实况再定性；轮询同时等
+   `mergeStateStatus` 与 `mergeable` 两个字段结算。真漂移会持续 `BLOCKED` ⇒ 终态仍是 `DRIFT`，
+   检测面不变（`test_main_persistent_blocked_with_green_rollup_still_drift` 钉住该方向）。
 
 **证不了的方向由带外对账兜底**（第二条线，工具已入库 `tools/drift-audit/`）：
 `bash tools/drift-audit/run.sh` 用调用者自己的凭据（`gh auth token`，`repo` 作用域就够读分支保护；
