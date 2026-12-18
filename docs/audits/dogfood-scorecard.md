@@ -1,17 +1,30 @@
 # 治理层 dogfood 记分牌（滚动快照）
 
 > 数据源：运行目录 `data/maop.db` 的 `delegation_ledger` 表（22 列，含 tenant_id / usage_json）。
-> 最近更新 2026-12-15；累计样本 = **8 笔真实委托**（2026-12-12 首日 7 笔 + 12-15 第二轮 1 笔）。
+> 最近更新 2026-12-18；累计样本 = **12 笔真实委托**（2026-12-12 首日 7 笔 + 12-15 两轮 2 笔 + 12-18 第四轮 3 笔）。
 
 ## 总览（累计）
 
 | 指标 | 值 |
 |---|---|
-| 委托总数 | 9（kilo 1 / opencode 8） |
-| 完成 | 3（33.3%） |
-| 失败 | 6（66.7%） |
+| 委托总数 | 12（kilo 1 / opencode 11） |
+| 完成 | 5（41.7%） |
+| 失败 | 7（58.3%） |
 | 审批记录 | 3 笔 pending→approved（CAS 赢家执行） |
 | 孤儿 `dispatched` | 0（三入口收敛已落地，#367） |
+
+## 第四轮：记分牌生成器首跑 + 3 笔真实委托（2026-12-18）
+
+- 本机 `maop start`（个人版 owner 模式，9381，MAOP-op 源码 launcher）下 3 笔
+  `opencode` 只读任务：
+  - `24f1f0e3` → **completed**（2m10s，artifact `f93d899b` 落链）；
+  - `4a2dc56a` → **failed**（300s 整超时，adapter 侧波动，非治理逻辑）；
+  - `4e905f44` → **completed**（<2m，timeout 放到 600s）。
+- 账本累计 12 笔：completed 5 / failed 7；**治理逻辑失败仍为 0、孤儿 0**。
+- `py/scripts/delegation_scorecard.py --db data/maop.db --days 30` 首跑输出：
+  总数 12、失败率 58.3%、拦截率 0.0%（rejected/已决审批）、人工介入率 25.0%、
+  成本 $0（12 笔全无 usage 快照——opencode 无 usage 出口，未计价/无 usage 分开计数）、
+  孤儿 0、DAG 0。口径与逐笔对账一致（kilo 1 失败 / opencode 11 = 5 完成 6 失败）。
 
 ## 第三轮：demo 脚本一键跑通（2026-12-15）
 
