@@ -2862,3 +2862,19 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - 认领：`py/scripts/delegation_scorecard.py` + 对应测试 + `docs/audits/dogfood-scorecard.md` 的「自动生成」段。
 - 口径：失败率 / 审批拦截率 / 人工介入率 / 成本三态（priced·unpriced·usage_missing）/ 孤儿（与 sweep 同口径，只统计不清理）。
 - 边界：只读账本，不改 ledger/治理逻辑、不动前端；上述三处文件之外不碰。
+
+
+## #377 DONE — 委托记分牌生成器（30 日口径固化）（ZCode，2026-12-18）
+
+- **#377=`c44ce5e9`**（trunk 27 success / 4 skipped[发布类条件作业] / 0 红 / 0 cancelled，`CI merge gate` success）：
+  - `py/scripts/delegation_scorecard.py`：读 `delegation_ledger` → 30 日 markdown/JSON；
+    失败率 / 审批拦截率 / 人工介入率 / 成本三态（priced·unpriced·usage_missing）/
+    孤儿（与 `sweep_stale_dispatched` 同口径，只统计不清理）的口径全部打印在报告头部；
+    参数 `--days/--tenant/--db/--json/--out`；窗口修饰符走 SQLite `printf('-%d days', ?)`
+    + 绑定参数（无 Python 侧 SQL 拼接）。
+  - `py/tests/test_delegation_scorecard.py` **7 条钉子**：分母口径、成本三态、窗口/租户过滤、
+    孤儿 361s vs 359s 严格边界、零终态 n/a、invalid usage、CLI markdown/JSON 输出。
+  - `docs/audits/dogfood-scorecard.md` 新增「自动生成」段（与脚本注释同文，改口径两处同改）。
+- 过程：首轮 CI 唯一红 = **EXE001**（shebang 无执行位）→ `chmod +x`（`c9e3a620`）后 32/32 绿
+  （25 success + 7 skipped）；本地用 CI 同版 ruff 0.17.6 全仓复跑。
+- 收板口径：DONE（#377 已合，trunk 全绿）。
