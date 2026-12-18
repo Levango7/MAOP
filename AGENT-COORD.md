@@ -2847,3 +2847,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **PyPI `maop-orchestrator` 5.8.0 已上架**（wheel + sdist，2026-12-17 20:20Z，publish 作业 success）；
   GitHub Release「MAOP v5.8.0」已建（非 draft/prerelease），附件 wheel 3.9MB + sdist 5.0MB。
 - 原「未做（等确认）」条目至此关闭。
+## #375 DONE — WS 快照缓存 TTL 对齐推送间隔（I 子项）（Qoder-CN 会话，2026-12-18）
+
+- **PR**：[#375](https://github.com/Levango7/MAOP/pull/375)；head `9ddc77b`，base master `62e9f1bd`。
+- **内容**：`py/maop/dashboard/_ws_manager.py` 抽 `_WS_PUSH_INTERVAL=15.0` 常量（推送循环改用该常量）；`_WS_SNAPSHOT_TTL` 5.0→20.0（须覆盖推送间隔），加注释钉不变式——此前 TTL(5s) < 推送间隔(15s)，缓存恒在下次推送前失效，每 15s 推送都全量重查 live+report+timeseries，缓存形同虚设。`py/tests/test_ws_manager_coverage.py`：`test_snapshot_ttl` 断言同步 20.0；新增 `test_snapshot_ttl_covers_push_interval` 钉死 TTL≥间隔。
+- **过程**：取当前 master tarball 到隔离目录施工（避免过期 worktree 基线坑）；推送前逐文件 diff 当前 master 核实仅含本改动。本地 14 passed（test_ws_manager_coverage + test_ws_push_degradation），ruff 干净。
+- **CI**：run `50178083364` 全绿（必检 4/4 + canary success；pytest 9/9 矩阵 success）。
+- **合并**：squash `00766b28`（2026-12-18）。
+- **收板口径**：本线动工时未推 CLAIM（隔离 worktree + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
