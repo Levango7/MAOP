@@ -30,6 +30,7 @@ from maop.dashboard.error_handler import handle_api_errors
 from maop.dashboard.services.delegation_store import (
     get_delegation_ledger as _get_ledger,
 )
+from maop.dashboard.services.delegation_store import node_with_cost
 from maop.dashboard.services.delegation_store import (
     request_tenant_id as _tenant,
 )
@@ -575,13 +576,10 @@ async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str,
 async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[str, Any]:
     """按 DAG 拓扑执行一个委托 DAG，逐节点登记状态与产物归属。
 
-    节点间数据流经 engine 的 context（下游 task 用 ``{{node_id}}`` 引用上游
-    产物）。executor 错误按 StepResult.id 映射回节点，保证部分失败也如实登记
-    failed 而不是整链谎报成功。
-
+    节点间数据流经 engine 的 context（下游 task 用 ``{{node_id}}`` 引用上游产物）；
+    executor 错误按 StepResult.id 映射回节点，部分失败也如实登记 failed。
     ``tenant_id`` 透传到账本查询：跨租户同 dag_id 的节点绝不参与执行。
-    注意：DAG 的 usage 是**整单聚合**（MaopResult.usage 在 result 级），
-    逐节点成本归属需 per-step usage 协议，暂留边界（见 CHANGELOG）。
+    usage：有则经 StepResult.usage 落该节点 usage_json；GET /delegate-dags/{dag_id} 现算 cost_usd。
     """
     import json as _json
 
@@ -631,6 +629,8 @@ async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[st
             "completed" if ok else "failed",
             artifact_output=output,
             artifact_owner=r["delegatee_app"],
+            # 逐节点 usage（adapter 提供时非空）→ 节点 cost_usd 可现算；无则保持未计价。
+            usage=getattr(sr, "usage", None) if sr is not None else None,
         )
     record_run_usage((rows[0]["trace_id"] if rows else "") or dag_id)
     return {
@@ -744,13 +744,13 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
 @router.get("/delegate-dags/{dag_id}", response_model=DelegationDAGResponse)
 @handle_api_errors("Delegation DAG query")
 async def api_delegate_dag_get(dag_id: str, request: Request) -> dict[str, Any]:
-    """查询一个委托 DAG 的全部节点（含状态/审批/产物归属）。"""
+    """查询一个委托 DAG 的全部节点（含状态/审批/产物归属 + 逐节点 usage/cost_usd）。"""
     require_admin(request)
     ledger = _get_ledger()
     rows = ledger.list_by_dag(dag_id, _tenant(request))
     if not rows:
         raise HTTPException(status_code=404, detail="delegation DAG not found")
-    return {"status": "ok", "dag_id": dag_id, "nodes": rows}
+    return {"status": "ok", "dag_id": dag_id, "nodes": [node_with_cost(r) for r in rows]}
 
 
 @router.get("/delegations", response_model=DelegationListResponse)

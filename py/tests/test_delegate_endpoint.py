@@ -34,12 +34,17 @@ class _FakeResult:
 class _FakeEngine:
     def __init__(self) -> None:
         self.calls = 0
+        # 可选：让每个 executor 步骤带上 usage（逐节点成本测试用）。
+        self.step_usage: dict[str, Any] | None = None
 
     async def run(self, **kwargs: Any) -> _FakeResult:
         self.calls += 1
         steps = kwargs.get("steps") or []
         step_results = [
-            SimpleNamespace(id=s.id, output=f"{s.id}-out", error="", exit_code=0)
+            SimpleNamespace(
+                id=s.id, output=f"{s.id}-out", error="", exit_code=0,
+                usage=self.step_usage,
+            )
             for s in steps
         ]
         return _FakeResult(step_results)
@@ -310,6 +315,42 @@ def test_delegate_dag_approve_executes(harness) -> None:
     rows = ledger.list_by_dag(dag_id)
     assert rows[0]["status"] == "completed"
     assert rows[0]["approval_state"] == "approved"
+
+
+def test_delegate_dag_records_per_node_usage_and_cost(harness, monkeypatch) -> None:
+    """逐节点 usage 落链 + DAG GET 现算 cost_usd（无 usage 时保持未计价）。"""
+    import json as _json
+
+    client, ledger, engine = harness
+    engine.step_usage = {"model": "priced-model", "prompt_tokens": 1000}
+    monkeypatch.setattr(
+        "maop.core.agent.delegation.pricing.usage_cost_usd",
+        lambda usage: 0.002 if usage.get("model") == "priced-model" else None,
+    )
+    dag_id = client.post(
+        "/api/engine/delegate-dag", json=_dag_body([_node("a", scopes=["read"])])
+    ).json()["dag_id"]
+    row = ledger.list_by_dag(dag_id)[0]
+    assert row["status"] == "completed"
+    assert _json.loads(row["usage_json"])["model"] == "priced-model"
+
+    resp = client.get(f"/api/engine/delegate-dags/{dag_id}")
+    assert resp.status_code == 200, resp.text
+    node = resp.json()["nodes"][0]
+    assert node["usage"]["prompt_tokens"] == 1000
+    assert node["cost_usd"] == pytest.approx(0.002)
+
+
+def test_delegate_dag_node_without_usage_is_unpriced(harness) -> None:
+    """没有 usage 的节点 cost_usd=None（未计价），不能显示成 $0。"""
+    client, _, engine = harness
+    engine.step_usage = None
+    dag_id = client.post(
+        "/api/engine/delegate-dag", json=_dag_body([_node("a", scopes=["read"])])
+    ).json()["dag_id"]
+    node = client.get(f"/api/engine/delegate-dags/{dag_id}").json()["nodes"][0]
+    assert node["usage"] == {}
+    assert node["cost_usd"] is None
 
 
 def test_delegate_dag_approve_rejected_node_is_409(harness) -> None:

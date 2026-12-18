@@ -275,7 +275,9 @@ maop delegate dag show <dag_id> / dag approve <dag_id>
 ### 5.6 边界（诚实）
 
 - 不提供 agent 运行时；自研 LLM 子 agent 默认停用（`MAOP_SUBAGENT_LLM=1` 临时恢复）。
-- DAG 的 usage 是整单聚合；**逐节点成本**需 per-step usage 协议，暂不支持。
+- DAG 逐节点成本：节点执行拿到 usage（adapter 的 `[USAGE]` 协议行/原生出口）时，
+  `GET /delegate-dags/{dag_id}` 按该节点账本现算 `cost_usd`；没有 usage 的节点为
+  未计价（`null`，不是 $0）。整单 usage 仍保留在 result 级。
 - 跨项目委托（外部应用接入）暂缓，等对方成熟。
 
 ## 第6章 故障排查

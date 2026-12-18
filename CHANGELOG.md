@@ -39,6 +39,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### DAG 逐节点 usage / 成本（2026-12-18）
+
+- `StepResult` 增加 `usage` 字段：executor 返回的 `MaopResult.usage`（来自
+  `[USAGE]` 协议行 / CLI 原生 usage 出口）经 Engine 透传到每个节点；此前该值在
+  executor→StepResult 这一层被丢弃，DAG 只有整单聚合。
+- `_execute_dag` 把节点 usage 落进该节点账本的 `usage_json`；
+  `GET /api/engine/delegate-dags/{dag_id}` 返回每节点 `usage` + 现算
+  `cost_usd`（`null`=未计价，与 `$0` 严格区分）。
+- fallback 成功时 usage 取 **fallback 那次**（不把失败尝试的计费算进来）。
+- 验证：`test_engine_step_usage.py`（含 fallback 正对照）+ `test_delegate_endpoint.py`
+  逐节点落链/价格断言。
+
 ## [5.8.0] — 2026-12-16
 
 ### 治理记分牌进产品：dashboard 委托链页统计条 + `GET /delegations/stats`（2026-12-16）
