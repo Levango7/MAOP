@@ -140,7 +140,11 @@ class TestWsManagerConstants:
         assert _ws_manager._WS_SEND_TIMEOUT == 5.0
 
     def test_snapshot_ttl(self):
-        assert _ws_manager._WS_SNAPSHOT_TTL == 5.0
+        assert _ws_manager._WS_SNAPSHOT_TTL == 20.0
+
+    def test_snapshot_ttl_covers_push_interval(self):
+        """TTL 必须覆盖推送间隔，否则缓存恒失效、每次推送全量重查。"""
+        assert _ws_manager._WS_SNAPSHOT_TTL >= _ws_manager._WS_PUSH_INTERVAL
 
     def test_ws_clients_is_set(self):
         assert isinstance(_ws_manager._ws_clients, set)

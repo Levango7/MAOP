@@ -26,7 +26,11 @@ _ws_clients: set[WebSocket] = set()
 _ws_lock = asyncio.Lock()
 _ws_snapshot_cache: dict | None = None
 _ws_snapshot_ts: float = 0.0
-_WS_SNAPSHOT_TTL = 5.0  # seconds — cache snapshot to avoid redundant DB queries
+_WS_PUSH_INTERVAL = 15.0  # seconds — snapshot push cadence
+#: Must exceed _WS_PUSH_INTERVAL, otherwise the cache always expires
+#: before the next push and every push re-queries the full snapshot
+#: (live + report + timeseries) — the cache never actually gets reused.
+_WS_SNAPSHOT_TTL = 20.0  # seconds — cache snapshot to avoid redundant DB queries
 _ws_push_task: asyncio.Task | None = None
 
 #: 本 worker 是否真的在跑快照推送循环。多 worker 模式下 lifespan 按
@@ -64,7 +68,7 @@ async def _ws_broadcast(msg: dict) -> Any:
 async def _ws_push_loop() -> Any:
     global _ws_snapshot_cache, _ws_snapshot_ts
     while True:
-        await asyncio.sleep(15)
+        await asyncio.sleep(_WS_PUSH_INTERVAL)
         if not _ws_clients:
             continue
         try:
