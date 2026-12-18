@@ -94,6 +94,9 @@ async def _default_step_executor(step, context, workdir, trace_id):
             output=dr.result.stdout,
             exit_code=dr.result.exit_code,
             error=dr.result.error or ("" if dr.result.ok else dr.result.stderr),
+            # 单步 usage 快照（CLI 的 [USAGE] 协议行/原生 usage 出口）→ Engine
+            # 的 StepResult.usage → DAG 节点账本的 usage_json（逐节点成本）。
+            usage=dr.result.usage,
         )
     except Exception as exc:
         logger.warning("[dag/execute] step executor error: %s", exc)
@@ -101,6 +104,7 @@ async def _default_step_executor(step, context, workdir, trace_id):
             output="",
             exit_code=1,
             error="Step execution failed",
+            usage=None,
         )
 
 

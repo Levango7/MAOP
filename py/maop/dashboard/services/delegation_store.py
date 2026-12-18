@@ -30,4 +30,25 @@ def request_tenant_id(request: Any) -> str:
     return tenant_id_from_request(request)
 
 
-__all__ = ["get_delegation_ledger", "request_tenant_id"]
+def node_with_cost(row: dict[str, Any]) -> dict[str, Any]:
+    """DAG 节点行补充 ``usage`` 与现算 ``cost_usd``（null=未计价，与 $0 区分）。"""
+    import json
+
+    from maop.core.agent.delegation.pricing import usage_cost_usd
+
+    usage: dict[str, Any] = {}
+    raw = row.get("usage_json") or ""
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except ValueError:
+            parsed = {}
+        if isinstance(parsed, dict):
+            usage = parsed
+    node = dict(row)
+    node["usage"] = usage
+    node["cost_usd"] = usage_cost_usd(usage) if usage else None
+    return node
+
+
+__all__ = ["get_delegation_ledger", "node_with_cost", "request_tenant_id"]

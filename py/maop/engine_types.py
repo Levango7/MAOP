@@ -64,6 +64,10 @@ class StepResult(BaseModel):
     exit_code: int = -1
     duration_ms: int = 0
     agent: str = ""
+    # 单步 usage 快照（None = 该步没有可用 usage）。来源：executor 返回值的
+    # ``usage`` 字段（CLI 路径由 ``[USAGE]`` 协议行/原生 usage 文件解析出的
+    # MaopResult.usage）。DAG 逐节点成本靠它落链（2026-12-18）。
+    usage: dict[str, Any] | None = None
 
 
 class SpawnDirective(BaseModel):

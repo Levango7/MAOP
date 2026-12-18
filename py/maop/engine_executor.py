@@ -333,6 +333,7 @@ async def execute_step_helper(
                     exit_code=result.exit_code if hasattr(result, 'exit_code') else 0,
                     agent=step.agent,
                     duration_ms=int((time.monotonic() - start) * 1000),
+                    usage=getattr(result, "usage", None),
                 )
                 # Dynamic orchestration (runtime fan-out): a PLAN
                 # step that ran as an atomic agent step may also
@@ -369,6 +370,7 @@ async def execute_step_helper(
                     result_error = result.error if hasattr(result, 'error') else None
                     result_exit_code = result.exit_code if hasattr(result, 'exit_code') else 0
                     result_output = result.output if hasattr(result, 'output') else str(result)
+                    result_usage = getattr(result, 'usage', None)
                     # P0-1: Check for execution errors — don't blindly report
                     # SUCCESS. If the executor returned a non-empty error or a
                     # non-zero exit_code, the step must be marked FAILED so
@@ -412,6 +414,7 @@ async def execute_step_helper(
                         result_exit_code = fb_exit
                         result_error = ""
                         has_error = False
+                        result_usage = getattr(fb_result, 'usage', None)
                         spawn_directive = getattr(fb_result, "spawn", None)
 
                 sr = StepResult(
@@ -422,6 +425,7 @@ async def execute_step_helper(
                     error=result_error if result_error else "",
                     agent=step.agent,
                     duration_ms=int((time.monotonic() - start) * 1000),
+                    usage=result_usage,
                 )
 
                 # Fan-out is delivered only on success — a failed
