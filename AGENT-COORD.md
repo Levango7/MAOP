@@ -2892,3 +2892,10 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - 背景：#363 的 canary 连续两次假 DRIFT；admin 直读 `/branches/master/protection` 与
   `ci-required-checks.json` **4 条逐字一致**、仓库无 rulesets，同一 PR 数分钟后自行变 `UNSTABLE`。
 - 收板口径：DONE（#378 已合，trunk 全绿）。
+## #380 DONE — run_events schema DDL 每 db_path 每进程一次（Qoder-CN 会话，2026-12-18）
+
+- **PR**：[#380](https://github.com/Levango7/MAOP/pull/380)；head `4c68006`，base master `3d7d763e`。
+- **内容**：`py/maop/core/run_events.py` 新增 `_ensure_schema(conn, db_path)`——模块级 `_schema_ready` 集合 + 双检锁，以 `db_path` 为键每进程只跑一次 `SCHEMA_DDL`；8 个读写路径（`record_run_event`/`record_run_usage`/`fetch_run_events`/`fetch_recent_runs`/`agent_rollup`/`_select_steps`/`hourly_rollup`/`prune_run_events`）的 `conn.executescript(SCHEMA_DDL)` 改为 `_ensure_schema(conn, db_path)`。run_events 是只增账本，prune 仅删行不删文件，schema 持久于 DB 文件内，逐进程缓存不会失效。`py/tests/test_run_events.py` 新增 `test_schema_ddl_runs_once_per_db_path` 钉死缓存行为。
+- **过程**：取当前 master tarball 到隔离目录施工；推送前逐文件 diff 当前 master 核实仅含本改动。本地 `pytest tests/test_run_events.py` 27 passed，ruff 干净，文件大小门禁 0 oversize。
+- **CI**：必检 4/4 pass（CI scope / Secret Scan / Docs consistency gate / CI merge gate），mss=CLEAN。
+- **合并**：squash `d98ecec9`（2026-12-18）。
