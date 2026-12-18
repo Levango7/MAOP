@@ -134,6 +134,37 @@ def _default_config() -> GuardConfig:
     return GuardConfig(rules=[GuardRule(**r) for r in DEFAULT_RULES])
 
 
+#: Parsed guardrail config cache, keyed by config path. A
+#: ``Guardrail`` is constructed per dispatch and each one
+#: previously re-read and re-parsed ``data/guardrails.json``.
+#: Rules are immutable once loaded (``reset()`` rebinds a fresh
+#: config rather than mutating), so the parsed config is safely
+#: shared and only re-parsed when the file changes (mtime+size).
+_config_cache: dict[str, tuple[float, int, GuardConfig]] = {}
+_config_cache_lock = threading.Lock()
+
+
+def _load_config(path: Path) -> GuardConfig:
+    """Load (and cache) the parsed guardrail config for *path*."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return _default_config()
+    key = str(path)
+    with _config_cache_lock:
+        hit = _config_cache.get(key)
+    if hit is not None and hit[0] == stat.st_mtime and hit[1] == stat.st_size:
+        return hit[2]
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        config = GuardConfig(**raw)
+    except (json.JSONDecodeError, ValueError, TypeError):  # silent-ok: scan-continue — 扫描中数据形状不符预期
+        return _default_config()
+    with _config_cache_lock:
+        _config_cache[key] = (stat.st_mtime, stat.st_size, config)
+    return config
+
+
 # ── Guardrail Engine ─────────────────────────────────────────
 
 class Guardrail:
@@ -166,13 +197,7 @@ class Guardrail:
     # ── persistence ──────────────────────────────────────────
 
     def _load(self) -> GuardConfig:
-        if self._path.exists():
-            try:
-                raw = json.loads(self._path.read_text(encoding="utf-8"))
-                return GuardConfig(**raw)
-            except (json.JSONDecodeError, ValueError, TypeError):  # silent-ok: scan-continue — 扫描中数据形状不符预期
-                pass
-        return _default_config()
+        return _load_config(self._path)
 
     def _save(self) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
@@ -180,6 +205,14 @@ class Guardrail:
             self._config.model_dump_json(indent=2),
             encoding="utf-8",
         )
+        try:
+            stat = self._path.stat()
+        except OSError:
+            return
+        with _config_cache_lock:
+            _config_cache[str(self._path)] = (
+                stat.st_mtime, stat.st_size, self._config,
+            )
 
     # ── check ────────────────────────────────────────────────
 

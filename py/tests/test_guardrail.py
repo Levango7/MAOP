@@ -1,9 +1,11 @@
 """Tests for MAOP.core.guardrail."""
 
+import json
 from pathlib import Path
 
 import pytest
 
+from maop.core.security import guardrail as gr_mod
 from maop.core.security.guardrail import Guardrail
 
 
@@ -71,3 +73,38 @@ class TestGuardrailConfig:
         # After reset, sensitive-patterns should be back
         rule = guardrail.get_config(rule_id="sensitive-patterns")
         assert rule["enabled"] is True
+
+
+class TestGuardrailConfigCache:
+    def test_unchanged_file_shares_parsed_config(
+        self, config_path: Path,
+    ) -> None:
+        """同一文件未变时，复用已解析的 config（缓存命中）。"""
+        gr_mod._config_cache.clear()
+        config_path.write_text(json.dumps({"rules": []}), encoding="utf-8")
+        g1 = Guardrail(config_path)
+        g2 = Guardrail(config_path)
+        assert g1._config is g2._config
+
+    def test_changed_file_reloads_config(self, config_path: Path) -> None:
+        """文件变更（mtime/size 变）后重新解析，不复用旧缓存。"""
+        gr_mod._config_cache.clear()
+        config_path.write_text(json.dumps({
+            "rules": [{"id": "a", "type": "input", "enabled": True,
+                       "limit": 100, "action": "warn"}],
+        }), encoding="utf-8")
+        g1 = Guardrail(config_path)
+        assert len(g1._config.rules) == 1
+
+        # 第二份内容更大（size 变），确保缓存失效。
+        config_path.write_text(json.dumps({
+            "rules": [
+                {"id": "a", "type": "input", "enabled": True,
+                 "limit": 100, "action": "warn"},
+                {"id": "b", "type": "output", "enabled": True,
+                 "limit": 10, "action": "truncate"},
+            ],
+        }), encoding="utf-8")
+        g2 = Guardrail(config_path)
+        assert len(g2._config.rules) == 2
+        gr_mod._config_cache.clear()
