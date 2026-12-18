@@ -21,6 +21,7 @@ import sqlite3
 import threading
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from maop.core.backends.db_utils import get_db_path, get_pool, sqlite_connect
@@ -50,6 +51,26 @@ CREATE INDEX IF NOT EXISTS idx_run_events_timestamp ON run_events(timestamp);
 CREATE INDEX IF NOT EXISTS idx_run_events_kind_timestamp
   ON run_events(kind, timestamp);
 """
+
+#: run_events schema is idempotent DDL (CREATE ... IF NOT EXISTS) that
+#: persists in the DB file. Ensuring it once per db_path per process
+#: removes a redundant executescript on every write/read. The ledger
+#: is never deleted/recreated in-process (prune deletes rows, not the
+#: file), so the cache cannot go stale.
+_schema_ready: set[str] = set()
+_schema_lock = threading.Lock()
+
+
+def _ensure_schema(conn: sqlite3.Connection, db_path: str | Path) -> None:
+    """Run SCHEMA_DDL the first time *db_path* is touched in this process."""
+    key = str(db_path)
+    if key in _schema_ready:
+        return
+    with _schema_lock:
+        if key in _schema_ready:
+            return
+        conn.executescript(SCHEMA_DDL)
+        _schema_ready.add(key)
 
 
 def _now() -> str:
@@ -89,7 +110,7 @@ def record_run_event(
     conn: sqlite3.Connection | None = None
     try:
         conn = pool.acquire()
-        conn.executescript(SCHEMA_DDL)
+        _ensure_schema(conn, db_path)
         last = conn.execute(
             "SELECT COALESCE(MAX(seq), 0) FROM run_events WHERE trace_id = ?",
             (trace_id,),
@@ -143,7 +164,7 @@ def fetch_run_events(trace_id: str, *, limit: int = 500) -> list[dict[str, Any]]
     conn: sqlite3.Connection | None = None
     try:
         conn = pool.acquire()
-        conn.executescript(SCHEMA_DDL)
+        _ensure_schema(conn, db_path)
         rows = conn.execute(
             "SELECT * FROM run_events WHERE trace_id = ? ORDER BY seq LIMIT ?",
             (trace_id, int(limit)),
@@ -164,7 +185,7 @@ def fetch_recent_runs(limit: int = 20) -> list[dict[str, Any]]:
     conn: sqlite3.Connection | None = None
     try:
         conn = pool.acquire()
-        conn.executescript(SCHEMA_DDL)
+        _ensure_schema(conn, db_path)
         traces = conn.execute(
             "SELECT trace_id, MIN(timestamp) AS started_at, MAX(timestamp) AS updated_at"
             " FROM run_events GROUP BY trace_id"
@@ -247,7 +268,7 @@ def record_run_usage(trace_id: str) -> bool:
     conn: sqlite3.Connection | None = None
     try:
         conn = pool.acquire()
-        conn.executescript(SCHEMA_DDL)
+        _ensure_schema(conn, db_path)
         # 查重+聚合+写入在同一事务内完成，防并发重跑双写。
         conn.execute("BEGIN IMMEDIATE")
         if conn.execute(
@@ -334,7 +355,7 @@ def agent_rollup(since: str | None = None) -> list[dict[str, Any]]:
     db_path = get_db_path("run_events", legacy_fallback="maop")
     try:
         with sqlite_connect(db_path) as conn:
-            conn.executescript(SCHEMA_DDL)
+            _ensure_schema(conn, db_path)
             rows = conn.execute(sql, tuple(params)).fetchall()
     except sqlite3.Error as exc:
         logger.warning("[run_events] agent rollup failed: %s", exc)
@@ -386,7 +407,7 @@ def _select_steps(
     db_path = get_db_path("run_events", legacy_fallback="maop")
     try:
         with sqlite_connect(db_path) as conn:
-            conn.executescript(SCHEMA_DDL)
+            _ensure_schema(conn, db_path)
             rows = conn.execute(sql, tuple(params)).fetchall()
     except sqlite3.Error as exc:
         logger.warning("[run_events] step read failed: %s", exc)
@@ -416,7 +437,7 @@ def hourly_rollup(since: str) -> list[dict[str, Any]]:
     db_path = get_db_path("run_events", legacy_fallback="maop")
     try:
         with sqlite_connect(db_path) as conn:
-            conn.executescript(SCHEMA_DDL)
+            _ensure_schema(conn, db_path)
             rows = conn.execute(
                 "SELECT strftime('%Y-%m-%dT%H:00:00', timestamp) AS hour, COUNT(*) AS total,"
                 " SUM(CASE WHEN status = 'ok' THEN 1 ELSE 0 END) AS successes,"
@@ -453,7 +474,7 @@ def prune_run_events(older_than_days: int = DEFAULT_RETENTION_DAYS) -> int:
     db_path = get_db_path("run_events", legacy_fallback="maop")
     try:
         with sqlite_connect(db_path) as conn:
-            conn.executescript(SCHEMA_DDL)
+            _ensure_schema(conn, db_path)
             cursor = conn.execute(
                 "DELETE FROM run_events WHERE timestamp < ?", (cutoff,)
             )
