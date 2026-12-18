@@ -72,3 +72,25 @@ SELECT date(created) AS day, status, COUNT(*) FROM delegation_ledger GROUP BY 1,
 2. 拦截率：多少委托被审批/权限门拦下（当前样本 0，因全部 not_required/approved）。
 3. 成本：多少笔有真实 usage（当前 0，需要接有 usage 出口的 adapter）。
 4. stale 收敛：孤儿 dispatched 的清扫策略（定时清扫 vs 启动对账）。
+
+## 自动生成（2026-12-18：口径固化成一条命令）
+
+上表的统计不再靠手写 SQL：`py/scripts/delegation_scorecard.py` 读同一个
+`delegation_ledger`，按固定口径输出 markdown / JSON。任何人拿到同一个库，
+得到同一个报告。
+
+```bash
+python py/scripts/delegation_scorecard.py                    # 默认库，最近 30 天
+python py/scripts/delegation_scorecard.py --days 7 --json    # 机器可读
+python py/scripts/delegation_scorecard.py --db /path/maop.db --tenant t1
+```
+
+口径（与脚本头部注释同文，改口径必须同时改两边）：
+
+- **失败率** = failed / 终态（completed+failed+canceled）；进行中不进分母，终态为 0 时 n/a。
+- **审批拦截率** = rejected / (approved+rejected)；没有已决审批时 n/a。
+- **人工介入率** = (pending+approved+rejected) / 总委托数。
+- **成本**：priced / unpriced（模型未登记定价）/ usage_missing（无快照）分开计数；
+  **未计价不是 $0**。
+- **孤儿** = status=dispatched 且 updated 超过 timeout+grace（与周期清扫同口径，只统计不清理）。
+
