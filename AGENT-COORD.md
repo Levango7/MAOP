@@ -2899,3 +2899,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **过程**：取当前 master tarball 到隔离目录施工；推送前逐文件 diff 当前 master 核实仅含本改动。本地 `pytest tests/test_run_events.py` 27 passed，ruff 干净，文件大小门禁 0 oversize。
 - **CI**：必检 4/4 pass（CI scope / Secret Scan / Docs consistency gate / CI merge gate），mss=CLEAN。
 - **合并**：squash `d98ecec9`（2026-12-18）。
+## #381 DONE — Guardrail config 解析缓存（Qoder-CN 会话，2026-12-18）
+
+- **PR**：[#381](https://github.com/Levango7/MAOP/pull/381)；head `bf6ea60`，base master `d98ecec9`。
+- **内容**：`py/maop/core/security/guardrail.py` 新增模块级 `_config_cache`（以 config 路径为键、双检锁、按 `mtime+size` 失效）与 `_load_config(path)`；`Guardrail._load` 改用缓存加载，`_save` 写文件后同步刷新缓存。Guardrail 实例仍每 dispatch 新建——限流器/熔断状态语义不变（不共享实例），仅免去每 dispatch 重复读盘+解析 `data/guardrails.json`。`py/tests/test_guardrail.py` 新增 `TestGuardrailConfigCache`（未变文件复用同一解析对象 `is` 恒等、文件变更后重新解析）。
+- **过程**：推送前逐文件 diff 当前 master 核实仅含本改动。本地 `pytest tests/test_guardrail.py tests/test_guardrail_extended.py` 37 passed，ruff 干净。
+- **CI**：必检 4/4 pass（CI scope / Secret Scan / Docs consistency gate / CI merge gate）+ canary；macos pytest 首次 cancelled（runner 取消，无失败 step）重跑转绿。
+- **合并**：squash `e9eaa5d3`（2026-12-18）。
+- **收板口径**：本线动工时未推 CLAIM（隔离施工 + Git Data API 推送），此条为合并后补登记，不覆盖历史行。
