@@ -13,6 +13,9 @@ concurrency:
 
 permissions:
   contents: read
+  # Nightly verdict（T2.3 记账口径）要读本 run 的作业列表（runner/steps）来区分
+  # 「没拿到 runner 被取消」与「真跑过后失败/超时」。只读。
+  actions: read
 
 jobs:
 
@@ -257,4 +260,29 @@ jobs:
           echo "在此之前，required 上下文的实际状态可人工核对："
           gh api "repos/${{ github.repository }}/branches/master/protection" \
             --jq '.required_status_checks.contexts' || true
+
+  # ── Nightly 记账口径（T2.3）：infra 取消 vs 测试真红 ────────────────
+  # 为什么需要：run 级结论里「腿没拿到 runner 被取消」与「测试真失败」都显示为红，
+  # 而 T2.3 的验收是「连续 7 天零假红」。本作业读**本 run 的作业列表**，按
+  # runner/steps 区分三态：
+  #   - 实际执行后失败/超时/取消（有 runner 且有 steps）⇒ FAIL（真红）
+  #   - 从未拿到 runner 就被取消（runner_name/steps 为空）⇒ INFRA-PARTIAL
+  #     （未验证，逐条列出；T2.3 口径下不算测试假红）
+  #   - 全执行且成功 / 按设计跳过 ⇒ PASS
+  # 判定逻辑在 py/scripts/nightly_verdict.py，单测见 py/tests/test_nightly_verdict.py。
+  # 本作业用 `if: always()` + needs 全部主作业：上游红/取消都会照常产出这条结论，
+  # 让 nightly 的红点归因从"看运气读日志"变成一条显式 check。
+  nightly-verdict:
+    name: Nightly verdict (infra vs test)
+    needs: [slow-suite, full-e2e, soak-test, flaky-detection, required-checks-drift]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Classify legs (executed vs never-started)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python py/scripts/nightly_verdict.py --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
 
