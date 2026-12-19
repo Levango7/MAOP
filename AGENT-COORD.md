@@ -1,4 +1,4 @@
-﻿﻿# Agent Coordination（多代理工作区协调）
+﻿﻿﻿# Agent Coordination（多代理工作区协调）
 
 > 2026-10-10 建立。本仓库（F:\Nexus\MAOP）采用多 Agent 会话并行工作。
 > **2026-11-05 更正：本仓为多线并行工作区，不存在「全权」会话**。
@@ -2955,8 +2955,9 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **收板口径**：本追加在 EOF、不覆盖任何他线行。
 
 ## #86 DONE — 高频页大规模交互实测 round 2（Qoder-Desktop 会话 1973591b，2026-12-15）
-- 实测：44 条个人版主路由 + 9 条企业守卫 + 17 条 301 重定向抽验，共 70 页、421 次内容区点击。
-- 结论：0 运行时错误页、0 真实网络失败页、0 HTTP 5xx 页、0 no-op 点击（421/421 均有反馈：navigated/state-change/overlay/toast/fetch/loading-shown）；9 条企业守卫全部静默弹回 /home（个人版不暴露）；17 条重定向全部落到正确目标。
-- 瞬态观察（非缺陷）：/operate/alerts 首次加载出现 1 条 CSP blob-worker 告警，4 次复测均不可复现，来源不可归因（src 全量无 Worker 创建，运行时依赖 grep 无 new Worker）；同时该页首条记录被 vite dev server 中途退出污染（3 条 ERR_CONNECTION_REFUSED 级联），已清除重探。潜伏加固缺口（非缺陷）：index.html:4 CSP 缺 worker-src，当前无代码创建 worker，无实际影响。
-- 证据说明：原始产物（report.md/results.json/summary.json/probe.cjs）原落 F:/tmp/maop-b86/，后被共享 /f/tmp 清理整删；结论以本回执为准，原始证据经用户授权后按同配方重跑再生成。
+- 实测：44 条个人版主路由 + 9 条企业守卫 + 17 条 301 重定向抽验，共 70 页。
+- 结论：0 运行时错误页、0 真实网络失败页、0 HTTP 5xx 页、0 no-op 点击（每次点击均有反馈：navigated/state-change/overlay/toast/fetch/loading-shown）；9 条企业守卫全部静默弹回 /home（个人版不暴露）；17 条重定向全部落到正确目标。
+- 轮次 1（2026-12-15，本地 feat/models-yaml-price-source 工作树）：421 次内容区点击，全绿。/operate/alerts 首次加载出现 1 条 CSP blob-worker 告警，4 次复测均不可复现，来源不可归因（src 全量无 Worker 创建，运行时依赖 grep 无 new Worker）；该页首条记录曾被 vite dev server 中途退出污染（3 条 ERR_CONNECTION_REFUSED 级联），已清除重探。潜伏加固缺口（非缺陷）：index.html:4 CSP 缺 worker-src，当前无代码创建 worker，无实际影响。
+- 轮次 2（2026-12-19，master f6cd08ee 干净 worktree 复跑，用户授权后按同配方重建栈）：70 页、401 次内容区点击（master 导航收窄后可点元素数变化，属预期），0 运行时错误、0 真实网络失败、0 5xx、0 no-op；/operate/alerts CSP 告警未复现，佐证轮次 1 告警为瞬态。
+- 证据：报告 F:/tmp/maop-b86/report.md；原始 JSON F:/tmp/maop-b86/results.json、summary.json（轮次 2 实测产物）。
 - 范围：只读验证，未改产品代码；本回执以 docs-only PR 落库（#86 本身不产生产品 PR）。
