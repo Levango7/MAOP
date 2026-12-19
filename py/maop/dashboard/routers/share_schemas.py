@@ -30,6 +30,8 @@ class ShareSummary(BaseModel):
     verify_status: str = ""
     verify_summary: str = ""
     cost: dict[str, Any] = Field(default_factory=dict)
+    # 整单总量（D3 读侧）：与 run_service._summarize 的 usage 键同形。
+    usage: dict[str, Any] = Field(default_factory=dict)
 
 
 class ShareCreatedEnvelope(BaseModel):

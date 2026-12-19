@@ -23,6 +23,7 @@ def _summarize(trace_id: str, events: list[dict[str, Any]]) -> dict[str, Any]:
     plan = next((e for e in events if e["kind"] == "run.plan"), None)
     verify = next((e for e in reversed([e for e in events if e["kind"] == "run.verify"])), None)
     cost = next((e for e in reversed([e for e in events if e["kind"] == "run.cost"])), None)
+    usage = next((e for e in reversed([e for e in events if e["kind"] == "run.usage"])), None)
     steps = [e for e in events if e["kind"] == "run.step"]
     actor = finished or plan or (steps[-1] if steps else None) or {}
     return {
@@ -39,6 +40,10 @@ def _summarize(trace_id: str, events: list[dict[str, Any]]) -> dict[str, Any]:
         "verify_status": (verify or {}).get("status", ""),
         "verify_summary": str((verify or {}).get("payload", {}).get("summary", "")),
         "cost": (cost or {}).get("payload", {}),
+        # 整单总量（D3 读侧）：来自 record_run_usage 落链的 run.usage 行
+        # （整单 run.cost 求和 + 实测/估算口径标注）。无 run.usage 时回落
+        # 空 dict，与 cost 的回落路径同形。
+        "usage": (usage or {}).get("payload", {}),
     }
 
 
