@@ -1,4 +1,4 @@
-﻿# Agent Coordination（多代理工作区协调）
+﻿﻿# Agent Coordination（多代理工作区协调）
 
 > 2026-10-10 建立。本仓库（F:\Nexus\MAOP）采用多 Agent 会话并行工作。
 > **2026-11-05 更正：本仓为多线并行工作区，不存在「全权」会话**。
@@ -2946,3 +2946,17 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - 新增 3 笔真实 opencode 只读委托：`24f1f0e3` completed（2m10s）、`4a2dc56a` failed（300s 超时，
   adapter 侧）、`4e905f44` completed。账本累计 12 笔（completed 5 / failed 7，治理逻辑失败 0、孤儿 0）；
   `docs/audits/dogfood-scorecard.md` 已更新（commit `84f5e8c8`，随 9401ed27 docs-only 轮 success）。
+
+## #86 CLAIM — 高频页大规模交互实测 round 2（Qoder-Desktop 会话 1973591b，2026-12-15）
+
+- **承接**：批 8 交互级抽查遗留（ZCode 线 11-16 抽查轮 1：16 高频页点击级 probe）+ 用户「86 你自己 大规模测试一下呢？」。
+- **做法**：复刻批 5 隔离栈配方（独立实例：后端 :9079 + vite :5174 + MAOP_MULTIMODAL_PROVIDER=hash + 空库）→ 全量 44 条个人版主路由 + 9 条企业守卫路由 + 17 条 301 重定向抽验，逐页点击级 probe（pending/idle 双相 + 按钮禁用态/加载态/滚动/拖拽/反馈录制）→ 报告与原始 JSON 落 F:/tmp/maop-b86/。
+- **范围**：只读验证、不改产品代码；发现真缺口经分诊后另开修复 PR（事前再落板）。
+- **收板口径**：本追加在 EOF、不覆盖任何他线行。
+
+## #86 DONE — 高频页大规模交互实测 round 2（Qoder-Desktop 会话 1973591b，2026-12-15）
+- 实测：44 条个人版主路由 + 9 条企业守卫 + 17 条 301 重定向抽验，共 70 页、421 次内容区点击。
+- 结论：0 运行时错误页、0 真实网络失败页、0 HTTP 5xx 页、0 no-op 点击（421/421 均有反馈：navigated/state-change/overlay/toast/fetch/loading-shown）；9 条企业守卫全部静默弹回 /home（个人版不暴露）；17 条重定向全部落到正确目标。
+- 瞬态观察（非缺陷）：/operate/alerts 首次加载出现 1 条 CSP blob-worker 告警，4 次复测均不可复现，来源不可归因（src 全量无 Worker 创建，运行时依赖 grep 无 new Worker）；同时该页首条记录被 vite dev server 中途退出污染（3 条 ERR_CONNECTION_REFUSED 级联），已清除重探。潜伏加固缺口（非缺陷）：index.html:4 CSP 缺 worker-src，当前无代码创建 worker，无实际影响。
+- 证据说明：原始产物（report.md/results.json/summary.json/probe.cjs）原落 F:/tmp/maop-b86/，后被共享 /f/tmp 清理整删；结论以本回执为准，原始证据经用户授权后按同配方重跑再生成。
+- 范围：只读验证，未改产品代码；本回执以 docs-only PR 落库（#86 本身不产生产品 PR）。
