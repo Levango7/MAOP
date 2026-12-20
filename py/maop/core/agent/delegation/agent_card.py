@@ -21,10 +21,11 @@ from pydantic import BaseModel, Field
 class SubagentCard(BaseModel):
     """一个 subagent 的能力声明。
 
-    ``capabilities``（能做什么：codegen/search/review）与 ``scopes``（允许什么
-    权限：read/write/exec/network）是两回事——前者是能力标签，后者是治理层的
-    **权限边界**。委托声明的 scopes 必须是这里的子集，否则拒绝（切片8 强制语义）。
-    未声明 scopes 时保守默认 ``["read"]``（只读），写/执行需显式声明。
+    ``capabilities``（能做什么：codegen/search/review）与 ``scopes``（请求
+    权限声明：read/write/exec/network）是两回事：前者是能力标签，后者是
+    **准入声明**。委托的 requested scopes 必须是这里的子集，否则在准入时拒绝；
+    该子集校验**不构成运行时权限**，不会限制外部 CLI 实际可做的文件/网络操作。
+    未声明 scopes 时默认 ``["read"]``，同样只作准入声明，不是只读沙箱。
     """
 
     id: str
@@ -83,7 +84,7 @@ def load_agent_cards(agents_yaml_path: str) -> dict[str, AgentCard]:
             subagents = [SubagentCard(
                 id="default",
                 capabilities=list(cfg.get("capabilities", [])),
-                scopes=["read"],  # 未声明 scopes 的应用保守只读
+                scopes=["read"],  # 未声明 scopes 的应用只作 ["read"] 准入声明（非只读沙箱）
                 free=True,
             )]
         cards[name] = AgentCard(

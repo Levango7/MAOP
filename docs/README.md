@@ -30,6 +30,8 @@
 | [设计规范](./DESIGN_RULES.md) | Dashboard 权威设计规范 — 色彩体系、组件契约、交互模式 |
 | [v6 产品蓝图](./product-v6-blueprint.md) | Run-first 定位、首公里契约、目标 IA、架构收敛与 M0–M3 里程碑（2026-10-20） |
 | [产品整合方案](./product-consolidation.md) | 产品定位（外部 CLI agent 的编排与治理层）+ 资产盘点 + 留/删/补/改处置台账与执行顺序 |
+| [委托 scopes 语义](./delegation-scope-semantics.md) | 当前 scopes 只是请求声明与准入子集校验，不是运行时权限（2026-12-20） |
+| [RBAC 有效角色](./rbac-effective-roles.md) | 有效角色 = 凭证基础角色 ∪ RBAC grants；撤 grant 不收回基础角色（2026-12-20） |
 | [产品设计 RFC-001](./product-design-rfc-001.md) | MAOP 控制台从"功能仓库"到"工作台"的产品设计演进方案（A/B/C 三迭代已实施，见文末实施结果） |
 | [接口盘点报告](./_盘点_MAOP_OpsMesh_Interaction.md) | MAOP × OpsMesh × Interaction 三项目接口盘点，含 API 端点/鉴权/事件总线 |
 | [架构决策记录](./adr/README.md) | ADR 001–021，含双版架构、HA 设计、Python 主引擎、安全加固等关键决策 |

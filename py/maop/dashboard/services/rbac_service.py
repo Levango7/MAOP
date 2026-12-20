@@ -51,6 +51,44 @@ def get_rbac_manager() -> Any:
     return _rbac_manager
 
 
+def effective_roles_with_rbac(
+    user_id: str,
+    tenant_id: str = "",
+    base_roles: list[str] | None = None,
+) -> list[str]:
+    """Additive union of credential base roles and RBACManager grants.
+
+    ``users.roles``/JWT roles stay the base (credential) authority. RBACManager
+    grants add roles on top; revoking an RBAC grant never removes a credential
+    base role. The returned list is what ``require_admin`` and other
+    ``request.state.auth_roles`` consumers see.
+
+    Enterprise RBAC disabled/absent → return base roles unchanged (personal
+    edition must not import ``maop.enterprise``).
+    """
+    merged: list[str] = []
+    for raw in base_roles or []:
+        value = str(getattr(raw, "value", raw))
+        if value and value not in merged:
+            merged.append(value)
+    if not user_id or user_id == "anonymous":
+        return merged
+    from maop.config.edition import FeatureFlag, has_feature
+
+    if not has_feature(FeatureFlag.RBAC):
+        return merged
+    try:
+        mgr = get_rbac_manager()
+        granted = mgr.user_roles(user_id, tenant_id)
+    except ImportError:
+        return merged
+    for role in granted:
+        value = str(getattr(role, "value", role))
+        if value not in merged:
+            merged.append(value)
+    return merged
+
+
 # ════════════════════════════════════════════════════════════════════
 # Permission & Approval operations
 # ════════════════════════════════════════════════════════════════════

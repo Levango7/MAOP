@@ -220,12 +220,16 @@ MAOP 是**外部 CLI agent 的编排与治理层**（ADR-031）：不提供 agen
 ### 5.1 核心概念
 
 - **委托规格（DelegationSpec）**：delegator / delegatee（应用 + subagent）/ task /
-  scopes（权限声明）/ approval_required / dag_id + node_id / idempotency_key。
-- **审批**：scopes 为空 ⇒ 默认进入 `pending_approval`（不执行）；显式 `approval_required`
+  scopes（请求权限声明，仅准入）/ approval_required / dag_id + node_id / idempotency_key。
+- **审批**：请求 scopes 为空 ⇒ 默认进入 `pending_approval`（不执行）；显式 `approval_required`
   强制审批。仅 pending 可批准/拒绝（事务化 CAS：并发批准唯一赢家执行，败者 409）。
 - **委托链**：每笔委托登记 delegator/delegatee/scopes/审批状态/产物 hash + 归属/parent 链，
   可沿 parent 回溯完整授权路径（跨租户在边界截断）。
 - **多步 DAG**：多个委托节点 + depends_on 拓扑执行；整链审批；DAG 级幂等键。
+
+> **scopes 当前语义**：它只表示“请求声明”，在准入时与 AgentCard 的允许声明做子集校验；
+> **不是运行时权限**，不会限制外部 CLI 的文件写入、网络、命令或凭据访问。
+> 见 [委托 scopes 语义](./delegation-scope-semantics.md)。
 
 ### 5.2 HTTP API（`/api/engine`，需 admin 角色）
 
@@ -237,7 +241,7 @@ MAOP 是**外部 CLI agent 的编排与治理层**（ADR-031）：不提供 agen
 | GET | `/delegations/{id}` | 详情 + root→leaf 授权链 + `cost_usd` 现算 |
 | POST | `/delegate/{id}/approve` | 批准并执行（仅 pending；并发 CAS） |
 | POST | `/delegate/{id}/reject` | 拒绝（终态，不执行） |
-| POST | `/delegate/{id}/cancel` | 取消执行中委托（仅 dispatched；CAS，2026-12-15） |
+| POST | `/delegate/{id}/cancel` | 取消执行中委托（仅 dispatched；本进程会取消任务并清理进程树；跨 worker 仅改账本，`cancel_signal=false`） |
 | POST | `/delegate-dag` | 提交多步 DAG（`idempotency_key` 可选） |
 | POST | `/delegate-dag/{dag_id}/approve` | 整链审批 + 拓扑执行 |
 | GET | `/delegate-dags/{dag_id}` | DAG 全部节点状态 |

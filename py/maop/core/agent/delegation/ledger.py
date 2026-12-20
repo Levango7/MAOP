@@ -13,12 +13,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
 
 from maop.core.agent.delegation.spec import DelegationSpec
 from maop.core.backends.db_utils import sqlite_connect
+
+logger = logging.getLogger(__name__)
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS delegation_ledger (
@@ -94,6 +98,40 @@ class DelegationLedger:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decided_at TEXT DEFAULT ''")
             if "decision_reason" not in existing:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decision_reason TEXT DEFAULT ''")
+            # DB 级幂等：并发 check-then-insert 也只有一个赢家（tenant 内）。
+            # 旧库若已有重复键，索引建不起来；记 warning 而不改历史数据。
+            try:
+                conn.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_delegation_idempotency "
+                    "ON delegation_ledger (tenant_id, idempotency_key) "
+                    "WHERE idempotency_key IS NOT NULL AND idempotency_key != ''"
+                )
+            except sqlite3.IntegrityError:
+                logger.warning(
+                    "[delegation] duplicate idempotency keys block unique index; "
+                    "clean delegation_ledger before relying on DB-level idempotency"
+                )
+
+    def _insert_row(
+        self, conn: Any, spec: DelegationSpec, *, status: str,
+        tenant_id: str, requested_by: str,
+    ) -> None:
+        approval_state = "pending" if spec.requires_approval() else "not_required"
+        conn.execute(
+            "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
+            "delegator, delegatee_app, delegatee_subagent, task, scopes, "
+            "approval_state, status, artifact_id, artifact_owner, trace_id, "
+            "timeout, depends_on, workdir, dag_id, node_id, idempotency_key, tenant_id, "
+            "requested_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                spec.delegation_id, spec.parent_delegation_id, spec.delegator,
+                spec.delegatee_app, spec.delegatee_subagent, spec.task,
+                json.dumps(spec.scopes), approval_state, status, "", "",
+                spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
+                spec.workdir, spec.dag_id, spec.node_id, spec.idempotency_key,
+                tenant_id, requested_by,
+            ),
+        )
 
     def record(
         self, spec: DelegationSpec, *, status: str = "compiled",
@@ -104,24 +142,60 @@ class DelegationLedger:
         ``tenant_id`` 由调用方从认证上下文传入（空串 = 个人版单租户）。
         ``requested_by`` 是提交委托的认证主体（来自 request.state，不是 body）。
         """
-        approval_state = "pending" if spec.requires_approval() else "not_required"
         with self._lock, self._conn() as conn:
-            conn.execute(
-                "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
-                "delegator, delegatee_app, delegatee_subagent, task, scopes, "
-                "approval_state, status, artifact_id, artifact_owner, trace_id, "
-                "timeout, depends_on, workdir, dag_id, node_id, idempotency_key, tenant_id, "
-                "requested_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    spec.delegation_id, spec.parent_delegation_id, spec.delegator,
-                    spec.delegatee_app, spec.delegatee_subagent, spec.task,
-                    json.dumps(spec.scopes), approval_state, status, "", "",
-                    spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
-                    spec.workdir, spec.dag_id, spec.node_id, spec.idempotency_key,
-                    tenant_id, requested_by,
-                ),
+            self._insert_row(
+                conn, spec, status=status, tenant_id=tenant_id,
+                requested_by=requested_by,
             )
         return spec.delegation_id
+
+    def record_or_get(
+        self, spec: DelegationSpec, *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
+    ) -> tuple[bool, dict | None]:
+        """原子登记；唯一键冲突时返回已存在行（并发安全）。"""
+        try:
+            self.record(spec, status=status, tenant_id=tenant_id, requested_by=requested_by)
+        except sqlite3.IntegrityError:
+            if not spec.idempotency_key:
+                raise
+            existing = self.find_by_idempotency_key(spec.idempotency_key, tenant_id)
+            if existing is None:
+                raise
+            return False, existing
+        return True, None
+
+    def record_many(
+        self, specs: list[DelegationSpec], *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
+    ) -> list[str]:
+        """一个事务登记整条 DAG；任一插入失败则全部回滚。"""
+        with self._lock, self._conn() as conn:
+            for spec in specs:
+                self._insert_row(
+                    conn, spec, status=status, tenant_id=tenant_id,
+                    requested_by=requested_by,
+                )
+        return [spec.delegation_id for spec in specs]
+
+    def record_many_or_get(
+        self, specs: list[DelegationSpec], *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
+    ) -> tuple[bool, dict | None]:
+        """整链原子登记；首节点唯一键冲突时返回已有行。"""
+        try:
+            self.record_many(
+                specs, status=status, tenant_id=tenant_id, requested_by=requested_by
+            )
+        except sqlite3.IntegrityError:
+            key = next((s.idempotency_key for s in specs if s.idempotency_key), "")
+            if not key:
+                raise
+            existing = self.find_by_idempotency_key(key, tenant_id)
+            if existing is None:
+                raise
+            return False, existing
+        return True, None
 
     def find_by_idempotency_key(self, key: str, tenant_id: str | None = None) -> dict | None:
         """按幂等键查已有委托（空键返回 None，不参与幂等）。

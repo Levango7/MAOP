@@ -50,6 +50,38 @@ def spec_from_row(row: dict[str, Any]) -> Any:
     )
 
 
+def validate_delegatee(spec: Any) -> None:
+    """AgentCard 能力校验 + scopes 准入子集校验（不构成运行时权限）。"""
+    from fastapi import HTTPException
+
+    from maop.core.agent.delegation.agent_card import load_agent_cards
+    from maop.core.backends.db_utils import find_project_root
+
+    cards = load_agent_cards(str(find_project_root() / "config" / "agents.yaml"))
+    card = cards.get(spec.delegatee_app)
+    if card is None:
+        raise HTTPException(status_code=400, detail=f"unknown delegatee_app: {spec.delegatee_app}")
+    subagent = card.find_subagent(spec.delegatee_subagent)
+    if subagent is None:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unknown subagent '{spec.delegatee_subagent}' in app {spec.delegatee_app}",
+        )
+    if not subagent.healthy:
+        raise HTTPException(status_code=409, detail=f"subagent '{subagent.id}' is unhealthy")
+    # scope 准入校验：请求 scopes 必须是 subagent 声明范围的子集，超出即拒绝。
+    # 这只校验「声明」，不构成运行时权限（外部 CLI 仍以宿主权限执行）。
+    unauthorized = [s for s in spec.scopes if s not in subagent.scopes]
+    if unauthorized:
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"scopes {unauthorized} not permitted for subagent '{subagent.id}' "
+                f"(allowed: {subagent.scopes})"
+            ),
+        )
+
+
 def emit_delegation_event(
     spec: Any,
     kind: str,
@@ -77,4 +109,4 @@ def emit_delegation_event(
     )
 
 
-__all__ = ["emit_delegation_event", "request_actor", "spec_from_row"]
+__all__ = ["emit_delegation_event", "request_actor", "spec_from_row", "validate_delegatee"]

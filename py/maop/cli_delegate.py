@@ -2,7 +2,7 @@
 
 对接 /api/engine 的委托规格 / 审批 / 委托链 / 多步 DAG 端点（切片 1-11）。
 本模块只做 HTTP 调用与输出格式化，**不改任何治理语义**：审批状态机
-（只 pending 可批）、scope 强制、幂等键、编队健康校验全部由服务端裁决。
+（只 pending 可批）、scope 准入校验、幂等键、编队健康校验全部由服务端裁决。
 
 为什么需要它：十一个切片交付的治理能力此前只有 HTTP API + dashboard 可达，
 终端里想提交一笔委托必须手写 curl；本地 agent（kilo/codebuddy 等 delegator）
@@ -428,7 +428,7 @@ def cmd_delegate(argv: list[str]) -> None:
     p_submit.add_argument("--subagent", default="", help="目标 subagent（空 = 应用默认执行面）")
     p_submit.add_argument("--task", default="", help="任务文本（可含模板变量）")
     p_submit.add_argument(
-        "--scopes", default="", help="权限声明，逗号分隔（如 read,write；空 = 待审批）"
+        "--scopes", default="", help="请求权限声明（仅准入，不限制实际执行），逗号分隔；空 = 待审批"
     )
     p_submit.add_argument("--approval", action="store_true", help="即使声明了 scopes 也强制人工审批")
     p_submit.add_argument("--timeout", type=int, default=300, help="执行超时秒数（默认 300）")

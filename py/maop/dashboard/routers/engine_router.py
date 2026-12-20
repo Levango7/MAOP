@@ -32,6 +32,10 @@ from maop.dashboard.services.delegation_governance import (
     request_actor,
     spec_from_row,
 )
+from maop.dashboard.services.delegation_governance import (
+    validate_delegatee as _validate_delegatee,
+)
+from maop.dashboard.services.delegation_runtime import active_delegation, request_cancel
 
 # 账本构造与租户解析抽到 services（2026-12-15）：路由与 server 生命周期（启动对账 / stale 清扫）共用同一构造口径。alias 保持既有调用点不变。
 from maop.dashboard.services.delegation_store import (
@@ -254,7 +258,7 @@ class DelegateRequest(BaseModel):
     delegatee_app: str = Field(..., max_length=100)
     delegatee_subagent: str = Field(default="", max_length=100)
     task: str = Field(default="")
-    scopes: list[str] = Field(default_factory=list)
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check only (not runtime permissions)")
     approval_required: bool = False
     timeout: int = Field(default=300, ge=1)
     depends_on: list[str] = Field(default_factory=list)
@@ -327,7 +331,7 @@ class DelegationDAGNode(BaseModel):
     delegatee_app: str = Field(..., max_length=100)
     delegatee_subagent: str = Field(default="", max_length=100)
     task: str = ""
-    scopes: list[str] = Field(default_factory=list)
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check only (not runtime permissions)")
     depends_on: list[str] = Field(default_factory=list)
     timeout: int = Field(default=300, ge=1)
 
@@ -354,36 +358,6 @@ class DelegationDAGResponse(BaseModel):
     nodes: list[DelegationRow] = Field(default_factory=list)
 
 
-def _validate_delegatee(spec: Any) -> None:
-    """Agent Card 能力校验：目标应用与 subagent 必须存在且健康。"""
-    from maop.core.agent.delegation.agent_card import load_agent_cards
-    from maop.core.backends.db_utils import find_project_root
-
-    cards = load_agent_cards(str(find_project_root() / "config" / "agents.yaml"))
-    card = cards.get(spec.delegatee_app)
-    if card is None:
-        raise HTTPException(status_code=400, detail=f"unknown delegatee_app: {spec.delegatee_app}")
-    subagent = card.find_subagent(spec.delegatee_subagent)
-    if subagent is None:
-        raise HTTPException(
-            status_code=400,
-            detail=f"unknown subagent '{spec.delegatee_subagent}' in app {spec.delegatee_app}",
-        )
-    if not subagent.healthy:
-        raise HTTPException(status_code=409, detail=f"subagent '{subagent.id}' is unhealthy")
-    # scope 强制语义（切片8）：委托声明的 scopes 必须是 subagent 可授权范围的子集，
-    # 超出即拒绝——治理层从「记录声明」变成「强制约束」。空 scopes 恒通过（审批场景）。
-    unauthorized = [s for s in spec.scopes if s not in subagent.scopes]
-    if unauthorized:
-        raise HTTPException(
-            status_code=403,
-            detail=(
-                f"scopes {unauthorized} not permitted for subagent '{subagent.id}' "
-                f"(allowed: {subagent.scopes})"
-            ),
-        )
-
-
 async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
     """把批准的委托规格交给目标应用运行时执行，并登记委托链与产物归属。"""
     from maop.dashboard.services.execution_service import _default_step_executor
@@ -398,32 +372,33 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
         timeout=spec.timeout,
         depends_on=list(spec.depends_on),
     )
-    ledger.mark_status(spec.delegation_id, "dispatched")
-    _emit(spec, "dispatched")
-    result = await engine.run(
-        steps=[step], context={}, workdir=spec.workdir,
-        trace_id=spec.trace_id or spec.delegation_id,
-    )
-    step_result = result.steps[0]
-    output = step_result.output or step_result.error or ""
-    # usage 快照带 model 上下文（C 成本换算按模型定价；未登记模型 ⇒ 未计价）。
-    # usage 为空时 payload 保持空（不落「只有 model 没有 token」的空快照）。
-    usage_payload: dict[str, Any] = dict(getattr(result, "usage", None) or {})
-    if usage_payload and getattr(result, "model", None):
-        usage_payload["model"] = result.model
-    ledger.mark_status(
-        spec.delegation_id,
-        "completed" if result.success else "failed",
-        artifact_output=output,
-        artifact_owner=spec.delegatee_app,
-        usage=usage_payload or None,
-    )
-    _emit(spec, "artifact_recorded")
-    return {
-        "status": "ok" if result.success else "error",
-        "delegation_id": spec.delegation_id,
-        "result": result.model_dump(),
-    }
+    async with active_delegation(spec.delegation_id):
+        ledger.mark_status(spec.delegation_id, "dispatched")
+        _emit(spec, "dispatched")
+        result = await engine.run(
+            steps=[step], context={}, workdir=spec.workdir,
+            trace_id=spec.trace_id or spec.delegation_id,
+        )
+        step_result = result.steps[0]
+        output = step_result.output or step_result.error or ""
+        # usage 快照带 model 上下文（C 成本换算按模型定价；未登记模型 ⇒ 未计价）。
+        # usage 为空时 payload 保持空（不落「只有 model 没有 token」的空快照）。
+        usage_payload: dict[str, Any] = dict(getattr(result, "usage", None) or {})
+        if usage_payload and getattr(result, "model", None):
+            usage_payload["model"] = result.model
+        ledger.mark_status(
+            spec.delegation_id,
+            "completed" if result.success else "failed",
+            artifact_output=output,
+            artifact_owner=spec.delegatee_app,
+            usage=usage_payload or None,
+        )
+        _emit(spec, "artifact_recorded")
+        return {
+            "status": "ok" if result.success else "error",
+            "delegation_id": spec.delegation_id,
+            "result": result.model_dump(),
+        }
 
 
 @router.post("/delegate")
@@ -431,7 +406,7 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
 async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any]:
     """编译委托规格：权限/审批前置，批准后交给目标应用运行时执行。
 
-    scopes 为空表示「未声明权限范围」——跨应用委托默认需审批
+    请求 scopes 为空表示「未声明请求权限范围」——跨应用委托默认需审批
     （pending_approval，不执行）；审批通过走 /delegate/{id}/approve。
     """
     require_admin(request)
@@ -455,7 +430,15 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
             }
     spec = DelegationSpec(**body.model_dump())
     _validate_delegatee(spec)
-    ledger.record(spec, tenant_id=tenant_id, requested_by=request_actor(request))
+    created, duplicate = ledger.record_or_get(
+        spec, tenant_id=tenant_id, requested_by=request_actor(request)
+    )
+    if not created:
+        return {
+            "status": "duplicate",
+            "delegation_id": duplicate["delegation_id"],
+            "detail": "idempotent replay: same idempotency_key already exists",
+        }
     _emit(spec, "spec_compiled")
     if spec.requires_approval():
         _emit(spec, "approval_required")
@@ -542,7 +525,7 @@ async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str,
 
     孤儿 dispatched（执行器死亡）的人工兜底：只有 ``dispatched`` 可取消，
     completed/failed/canceled（终态）与 pending_approval（走 reject）一律 409。
-    取消会清空 idempotency_key——同键重试不再被 duplicate 永久阻塞。
+    取消会清空 idempotency_key；本进程会 task.cancel() 让 driver 清理进程树，跨 worker 仅改账本（cancel_signal=false）。
     """
     require_admin(request)
     ledger = _get_ledger()
@@ -554,9 +537,9 @@ async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str,
             status_code=409,
             detail=f"delegation cannot be canceled (status={row['status']})",
         )
-    spec = spec_from_row(row)
-    _emit(spec, "canceled", {"actor": request_actor(request)})
-    return {"status": "canceled", "delegation_id": delegation_id}
+    signaled = request_cancel(delegation_id)
+    _emit(spec_from_row(row), "canceled", {"actor": request_actor(request), "cancel_signal": signaled})
+    return {"status": "canceled", "delegation_id": delegation_id, "cancel_signal": signaled}
 
 
 # ── 多步委托 DAG（切片6：多个委托节点 + depends_on + 整链审批 + 拓扑执行）──
@@ -663,12 +646,17 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
     # 键存**首节点**的 idempotency_key 列（该列本就存在，一行一键、无冲突）。
     if body.idempotency_key:
         existing = ledger.find_by_idempotency_key(body.idempotency_key, tenant_id)
-        if existing is not None and existing.get("dag_id"):
-            return {
-                "status": "duplicate",
-                "dag_id": existing["dag_id"],
-                "detail": "idempotent replay: same DAG idempotency_key already exists",
-            }
+        if existing is not None:
+            if existing.get("dag_id"):
+                return {
+                    "status": "duplicate",
+                    "dag_id": existing["dag_id"],
+                    "detail": "idempotent replay: same DAG idempotency_key already exists",
+                }
+            raise HTTPException(
+                status_code=409,
+                detail="idempotency_key already used by a single delegation",
+            )
     specs = []
     for idx, n in enumerate(body.nodes):
         spec = DelegationSpec(
@@ -686,9 +674,23 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
             idempotency_key=(body.idempotency_key if idx == 0 else ""),
         )
         _validate_delegatee(spec)
-        ledger.record(spec, tenant_id=tenant_id, requested_by=request_actor(request))
-        _emit(spec, "spec_compiled")
         specs.append(spec)
+    created, duplicate = ledger.record_many_or_get(
+        specs, tenant_id=tenant_id, requested_by=request_actor(request)
+    )
+    if not created and duplicate is not None:
+        if duplicate.get("dag_id"):
+            return {
+                "status": "duplicate",
+                "dag_id": duplicate["dag_id"],
+                "detail": "idempotent replay: same DAG idempotency_key already exists",
+            }
+        raise HTTPException(
+            status_code=409,
+            detail="idempotency_key already used by a single delegation",
+        )
+    for spec in specs:
+        _emit(spec, "spec_compiled")
 
     if any(s.requires_approval() for s in specs):
         for s in specs:

@@ -1,12 +1,12 @@
 """DelegationSpec — 委托规格（治理控制平面的唯一产物）。
 
 MAOP 的角色是「编译规格、审批、追溯」，不是「执行工具」。DelegationSpec 是
-控制平面编译出的结构化委托：谁（delegator）以什么权限（scopes）委托谁
+控制平面编译出的结构化委托：谁（delegator）请求什么权限（requested scopes）委托谁
 （delegatee_app + delegatee_subagent）做什么事（task），需要审批时先过
 human_proxy 审批流，批准后才把规格交给目标应用的运行时（CLI/IPC/API）。
 
 与 WorkflowStep 的区别：WorkflowStep 是「执行指令」（agent/task/depends_on），
-DelegationSpec 是「治理规格」——多了 delegator（来源应用）、scopes（权限声明）、
+DelegationSpec 是「治理规格」——多了 delegator（来源应用）、scopes（请求权限声明，仅准入）、
 approval_required（审批门）、parent_delegation_id（委托链父节点）四个治理字段。
 """
 
@@ -25,7 +25,8 @@ class DelegationSpec(BaseModel):
     delegatee_app: str = ""      # 目标分布式应用（kilo/cline/opencode/...）
     delegatee_subagent: str = ""  # 目标 subagent（空 = 应用默认执行面）
     task: str = ""
-    scopes: list[str] = Field(default_factory=list)  # 权限声明（delegator 声明允许的权限范围）
+    # 请求权限声明：只在准入时与 AgentCard 做子集校验；不构成运行时文件/网络权限。
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check only (not runtime permissions)")
     approval_required: bool = False  # 需要 human_proxy 审批后才可派发
     timeout: int = Field(default=300, ge=1)
     depends_on: list[str] = Field(default_factory=list)
@@ -42,9 +43,9 @@ class DelegationSpec(BaseModel):
     def requires_approval(self) -> bool:
         """是否需要 human_proxy 审批（显式声明或 scopes 为空时的保守默认）。
 
-        scopes 为空表示「未声明权限范围」——跨应用委托在未声明权限时
-        默认需要审批（防止无授权的跨应用执行）；声明了 scopes 且未显式
-        要求审批的，按 scopes 判定（有授权即可直接派发）。
+        请求 scopes 为空表示「未声明请求权限范围」——跨应用委托默认需要审批；
+        声明了请求 scopes 且未显式要求审批的直接派发（仍只是准入声明，
+        不代表外部 CLI 被限制在该范围内执行）。
         """
         return self.approval_required or not self.scopes
 

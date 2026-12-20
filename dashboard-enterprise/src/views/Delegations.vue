@@ -54,6 +54,9 @@
                 />
               </label>
             </div>
+            <p class="dag-form__hint muted" role="note">
+              {{ t('view.delegations.create.scopesHint') }}
+            </p>
             <div
               v-for="(node, i) in dagForm.nodes"
               :key="i"
@@ -665,6 +668,7 @@ onMounted(() => {
 
 /* DAG create panel */
 .dag-form__meta { display: flex; gap: var(--sp-4); margin-bottom: var(--sp-4); flex-wrap: wrap; }
+.dag-form__hint { margin: 0 0 var(--sp-3); font-size: var(--fs-xs); }
 .dag-form__label {
   display: flex; flex-direction: column; gap: var(--sp-1);
   font-size: var(--fs-xs); color: var(--text-muted); flex: 1; min-width: 220px;

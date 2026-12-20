@@ -250,8 +250,10 @@ pytest py/tests
 
 ## 治理层委托（`maop delegate`）
 
-MAOP 作为治理层（Queen 控制平面，不执行）：每笔委托有 scopes 权限声明、可选
-人工审批、产物归属与 root→leaf 授权链，全部落本地账本可追溯。
+MAOP 作为治理层（Queen 控制平面，不执行）：每笔委托有 **请求权限声明**
+（`scopes`，仅做准入子集校验，**不构成运行时权限**）、可选人工审批、产物归属
+与 root→leaf 授权链，全部落本地账本可追溯。详见
+[委托 scopes 语义](./docs/delegation-scope-semantics.md)。
 
 ```bash
 maop delegate submit --app kilo --task "fix the bug" --scopes read,write
