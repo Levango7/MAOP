@@ -2961,3 +2961,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - 轮次 2（2026-12-19，master f6cd08ee 干净 worktree 复跑，用户授权后按同配方重建栈）：70 页、401 次内容区点击（master 导航收窄后可点元素数变化，属预期），0 运行时错误、0 真实网络失败、0 5xx、0 no-op；/operate/alerts CSP 告警未复现，佐证轮次 1 告警为瞬态。
 - 证据：报告 F:/tmp/maop-b86/report.md；原始 JSON F:/tmp/maop-b86/results.json、summary.json（轮次 2 实测产物）。
 - 范围：只读验证，未改产品代码；本回执以 docs-only PR 落库（#86 本身不产生产品 PR）。
+
+## #386 DONE — run detail 暴露整单 usage 总量（D3 读侧汇总）（Qoder-CN 会话，2026-12-20）
+
+- **PR**：[#386](https://github.com/Levango7/MAOP/pull/386)；head `a07cad6`，base master `4ff549ae`。
+- **内容**：`py/maop/dashboard/services/run_service.py` `_summarize` 新增读 `run.usage` 行（最后一条）→ `usage` 键，整单总量（`record_run_usage` 已按 `run.cost` 求和落链，键含 `cost_usd`/`tokens_in`/`tokens_out`/`cost_events`/`source`）；无 `run.usage` 时回落空 dict，与 `cost` 回落路径同形。`cost` 仍是最后一个 `run.cost`（单节点明细，向后兼容不变）。`py/maop/dashboard/routers/share_schemas.py` `ShareSummary` 增 `usage` 字段（`/api/share/{token}` 与 `_summarize` 键同形）。`py/tests/test_run_service.py` 新增 3 条（usage 取整单总量且 cost 不被覆盖、无 run.usage 回落空 dict、无事件回落）。
+- **过程**：隔离 worktree 施工；推送前逐文件 diff 当前 master 核实仅含本改动。本地 `pytest tests/test_run_service.py` 3 passed，ruff 干净。
+- **CI**：必检 4/4 pass（CI scope / Secret Scan / Docs consistency gate / CI merge gate）+ canary success；pytest 9 矩阵全绿（含 windows 4 腿 27–37 min）。
+- **合并**：squash `154a347f`（2026-12-20）。
+- **收板口径**：本线动工时未推 CLAIM（隔离施工），此条为合并后补登记，不覆盖历史行。
