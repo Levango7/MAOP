@@ -85,6 +85,15 @@ def validate_delegatee(spec: Any) -> None:
                 f"(allowed: {subagent.scopes})"
             ),
         )
+    read_only_request = bool(spec.scopes) and set(spec.scopes) <= {"read"}
+    if read_only_request and getattr(subagent, "read_enforcement", "") != "readonly_workdir_shadow":
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"subagent '{subagent.id}' cannot enforce read-only scopes "
+                "(read_enforcement != readonly_workdir_shadow)"
+            ),
+        )
 
 
 def emit_delegation_event(

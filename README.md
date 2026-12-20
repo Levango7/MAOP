@@ -251,8 +251,8 @@ pytest py/tests
 ## 治理层委托（`maop delegate`）
 
 MAOP 作为治理层（Queen 控制平面，不执行）：每笔委托有 **请求权限声明**
-（`scopes`，准入时做子集校验；仅请求 `read` 且给出显式 `workdir` 时使用
-一次性只读影子副本，其余仍不是 OS 级运行时权限）、可选人工审批、产物归属
+（`scopes`，准入时做子集校验；仅请求 `read` 时须 adapter 声明 read enforcement，
+并使用一次性只读影子 workdir，其余仍不是 OS 级运行时权限）、可选人工审批、产物归属
 与 root→leaf 授权链，全部落本地账本可追溯。详见
 [委托 scopes 语义](./docs/delegation-scope-semantics.md)。
 

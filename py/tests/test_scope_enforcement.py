@@ -98,6 +98,47 @@ async def test_read_scope_missing_workdir_fails_closed(monkeypatch: pytest.Monke
     assert any(e["payload"]["decision"] == "deny_enforcement_unavailable" for e in policies)
 
 
+@pytest.mark.asyncio
+async def test_read_scope_without_workdir_uses_empty_readonly_shadow(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    policies: list[dict[str, Any]] = []
+    monkeypatch.setattr(
+        "maop.core.run_events.record_run_event",
+        lambda trace_id, kind, **kw: policies.append({"kind": kind, **kw}),
+    )
+
+    class _EmptyProbe:
+        async def run(self, **kwargs: Any) -> SimpleNamespace:
+            workdir = Path(kwargs["workdir"])
+            assert workdir.is_dir()
+            assert not (workdir / "a.txt").exists()
+            return SimpleNamespace(ok=True)
+
+    await run_with_scope_enforcement(_EmptyProbe(), [], "", [["read"]], "trace-empty")
+    assert any(e["payload"]["decision"] == "enforced_readonly_empty_workspace" for e in policies)
+
+
+def test_read_scope_requires_adapter_enforcement_profile(monkeypatch: pytest.MonkeyPatch) -> None:
+    from maop.core.agent.delegation.agent_card import AgentCard, SubagentCard
+    from maop.core.agent.delegation.spec import DelegationSpec
+    from maop.dashboard.services.delegation_governance import validate_delegatee
+
+    card = AgentCard(name="kilo", subagents=[SubagentCard(id="default", scopes=["read"])])
+    monkeypatch.setattr(
+        "maop.core.agent.delegation.agent_card.load_agent_cards",
+        lambda path: {"kilo": card},
+    )
+    spec = DelegationSpec(delegator="z", delegatee_app="kilo", task="t", scopes=["read"])
+    with pytest.raises(HTTPException) as exc:
+        validate_delegatee(spec)
+    assert exc.value.status_code == 403
+    assert "read-only" in str(exc.value.detail)
+
+    card.subagents[0].read_enforcement = "readonly_workdir_shadow"
+    validate_delegatee(spec)  # explicitly enrolled adapter passes admission
+
+
 def test_delegate_api_read_scope_does_not_modify_source_workdir(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

@@ -5,7 +5,7 @@
 
 | 入口 | 权限 | scopes | 审批 | 预算 | env | actor | 防篡改链 | 租户生命周期 | 配额 |
 |---|---|---|---|---|---|---|---|---|---|
-| `POST /api/engine/delegate` | enforced（`require_admin`） | partial：准入子集 + **仅 read 且显式 workdir 的只读影子**；其余 admission-only 并记 `run.policy` | enforced | enforced（Dispatcher；默认 500 次/日、4h/日；USD 与 unpriced 策略可配） | enforced（`MAOP_ENV_STRICT`） | enforced（ledger requested_by + events） | enforced（生命周期事件 → `EnterpriseAuditLogger` 哈希链，AUDIT_LOG 开启时） | enforced（企业 edition；suspended/terminated/unknown/空租户/空登记表拒绝） | enforced（企业租户写入经 QuotaMiddleware，资源 `api_calls`） |
+| `POST /api/engine/delegate` | enforced（`require_admin`） | partial：准入子集 + **仅 read 时要求 adapter 的 `read_enforcement` 声明并走只读影子 workdir**；其余 admission-only 并记 `run.policy` | enforced | enforced（Dispatcher；默认 500 次/日、4h/日；USD 与 unpriced 策略可配） | enforced（`MAOP_ENV_STRICT`） | enforced（ledger requested_by + events） | enforced（生命周期事件 → `EnterpriseAuditLogger` 哈希链，AUDIT_LOG 开启时） | enforced（企业 edition；suspended/terminated/unknown/空租户/空登记表拒绝） | enforced（企业租户写入经 QuotaMiddleware，资源 `api_calls`） |
 | `POST /api/engine/delegate-dag` | enforced | partial（同上；仅当**全部节点**为 read-only 且 workdir 存在才走影子） | enforced | enforced（Dispatcher） | enforced | enforced | enforced | enforced（提交时逐节点） | enforced |
 | `POST /api/engine/delegate/{id}/approve` | enforced | partial（执行期同上） | enforced（CAS；重启对账处理 approved+compiled 中间态） | enforced | enforced | enforced（decided_by） | enforced | enforced | enforced |
 | `POST /api/engine/delegate/{id}/reject` | enforced | n/a | enforced | n/a | n/a | enforced（decided_by + 事件） | enforced | missing（安全动作不强制 gate，管理员可随时拒绝） | enforced |
@@ -17,9 +17,11 @@
 
 ## 说明与测试对照
 
-- **scopes 只读影子**：`py/tests/test_scope_enforcement.py`。只保护显式 workdir 不被写；
-  绝对路径、网络、凭据、命令都不是沙箱边界。没有显式 workdir 或请求含其他 scope 时
-  仍只做准入，并写 `run.policy(gate=scope, decision=admission_only*)`。
+- **scopes 只读影子**：`py/tests/test_scope_enforcement.py`。只有 `read` 时要求
+  adapter 的 `read_enforcement=readonly_workdir_shadow` 声明（未声明 403），并走
+  只读影子 workdir（显式 workdir 复制；无 workdir 用空临时目录；不存在 409）。
+  只保护原 workdir 不被写；绝对路径、网络、凭据、命令都不是沙箱边界。含其他 scope
+  时仍只做准入，并写 `run.policy(gate=scope, decision=admission_only*)`。
 - **预算**：`py/tests/test_budget_gate.py`；默认 starter caps `budget_daily_call_limit=500`、
   `budget_daily_wall_seconds=14400`（可用 env / settings 改，0 关闭该维度）。USD 限额
   仍默认 0（不设 USD 上限）；一旦设 USD 限额，未登记价格的模型默认拒绝

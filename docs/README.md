@@ -30,7 +30,7 @@
 | [设计规范](./DESIGN_RULES.md) | Dashboard 权威设计规范 — 色彩体系、组件契约、交互模式 |
 | [v6 产品蓝图](./product-v6-blueprint.md) | Run-first 定位、首公里契约、目标 IA、架构收敛与 M0–M3 里程碑（2026-10-20） |
 | [产品整合方案](./product-consolidation.md) | 产品定位（外部 CLI agent 的编排与治理层）+ 资产盘点 + 留/删/补/改处置台账与执行顺序 |
-| [委托 scopes 语义](./delegation-scope-semantics.md) | 准入子集校验 + 仅 read 且显式 workdir 的临时只读影子副本；不是 OS 沙箱（2026-12-21） |
+| [委托 scopes 语义](./delegation-scope-semantics.md) | 准入子集校验 + read 的 adapter 声明 / 临时只读影子 workdir；不是 OS 沙箱（2026-12-21） |
 | [治理执行面矩阵](./governance-enforcement-matrix.md) | 各入口 × 权限/scopes/审批/预算/env/actor/防篡改链/租户/配额，逐格 enforced/recorded/missing（2026-12-21） |
 | [RBAC 有效角色](./rbac-effective-roles.md) | 有效角色 = 凭证基础角色 ∪ RBAC grants；撤 grant 不收回基础角色（2026-12-20） |
 | [产品设计 RFC-001](./product-design-rfc-001.md) | MAOP 控制台从"功能仓库"到"工作台"的产品设计演进方案（A/B/C 三迭代已实施，见文末实施结果） |

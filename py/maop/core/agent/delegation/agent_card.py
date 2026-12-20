@@ -24,14 +24,20 @@ class SubagentCard(BaseModel):
     ``capabilities``（能做什么：codegen/search/review）与 ``scopes``（请求
     权限声明：read/write/exec/network）是两回事：前者是能力标签，后者是
     **准入声明**。委托的 requested scopes 必须是这里的子集，否则在准入时拒绝；
-    该子集校验本身不是运行时权限；仅当只请求 ``read`` 且给出显式 workdir 时，
-    执行会在一次性只读副本中运行（原 workdir 不被写），其余情况仍不是 OS 沙箱。
-    未声明 scopes 时默认 ``["read"]``，它与只读副本是两件事。
+    该子集校验本身不是运行时权限；只请求 ``read`` 时，adapter 必须声明
+    ``read_enforcement=readonly_workdir_shadow``，执行会在一次性只读影子中运行
+    （显式 workdir 复制；否则空临时目录）。其余情况仍不是 OS 沙箱。未声明 scopes
+    时默认 ``["read"]``，它与只读影子是两件事。
     """
 
     id: str
     capabilities: list[str] = Field(default_factory=list)
     scopes: list[str] = Field(default_factory=lambda: ["read"])
+    read_enforcement: str = Field(
+        default="admission_only",
+        pattern="^(admission_only|readonly_workdir_shadow)$",
+        description="How read-only scopes are enforced; adapters without readonly_workdir_shadow reject read-only requests",
+    )
     cost_tier: str = "free"  # free / low / high
     free: bool = True
     healthy: bool = True
@@ -75,6 +81,7 @@ def load_agent_cards(agents_yaml_path: str) -> dict[str, AgentCard]:
                 id=str(s.get("id", "default")),
                 capabilities=list(s.get("capabilities", [])),
                 scopes=list(s.get("scopes", ["read"])),
+                read_enforcement=str(s.get("read_enforcement", "admission_only")),
                 cost_tier=str(s.get("cost_tier", "free")),
                 free=bool(s.get("free", True)),
                 healthy=bool(s.get("healthy", True)),

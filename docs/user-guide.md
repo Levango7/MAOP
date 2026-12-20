@@ -220,7 +220,7 @@ MAOP 是**外部 CLI agent 的编排与治理层**（ADR-031）：不提供 agen
 ### 5.1 核心概念
 
 - **委托规格（DelegationSpec）**：delegator / delegatee（应用 + subagent）/ task /
-  scopes（请求权限声明；read + 显式 workdir 会走只读影子副本，其余仅准入）/ approval_required / dag_id + node_id / idempotency_key。
+  scopes（请求权限声明；仅 read 时需 adapter 声明并走只读影子 workdir，其余仅准入）/ approval_required / dag_id + node_id / idempotency_key。
 - **审批**：请求 scopes 为空 ⇒ 默认进入 `pending_approval`（不执行）；显式 `approval_required`
   强制审批。仅 pending 可批准/拒绝（事务化 CAS：并发批准唯一赢家执行，败者 409）。
 - **委托链**：每笔委托登记 delegator/delegatee/scopes/审批状态/产物 hash + 归属/parent 链，
@@ -228,8 +228,9 @@ MAOP 是**外部 CLI agent 的编排与治理层**（ADR-031）：不提供 agen
 - **多步 DAG**：多个委托节点 + depends_on 拓扑执行；整链审批；DAG 级幂等键。
 
 > **scopes 当前语义**：准入时与 AgentCard 的允许声明做子集校验。仅请求 `read`
-> 且提供显式 `workdir` 时，执行在一次性只读影子副本中进行（原 workdir 不会被写）；
-> 其他 scopes、无 workdir 或网络/命令/凭据访问仍不受限制，这不是 OS 级沙箱。
+> 时 adapter 必须声明 `read_enforcement=readonly_workdir_shadow`；执行在一次性只读
+> 影子 workdir 中（显式 workdir 复制，未给则空临时目录，不会继承 cwd）。
+> 其他 scopes 或网络/命令/凭据访问仍不受限制，这不是 OS 级沙箱。
 > 见 [委托 scopes 语义](./delegation-scope-semantics.md)。
 
 ### 5.2 HTTP API（`/api/engine`，需 admin 角色）

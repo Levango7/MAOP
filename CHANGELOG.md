@@ -53,7 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   透传给 Dispatcher；driver 在取消/超时中清理子进程树。
 - `delegation_ledger` 增加租户内幂等唯一索引、整条 DAG 原子登记，
   DAG 先校验全部节点再落账；审批记录请求人/决定人/决定时间，并新增审批与取消事件。
-- 2026-12-21 补：仅 `read` + 显式 `workdir` 的委托在一次性只读影子副本中执行，
+- 2026-12-21 补：仅 `read` 的委托须 adapter 声明 `read_enforcement=readonly_workdir_shadow`，
+  在一次性只读影子 workdir（显式 workdir 复制；无 workdir 用空临时目录）中执行，
   `run.policy(gate=scope)` 记录 enforced/admission-only；跨 worker 取消改为执行方
   轮询账本触达（≤0.25s）；治理生命周期事件镜像进企业审计哈希链；
   修复审批→dispatch 中间态启动对账；新增调用次数/墙钟维度与 unpriced 默认拒绝策略；

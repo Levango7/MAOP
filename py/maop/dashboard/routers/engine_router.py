@@ -36,7 +36,6 @@ from maop.dashboard.services.delegation_governance import (
     validate_delegatee as _validate_delegatee,
 )
 from maop.dashboard.services.delegation_runtime import active_delegation, request_cancel
-from maop.dashboard.services.scope_enforcement import run_with_scope_enforcement
 
 # 账本构造与租户解析抽到 services（2026-12-15）：路由与 server 生命周期（启动对账 / stale 清扫）共用同一构造口径。alias 保持既有调用点不变。
 from maop.dashboard.services.delegation_store import (
@@ -46,6 +45,7 @@ from maop.dashboard.services.delegation_store import node_with_cost
 from maop.dashboard.services.delegation_store import (
     request_tenant_id as _tenant,
 )
+from maop.dashboard.services.scope_enforcement import run_with_scope_enforcement
 from maop.dashboard.services.tenant_service import execution_block_reason as _tenant_block_reason
 
 # ``StepType`` 成员名；请求里出现未知值时回退到 AGENT（与两个端点一致）。
@@ -259,7 +259,7 @@ class DelegateRequest(BaseModel):
     delegatee_app: str = Field(..., max_length=100)
     delegatee_subagent: str = Field(default="", max_length=100)
     task: str = Field(default="")
-    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check; read-only requests with an explicit workdir run in a disposable shadow copy")
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check; read-only requests use a disposable read-only shadow workdir")
     approval_required: bool = False
     timeout: int = Field(default=300, ge=1)
     depends_on: list[str] = Field(default_factory=list)
@@ -332,7 +332,7 @@ class DelegationDAGNode(BaseModel):
     delegatee_app: str = Field(..., max_length=100)
     delegatee_subagent: str = Field(default="", max_length=100)
     task: str = ""
-    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check; read-only requests with an explicit workdir run in a disposable shadow copy")
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check; read-only requests use a disposable read-only shadow workdir")
     depends_on: list[str] = Field(default_factory=list)
     timeout: int = Field(default=300, ge=1)
 

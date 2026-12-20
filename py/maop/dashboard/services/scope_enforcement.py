@@ -1,15 +1,15 @@
 """Read-scope workspace shadow enforcement.
 
-When every node in an execution requests only ``read`` and an explicit
-``workdir`` exists, run the external CLI against a disposable copy of that
-workdir with write bits removed. The original workdir is never writable by the
-CLI; any writes either fail or stay in the copy that is removed afterwards.
+When every node in an execution requests only ``read``, run the external CLI
+against a disposable shadow workdir with write bits removed. With an explicit
+workdir the source is copied; without one an empty temporary workspace is used
+instead of inheriting the process cwd. The original workdir is never writable
+by the CLI; writes either fail or stay in the copy removed afterwards.
 
 This is a cooperative workspace boundary, not a malicious-process sandbox:
 absolute paths outside the workdir, network access and inherited environment
-variables are not isolated. Calls without an explicit workdir, or with any
-scope other than only ``read``, remain admission-only and record that fact in
-``run.policy``.
+variables are not isolated. Calls with any scope other than only ``read``
+remain admission-only and record that fact in ``run.policy``.
 """
 
 from __future__ import annotations
@@ -82,9 +82,17 @@ def readonly_workdir_shadow(
         yield workdir
         return
     if not workdir:
-        _record_scope_policy(trace_id, scopes_list, "admission_only_no_workdir",
-                             workdir, "read-only shadow requires an explicit workdir")
-        yield workdir
+        tmpdir = Path(tempfile.mkdtemp(prefix="maop-read-shadow-empty-"))
+        root = tmpdir / "workspace"
+        root.mkdir()
+        _chmod_tree(root, writable=False)
+        _record_scope_policy(trace_id, scopes_list, "enforced_readonly_empty_workspace",
+                             workdir, f"tenant={tenant_id}; no explicit workdir; shadow={root}")
+        try:
+            yield str(root)
+        finally:
+            _chmod_tree(root, writable=True)
+            shutil.rmtree(tmpdir, ignore_errors=True)
         return
 
     source = Path(workdir).expanduser()
