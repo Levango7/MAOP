@@ -260,12 +260,16 @@
 | `MAOP_BUDGET_DAILY_WALL_SECONDS` | `14400` | 否 | 每日累计派发墙钟秒数 starter cap（4h）；0=关闭该维度 |
 | `MAOP_BUDGET_UNPRICED_POLICY` | `deny` | 否 | 已设 USD 限额时，模型未登记价格：`deny`（默认拒绝）/`allow` |
 | `MAOP_BUDGET_FAIL_CLOSED` | `0` | 否 | 预算检查自身异常时是否拒绝派发（默认 0=放行并记 bypass_error） |
+| `MAOP_UNPRICED_CALL_COST_USD` | `0` | 否 | 未登记单价模型的兜底估算 USD/次；0=不估算。账本仍标 `priced=false`，不是真实账单 |
 | `MAOP_PERSONAL_COST_CAP` | `0` | 否 | 个人版全局累计成本上限（USD）。达到阈值触发熔断。0=不限 |
 | `MAOP_PERSONAL_COST_HARD` | `0` | 否 | 硬熔断开关。`0`=软熔断（拒绝新调用，运行中任务跑完），`1`=硬熔断（中断运行中任务） |
 
 > 默认预算不是“完全无限”：调用次数/墙钟 starter caps 生效；USD 限额仍默认 0（不设 USD 上限）。
 > 只要设了 USD 限额，未登记价格的模型默认拒绝（`budget_unpriced_policy=deny`）。调用/墙钟维度
 > 来自 `cost_entries`（latency 由派发结果写入）的当日计数/累计时长，不是 USD 估算。
+> 未计价调用不会进 USD 成本合计的真实花费；成本 API 的 `BudgetStatus.daily_calls_unpriced` 与
+> 成本页预算卡会显示该缺口与今日 call/wall 用量（上限字段分别为 `daily_call_limit` /
+> `daily_wall_limit_seconds`）。`daily_calls_priced` 是同日 priced=true 的条目数。
 > 企业租户缓存重载：`MAOP_TENANT_RELOAD_TTL_S`（默认 30 秒，仅对带 PG 的 TenantManager 生效）。
 
 ## 17. 熔断器

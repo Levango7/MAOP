@@ -61,3 +61,51 @@ def test_enterprise_mirror_uses_rejected_failure_result(monkeypatch, tmp_path) -
     event = next(e for e in obs._enterprise_logger._events if e.category == "delegation")
     assert event.result == "failure"
     assert event.tenant_id == "tenant-b"
+
+
+def test_http_write_is_mirrored_to_hash_chain(monkeypatch, tmp_path) -> None:
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from maop.core.security.middleware import AuditMiddleware
+    from maop.dashboard.services import observability_service as obs
+
+    monkeypatch.setenv("MAOP_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(obs, "_enterprise_logger", None)
+    app = FastAPI()
+
+    @app.post("/api/probe-write")
+    async def _write() -> dict[str, bool]:
+        return {"ok": True}
+
+    @app.get("/api/probe-read")
+    async def _read() -> dict[str, bool]:
+        return {"ok": True}
+
+    app.add_middleware(AuditMiddleware, enabled=True)
+
+    @app.middleware("http")
+    async def _state(request, call_next):
+        request.state.auth_identity = "alice"
+        request.state.auth_roles = ["operator"]
+        request.state.tenant_id = "tenant-write"
+        return await call_next(request)
+
+    with TestClient(app) as client:
+        assert client.post("/api/probe-write").status_code == 200
+        assert client.get("/api/probe-read").status_code == 200
+
+    audit = obs._enterprise_logger
+    assert audit is not None
+    events = [e for e in audit._events if e.category == "http_write"]
+    assert len(events) == 1
+    event = events[0]
+    assert event.action.value == "api_call"
+    assert event.actor == "alice"
+    assert event.tenant_id == "tenant-write"
+    assert event.resource == "/api/probe-write"
+    assert event.metadata["http_method"] == "POST"
+    assert event.metadata["status_code"] == 200
+    assert "operator" in event.metadata["roles"]
+    ok, message = audit._sqlite.verify_chain()
+    assert ok, message

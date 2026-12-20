@@ -12,9 +12,6 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-_AUDIT_NORMALIZER_INSTALLED = False
-
-
 def request_actor(request: Any) -> str:
     """Return the authenticated principal for a FastAPI request.
 
@@ -129,45 +126,6 @@ def emit_delegation_event(
     _mirror_delegation_audit(spec, kind, payload, tenant_id)
 
 
-def _install_audit_value_normalizer() -> None:
-    """Normalize enum fields before MAOS audit stores hash/save them.
-
-    MAOS 5.2.4's EnterpriseAuditLogger.log passes AuditAction/AuditSeverity/
-    AuditRiskLevel enum objects to save_event; the chain uses str(enum) when
-    hashing but the DB reads back their plain string values, so the saved hash
-    never verifies. The enterprise files are integrity-signed and cannot be
-    edited here, so normalize enum values at the store boundary (SQLite + PG).
-    """
-    global _AUDIT_NORMALIZER_INSTALLED
-    if _AUDIT_NORMALIZER_INSTALLED:
-        return
-    from maop.enterprise.audit import SqliteAuditStore
-
-    store_classes: list[Any] = [SqliteAuditStore]
-    try:
-        from maop.enterprise.pg_persist import PgAuditStore
-    except ImportError:  # silent-ok: optional-dep — PgAuditStore may be unavailable with optional PG deps
-        pass
-    else:
-        store_classes.append(PgAuditStore)
-    for store_cls in store_classes:
-        original = store_cls.save_event
-        if getattr(original, "_maop_enum_value_shim", False):
-            continue
-
-        def save_event(self: Any, event: dict[str, Any], _original: Any = original) -> None:
-            normalized = dict(event)
-            for key in ("action", "severity", "risk_level"):
-                value = normalized.get(key)
-                if hasattr(value, "value"):
-                    normalized[key] = value.value
-            _original(self, normalized)
-
-        save_event._maop_enum_value_shim = True  # type: ignore[attr-defined]
-        store_cls.save_event = save_event
-    _AUDIT_NORMALIZER_INSTALLED = True
-
-
 def _mirror_delegation_audit(
     spec: Any, kind: str, payload: dict[str, Any], tenant_id: str
 ) -> None:
@@ -180,10 +138,10 @@ def _mirror_delegation_audit(
 
     if not has_feature(FeatureFlag.AUDIT_LOG):
         return
+    from maop.core.security.audit_chain import install_audit_value_normalizer
     from maop.dashboard.services.observability_service import _get_enterprise_logger
     from maop.enterprise.audit import AuditAction, AuditRiskLevel, AuditSeverity
-
-    _install_audit_value_normalizer()
+    install_audit_value_normalizer()
     decision = str(payload.get("decision") or "")
     audit = _get_enterprise_logger()
     audit.log(

@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fallback 持久化并 TTL reload；`/api/engine` 委托/审批/查询改为独立
   `GovernanceAction` RBAC（viewer/operator/admin/superadmin）；生产
   middleware stack 补装 `AuditMiddleware`（HTTP 访问日志，非哈希链）。
+- 2026-12-21 三批：`BudgetStatus` 暴露每日 priced/unpriced 调用数与 call/wall 上限、
+  未计价兜底单价；成本页显示今日 call/wall 用量及未计价缺口提示。生产
+  AuditMiddleware 将全部 HTTP POST/PUT/PATCH/DELETE 镜像进 EnterpriseAuditLogger
+  哈希链（action=api_call, category=http_write；不含 body/query）。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

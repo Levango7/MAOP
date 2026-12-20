@@ -306,8 +306,15 @@ def test_cost_tracker_reports_daily_calls_and_wall_seconds(monkeypatch, tmp_path
     tracker = CostTracker(root_dir=tmp_path)
     tracker.record_actual_cost(
         trace_id="t1", model="m", provider="p", actual_tokens_in=10,
-        actual_tokens_out=5, estimated_cost=0.0, latency_ms=1234,
+        actual_tokens_out=5, estimated_cost=0.0, latency_ms=1234, priced=True,
+    )
+    tracker.record_actual_cost(
+        trace_id="t2", model="auto", provider="", actual_tokens_in=0,
+        actual_tokens_out=0, estimated_cost=0.0, latency_ms=234, priced=False,
     )
     status = tracker.budget_status()
-    assert status.daily_calls == 1
-    assert abs(status.daily_wall_seconds - 1.234) < 0.01
+    assert status.daily_calls == 2
+    assert abs(status.daily_wall_seconds - 1.468) < 0.01
+    assert status.daily_calls_priced == 1
+    assert status.daily_calls_unpriced == 1
+    assert status.daily_call_limit >= 0

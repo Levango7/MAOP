@@ -318,16 +318,18 @@ maop start --port 9079
 #   enterprise api_calls quota when tenant isolation is enabled
 # - Tenant lifecycle (suspended/terminated/unknown) blocks delegation submit/approve;
 #   read APIs and every legacy endpoint do NOT yet have full tenant isolation
-# - Requested scopes are admission declarations; they are not an OS sandbox
-# - Governance lifecycle events are mirrored into the enterprise hash chain when
-#   AUDIT_LOG is enabled; not every write operation is covered
+# - read-only scopes use a disposable shadow workdir (optional Linux namespace
+#   sandbox); other scopes remain admission declarations, not an OS sandbox
+# - When AUDIT_LOG is enabled, all HTTP write requests and governance lifecycle
+#   events are mirrored into the enterprise hash chain; internal DB writes outside
+#   HTTP are still not covered
 ```
 
 **Key features used:**
 - JWT authentication with persistent revocation blacklist
 - RBAC roles (credential base roles ∪ RBAC grants; see docs/rbac-effective-roles.md)
 - Tenant-scoped delegation ledger, lifecycle gates and write-quota middleware
-- Governance audit events (not a blanket "all write operations" audit)
+- Enterprise hash-chain audit for all HTTP write requests plus governance lifecycle events
 - TLS support for production (MAOP_TLS=1)
 
 > **Optional backends (RabbitMQ / etcd):** these are documented capabilities

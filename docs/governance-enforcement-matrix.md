@@ -36,6 +36,10 @@
   （`budget_unpriced_policy=deny`），可设 `allow`；预算检查自身异常默认放行并记
   `bypass_error`，`budget_fail_closed=true` 时拒绝。`cost_entries.latency_ms` 现在从
   dispatch duration 写入，`BudgetStatus.daily_calls/daily_wall_seconds` 可读。
+  `BudgetStatus` 另暴露 `daily_calls_priced` / `daily_calls_unpriced` /
+  `daily_call_limit` / `daily_wall_limit_seconds` / `unpriced_call_cost_usd`；成本页
+  显示今日 call/wall 用量，并在今日有未计价调用时提示 USD 合计不含其真实花费。
+  **15 个 adapter 的 model 仍未登记单价**，所以 USD 预算的真实成本基础仍不完整。
 - **租户**：`py/tests/test_tenant_governance_hardening.py`、`test_dag_tenant_attribution.py`。
   企业 `TENANT_ISOLATION` 开启时空 tenant / 空登记表 fail-closed；只覆盖
   `/api/engine` 的提交/批准与旧 DAG 的既有 gate，**不是所有端点**。
@@ -52,14 +56,17 @@
   启动对账只在单 worker 时运行，多 worker 依赖 timeout+grace 清扫。
 - **防篡改链**：`py/tests/test_governance_audit_bridge.py`。治理事件镜像到
   `EnterpriseAuditLogger`（category=delegation，action=agent_execute，metadata 带 event_kind）。
+  所有 HTTP POST/PUT/PATCH/DELETE 请求也镜像为
+  `AuditAction.API_CALL`（category=http_write，metadata 有 method/path/status/latency/roles，
+  不含 request body/query）；helper 在 `maop/core/security/audit_chain.py`。
   MAOS 5.2.4 的 `EnterpriseAuditLogger.log` 直接把 Enum 传进 `str()` 摘要导致
   `verify_chain` 失败；MAOP 在 store 边界做了运行时枚举值归一化 shim（不改
   integrity-signed 的 MAOS 文件）。这是兼容补丁，MAOS 上游修好后应移除。
 - **HTTP 访问审计**：`test_audit_middleware_wiring.py` 证明生产
   `setup_security_middleware` 明确 `add_middleware(AuditMiddleware, enabled=True)`；
-  所有请求写 `maop.audit` 结构化日志（含身份/角色/租户/状态/延迟）。**不是**防篡改
-  哈希链，也不是 DB 级“所有写操作”保证。
+  所有请求写 `maop.audit` 结构化日志（含身份/角色/租户/状态/延迟）；HTTP 写请求另进
+  上面的 hash chain。**内部非 HTTP DB 写**不在链内。
 - **仍缺**：所有端点的 tenant isolation、云厂商价格/未计价覆盖、DAG 旧入口与
-  bridge 的 scope 字段、所有写操作进防篡改链（当前只 lifecycle 事件进链）、
-  OS 沙箱的默认启用与真实 CLI dogfood、SQLite fallback 的并发写锁。
+  bridge 的 scope 字段、非 HTTP 内部写操作的 hash chain、OS 沙箱的默认启用与真实 CLI
+  dogfood、SQLite fallback 的并发写锁。
   不要把矩阵外的格子当成有保证。

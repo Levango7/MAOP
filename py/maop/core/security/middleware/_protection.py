@@ -255,7 +255,36 @@ class AuditMiddleware(BaseHTTPMiddleware):
             (request.client.host if request.client else ""),
             request.headers.get("user-agent", ""),
         )
+        if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+            self._record_hash_chain_write(request, response.status_code, latency_ms)
         return response
+
+    def _record_hash_chain_write(
+        self, request: Request, status_code: int, latency_ms: float,
+    ) -> None:
+        """Mirror an HTTP write into the enterprise tamper-evident audit chain."""
+        try:
+            from maop.core.security.audit_chain import record_http_write_audit
+
+            state = request.state
+            roles = [str(r) for r in (getattr(state, "auth_roles", None) or [])]
+            actor = getattr(state, "auth_identity", "") or ""
+            if not actor:
+                key_id = getattr(state, "auth_key_id", "") or ""
+                actor = f"api-key:{key_id}" if key_id else ""
+            record_http_write_audit(
+                method=request.method,
+                path=request.url.path,
+                status_code=status_code,
+                latency_ms=latency_ms,
+                actor=str(actor),
+                tenant_id=str(getattr(state, "tenant_id", "") or ""),
+                roles=roles,
+                ip_address=request.client.host if request.client else "",
+                user_agent=request.headers.get("user-agent", ""),
+            )
+        except (ImportError, OSError, ValueError, TypeError, AttributeError) as exc:
+            self._logger.warning("[audit] failed to mirror HTTP write to hash chain: %s", exc)
 
 
 class IPAllowlistMiddleware(BaseHTTPMiddleware):
