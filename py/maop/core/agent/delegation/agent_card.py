@@ -24,8 +24,9 @@ class SubagentCard(BaseModel):
     ``capabilities``（能做什么：codegen/search/review）与 ``scopes``（请求
     权限声明：read/write/exec/network）是两回事：前者是能力标签，后者是
     **准入声明**。委托的 requested scopes 必须是这里的子集，否则在准入时拒绝；
-    该子集校验**不构成运行时权限**，不会限制外部 CLI 实际可做的文件/网络操作。
-    未声明 scopes 时默认 ``["read"]``，同样只作准入声明，不是只读沙箱。
+    该子集校验本身不是运行时权限；仅当只请求 ``read`` 且给出显式 workdir 时，
+    执行会在一次性只读副本中运行（原 workdir 不被写），其余情况仍不是 OS 沙箱。
+    未声明 scopes 时默认 ``["read"]``，它与只读副本是两件事。
     """
 
     id: str

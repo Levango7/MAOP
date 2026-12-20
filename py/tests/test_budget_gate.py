@@ -80,6 +80,7 @@ def _patch_limits(monkeypatch, daily: float, monthly: float) -> None:
         "maop.config.settings.get_settings",
         lambda: MAOPSettings(
             budget_daily_limit_usd=daily, budget_monthly_limit_usd=monthly,
+            budget_unpriced_policy="allow",
         ),
     )
 
@@ -125,7 +126,10 @@ def test_dispatch_budget_zero_means_unlimited(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "maop.config.settings.get_settings",
-        lambda: MAOPSettings(budget_daily_limit_usd=0.0, budget_monthly_limit_usd=0.0),
+        lambda: MAOPSettings(
+            budget_daily_limit_usd=0.0, budget_monthly_limit_usd=0.0,
+            budget_daily_call_limit=0, budget_daily_wall_seconds=0.0,
+        ),
     )
     monkeypatch.setattr(CostTracker, "budget_status", lambda self: _over_status())
     _stub_cli_driver(monkeypatch)
@@ -142,7 +146,10 @@ def test_dispatch_budget_one_dimension_unlimited(monkeypatch) -> None:
 
     monkeypatch.setattr(
         "maop.config.settings.get_settings",
-        lambda: MAOPSettings(budget_daily_limit_usd=5.0, budget_monthly_limit_usd=0.0),
+        lambda: MAOPSettings(
+            budget_daily_limit_usd=5.0, budget_monthly_limit_usd=0.0,
+            budget_unpriced_policy="allow",
+        ),
     )
     _stub_cli_driver(monkeypatch)
 
@@ -196,6 +203,78 @@ def test_dispatch_non_blocking_on_tracker_error(monkeypatch) -> None:
     assert result.result.exit_code == 0
 
 
+def test_dispatch_denies_unpriced_model_by_default_when_cost_budget_set(monkeypatch) -> None:
+    """带 USD 限额时，未登记价格的模型默认拒绝执行（不再默认放行花掉预算）。"""
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(budget_daily_limit_usd=5.0, budget_monthly_limit_usd=0.0),
+    )
+    monkeypatch.setattr(CostTracker, "budget_status", lambda self: _under_status())
+    _stub_cli_driver(monkeypatch)
+    result = _run_dispatch(Dispatcher(MAOP_config=_make_config(hard_stop=True)))
+    assert result.result.exit_code == -6
+    assert "unpriced" in (result.result.error or "")
+
+
+def test_dispatch_daily_call_limit(monkeypatch) -> None:
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(budget_daily_call_limit=3),
+    )
+    _stub_cli_driver(monkeypatch)
+    monkeypatch.setattr(
+        CostTracker, "budget_status",
+        lambda self: _under_status().model_copy(update={"daily_calls": 3}),
+    )
+    result = _run_dispatch(Dispatcher(MAOP_config=_make_config(hard_stop=True)))
+    assert result.result.exit_code == -6
+    assert "call limit" in (result.result.error or "")
+
+    monkeypatch.setattr(
+        CostTracker, "budget_status",
+        lambda self: _under_status().model_copy(update={"daily_calls": 2}),
+    )
+    result = _run_dispatch(Dispatcher(MAOP_config=_make_config(hard_stop=True)))
+    assert result.result.exit_code == 0
+
+
+def test_dispatch_daily_wall_clock_limit(monkeypatch) -> None:
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(budget_daily_wall_seconds=120.0),
+    )
+    _stub_cli_driver(monkeypatch)
+    monkeypatch.setattr(
+        CostTracker, "budget_status",
+        lambda self: _under_status().model_copy(update={"daily_wall_seconds": 120.0}),
+    )
+    result = _run_dispatch(Dispatcher(MAOP_config=_make_config(hard_stop=True)))
+    assert result.result.exit_code == -6
+    assert "wall-clock" in (result.result.error or "")
+
+
+def test_dispatch_budget_error_fail_closed_is_configurable(monkeypatch) -> None:
+    from maop.config.settings import MAOPSettings
+
+    monkeypatch.setattr(
+        "maop.config.settings.get_settings",
+        lambda: MAOPSettings(budget_daily_limit_usd=5.0, budget_fail_closed=True),
+    )
+    def _boom(self) -> BudgetStatus:
+        raise RuntimeError("db unavailable")
+    monkeypatch.setattr(CostTracker, "budget_status", _boom)
+    _stub_cli_driver(monkeypatch)
+    result = _run_dispatch(Dispatcher(MAOP_config=_make_config(hard_stop=True)))
+    assert result.result.exit_code == -6
+    assert "fail-closed" in (result.result.error or "")
+
+
 def test_dispatcher_uses_cost_tracker_not_json_ledger() -> None:
     """契约：dispatcher 的预算检查必须走 CostTracker（SQLite 真数据源），
     不得再 import / 实例化已断写的 JSON BudgetGuard（防止账本再次断写）。
@@ -217,3 +296,18 @@ def test_dispatcher_uses_cost_tracker_not_json_ledger() -> None:
     assert "BudgetGuard(" not in src
     assert "from maop.model.budget import BudgetGuard" not in shim_src
     assert "BudgetGuard(" not in shim_src
+
+
+def test_cost_tracker_reports_daily_calls_and_wall_seconds(monkeypatch, tmp_path) -> None:
+    from maop.core import cost_tracker
+    from maop.core.cost_tracker import CostTracker
+
+    monkeypatch.setattr(cost_tracker, "get_db_path", lambda *a, **k: tmp_path / "cost.db")
+    tracker = CostTracker(root_dir=tmp_path)
+    tracker.record_actual_cost(
+        trace_id="t1", model="m", provider="p", actual_tokens_in=10,
+        actual_tokens_out=5, estimated_cost=0.0, latency_ms=1234,
+    )
+    status = tracker.budget_status()
+    assert status.daily_calls == 1
+    assert abs(status.daily_wall_seconds - 1.234) < 0.01

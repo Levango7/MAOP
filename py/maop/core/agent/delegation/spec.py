@@ -26,7 +26,7 @@ class DelegationSpec(BaseModel):
     delegatee_subagent: str = ""  # 目标 subagent（空 = 应用默认执行面）
     task: str = ""
     # 请求权限声明：只在准入时与 AgentCard 做子集校验；不构成运行时文件/网络权限。
-    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check only (not runtime permissions)")
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check; read-only workdir shadow when only read")
     approval_required: bool = False  # 需要 human_proxy 审批后才可派发
     timeout: int = Field(default=300, ge=1)
     depends_on: list[str] = Field(default_factory=list)

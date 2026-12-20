@@ -39,20 +39,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### 治理层：准入声明语义、RBAC 并集与执行停止（2026-12-20）
+### 治理层：准入声明语义、RBAC 并集与执行停止（2026-12-20；部分由 12-21 条目更新）
 
 - `scopes` 在 API 字段描述、CLI 帮助、委托页/DAG 表单与文档中明确为**请求权限声明**：
-  只在准入时与 AgentCard 做子集校验，不限制外部 CLI 的实际文件/网络/命令权限；
+  当时只在准入时与 AgentCard 做子集校验，不限制外部 CLI 的实际文件/网络/命令权限；
   新增 `docs/delegation-scope-semantics.md` 说明当前语义与将来强制的验收标准。
 - `AuthMiddleware` 将 RBACManager grants 以 additive union 合并到
   `request.state.auth_roles`（凭证基础角色 ∪ grants）；撤销 grant 不会收回基础角色，
   RBAC 页面与 `docs/rbac-effective-roles.md` 明确标注。
 - 手工取消已 dispatched 委托时，本进程内找到执行任务会 `task.cancel()`，由 driver
-  清理进程树；响应与事件带 `cancel_signal`。跨 worker 仍只改账本（false）。
+  清理进程树；响应与事件带 `cancel_signal`。当时跨 worker 仍只改账本（false）。
 - 委托成本修复：默认 executor 把 `MaopResult.model` 合入 usage；engine step timeout
   透传给 Dispatcher；driver 在取消/超时中清理子进程树。
 - `delegation_ledger` 增加租户内幂等唯一索引、整条 DAG 原子登记，
   DAG 先校验全部节点再落账；审批记录请求人/决定人/决定时间，并新增审批与取消事件。
+- 2026-12-21 补：仅 `read` + 显式 `workdir` 的委托在一次性只读影子副本中执行，
+  `run.policy(gate=scope)` 记录 enforced/admission-only；跨 worker 取消改为执行方
+  轮询账本触达（≤0.25s）；治理生命周期事件镜像进企业审计哈希链；
+  修复审批→dispatch 中间态启动对账；新增调用次数/墙钟维度与 unpriced 默认拒绝策略；
+  `/api/engine/*` 写操作接入企业配额中间件，租户停用/空租户/空登记表企业级拒绝，
+  TenantManager 按 TTL 从 PG 重载。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

@@ -68,6 +68,43 @@ def _configured_budget_limits() -> tuple[float | None, float | None]:
     return (daily if daily > 0 else None, monthly if monthly > 0 else None)
 
 
+def _configured_usage_budget() -> tuple[int | None, float | None, str]:
+    """Read call-count, cumulative wall-clock and unpriced-model budget policy."""
+    try:
+        from maop.config.settings import get_settings
+
+        s = get_settings()
+        calls = int(s.budget_daily_call_limit)
+        wall = float(s.budget_daily_wall_seconds)
+        policy = str(getattr(s, "budget_unpriced_policy", "deny"))
+    except (OSError, ValueError) as exc:
+        logger.warning("[dispatch] 读取非货币预算限额失败，沿用默认: %s", exc)
+        return None, None, "deny"
+    return (calls if calls > 0 else None, wall if wall > 0 else None, policy)
+
+
+def _budget_fail_closed() -> bool:
+    try:
+        from maop.config.settings import get_settings
+
+        return bool(get_settings().budget_fail_closed)
+    except (OSError, ValueError):
+        return False
+
+
+def _has_registered_model_price(model_name: str, root: Any) -> bool:
+    """True when the model has a positive per-token price in models.yaml."""
+    from maop.model.registry import ModelRegistry
+
+    model = ModelRegistry(project_root=root or None).get_model(model_name)
+    if model is None:
+        return False
+    return bool(
+        (getattr(model, "cost_per_1k_input", 0) or 0) > 0
+        or (getattr(model, "cost_per_1k_output", 0) or 0) > 0
+    )
+
+
 def _reconcile_dispatch_cost(root: str, exec_result: Any, trace_id: str) -> None:
     """派发完成后记一次成本（ADR-031）。
 
@@ -499,7 +536,11 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
             # 此前实现把 0 回落 BudgetConfig() 硬编码 5 USD/天、100 USD/月
             # 且 hard_stop=True，与「0=不限」文档相反，默认部署实际启用硬顶。
             _daily_limit, _monthly_limit = _configured_budget_limits()
-            if _daily_limit is None and _monthly_limit is None:
+            _call_limit, _wall_limit, _unpriced_policy = _configured_usage_budget()
+            _has_usage_limit = any(
+                limit is not None for limit in (_daily_limit, _monthly_limit, _call_limit, _wall_limit)
+            )
+            if not _has_usage_limit:
                 _bg_config = _bg_config.model_copy(update={"hard_stop": False})
             else:
                 _bg_config = _bg_config.model_copy(update={
@@ -514,22 +555,45 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
                     alert_threshold=_bg_config.alert_threshold,
                 )
                 _budget_status = _tracker.budget_status()
+                _budget_reason = ""
                 if _budget_status.daily_over_budget or _budget_status.monthly_over_budget:
+                    _budget_reason = "daily or monthly cost limit reached"
+                elif _call_limit is not None and _budget_status.daily_calls >= _call_limit:
+                    _budget_reason = (
+                        f"daily call limit reached ({_budget_status.daily_calls}/{_call_limit})"
+                    )
+                elif _wall_limit is not None and _budget_status.daily_wall_seconds >= _wall_limit:
+                    _budget_reason = (
+                        f"daily wall-clock limit reached ({_budget_status.daily_wall_seconds:.1f}s/"
+                        f"{_wall_limit}s)"
+                    )
+                if not _budget_reason and _unpriced_policy == "deny" and (
+                    _daily_limit is not None or _monthly_limit is not None
+                ):
+                    _model_name = str(getattr(config, "model", "") or "")
+                    if not _has_registered_model_price(_model_name, self._root_dir):
+                        _budget_reason = (
+                            f"model '{_model_name or 'unknown'}' has no registered price "
+                            "(budget_unpriced_policy=deny)"
+                        )
+                if _budget_reason:
                     logger.warning(
-                        "[dispatch] Budget EXCEEDED for agent='%s' - rejecting task (trace_id=%s)",
-                        agent, trace_id,
+                        "[dispatch] Budget EXCEEDED for agent='%s' (%s) - rejecting task (trace_id=%s)",
+                        agent, _budget_reason, trace_id,
                     )
                     result = new_result(
                         agent=agent, task=task,
-                        exit_code=-6, error="Budget EXCEEDED - daily or monthly limit reached",
+                        exit_code=-6, error=f"Budget EXCEEDED - {_budget_reason}",
                         trace_id=trace_id, routing_key=routing_key,
                     )
-                    _record_budget_policy(trace_id, agent, "deny", "budget exceeded")
+                    _record_budget_policy(trace_id, agent, "deny", f"budget: {_budget_reason}")
                     return DispatchResult(result=result, breaker_tripped=False)
                 _record_budget_policy(
                     trace_id, agent, "allow",
                     f"daily={_budget_status.daily_spent_usd:.4f}/{_bg_config.daily_limit} "
-                    f"monthly={_budget_status.monthly_spent_usd:.4f}/{_bg_config.monthly_limit}",
+                    f"monthly={_budget_status.monthly_spent_usd:.4f}/{_bg_config.monthly_limit} "
+                    f"calls={_budget_status.daily_calls}/{_call_limit} "
+                    f"wall={_budget_status.daily_wall_seconds:.1f}s/{_wall_limit}",
                 )
         except Exception as exc:
             # Conservative: budget check failure must not block dispatch.
@@ -537,6 +601,13 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
             # ADR-031：放行不能是"看不见的放行" —— 记一条 run.policy，
             # 让"预算检查失效导致本次未受预算约束"在审计里可查。
             _record_budget_policy(trace_id, agent, "bypass_error", f"budget check failed: {exc}")
+            if _budget_fail_closed():
+                result = new_result(
+                    agent=agent, task=task,
+                    exit_code=-6, error=f"Budget check failed (fail-closed): {exc}",
+                    trace_id=trace_id, routing_key=routing_key,
+                )
+                return DispatchResult(result=result, breaker_tripped=False)
 
         # 3. Determine timeout
         timeout = timeout_seconds or config.timeout_s

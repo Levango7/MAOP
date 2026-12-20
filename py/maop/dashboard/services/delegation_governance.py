@@ -7,7 +7,12 @@ the decision.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
+
+_AUDIT_NORMALIZER_INSTALLED = False
 
 
 def request_actor(request: Any) -> str:
@@ -86,8 +91,10 @@ def emit_delegation_event(
     spec: Any,
     kind: str,
     extra: dict[str, Any] | None = None,
+    *,
+    tenant_id: str = "",
 ) -> None:
-    """Write one unified delegation lifecycle event to run_events."""
+    """Write one unified delegation lifecycle event to run_events and audit chain."""
     from maop.core.run_events import record_run_event
 
     payload: dict[str, Any] = {
@@ -100,12 +107,90 @@ def emit_delegation_event(
     }
     if extra:
         payload.update(extra)
+    if tenant_id:
+        payload.setdefault("tenant_id", tenant_id)
     record_run_event(
         spec.trace_id or spec.delegation_id,
         kind,
         agent=spec.delegatee_app,
         status=kind,
         payload=payload,
+    )
+    _mirror_delegation_audit(spec, kind, payload, tenant_id)
+
+
+def _install_audit_value_normalizer() -> None:
+    """Normalize enum fields before MAOS audit stores hash/save them.
+
+    MAOS 5.2.4's EnterpriseAuditLogger.log passes AuditAction/AuditSeverity/
+    AuditRiskLevel enum objects to save_event; the chain uses str(enum) when
+    hashing but the DB reads back their plain string values, so the saved hash
+    never verifies. The enterprise files are integrity-signed and cannot be
+    edited here, so normalize enum values at the store boundary (SQLite + PG).
+    """
+    global _AUDIT_NORMALIZER_INSTALLED
+    if _AUDIT_NORMALIZER_INSTALLED:
+        return
+    from maop.enterprise.audit import SqliteAuditStore
+
+    store_classes: list[Any] = [SqliteAuditStore]
+    try:
+        from maop.enterprise.pg_persist import PgAuditStore
+    except ImportError:  # silent-ok: optional-dep — PgAuditStore may be unavailable with optional PG deps
+        pass
+    else:
+        store_classes.append(PgAuditStore)
+    for store_cls in store_classes:
+        original = store_cls.save_event
+        if getattr(original, "_maop_enum_value_shim", False):
+            continue
+
+        def save_event(self: Any, event: dict[str, Any], _original: Any = original) -> None:
+            normalized = dict(event)
+            for key in ("action", "severity", "risk_level"):
+                value = normalized.get(key)
+                if hasattr(value, "value"):
+                    normalized[key] = value.value
+            _original(self, normalized)
+
+        save_event._maop_enum_value_shim = True  # type: ignore[attr-defined]
+        store_cls.save_event = save_event
+    _AUDIT_NORMALIZER_INSTALLED = True
+
+
+def _mirror_delegation_audit(
+    spec: Any, kind: str, payload: dict[str, Any], tenant_id: str
+) -> None:
+    """Mirror a governance lifecycle event into the enterprise hash-chained audit store.
+
+    Community edition (or enterprise without AUDIT_LOG) skips the mirror. The
+    enterprise logger itself handles PG/SQLite persistence and its own chain.
+    """
+    from maop.config.edition import FeatureFlag, has_feature
+
+    if not has_feature(FeatureFlag.AUDIT_LOG):
+        return
+    from maop.dashboard.services.observability_service import _get_enterprise_logger
+    from maop.enterprise.audit import AuditAction, AuditRiskLevel, AuditSeverity
+
+    _install_audit_value_normalizer()
+    decision = str(payload.get("decision") or "")
+    audit = _get_enterprise_logger()
+    audit.log(
+        AuditAction.AGENT_EXECUTE,
+        actor=str(payload.get("actor") or spec.delegator or ""),
+        tenant_id=tenant_id,
+        resource=spec.delegation_id,
+        detail=kind,
+        result="failure" if decision == "rejected" else "success",
+        severity=AuditSeverity.INFO,
+        metadata={**payload, "event_kind": kind, "dag_id": spec.dag_id, "node_id": spec.node_id},
+        risk_level=(
+            AuditRiskLevel.MEDIUM
+            if kind in {"approval_recorded", "canceled"} else AuditRiskLevel.LOW
+        ),
+        category="delegation",
+        tags=["delegation", kind],
     )
 
 

@@ -387,6 +387,26 @@ class DelegationLedger:
             )
             return int(cur.rowcount)
 
+    def reconcile_ready_on_startup(self) -> int:
+        """启动对账：已批准/无需审批但仍停在 compiled 的委托 ⇒ 未送达执行。
+
+        审批 CAS 之后到 ``_execute_spec`` 写入 dispatched 之间若进程死亡，行会
+        永远停在 compiled 且 approval_state 已不是 pending，无法再次批准。启动时
+        已没有旧执行上下文，这类行收敛为 failed 并清空幂等键以便重试。
+        """
+        with self._lock, self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state IN ('approved', 'not_required')"
+            )
+            rejected = conn.execute(
+                "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state = 'rejected'"
+            )
+            return int(cur.rowcount) + int(rejected.rowcount)
+
     def sweep_stale_dispatched(self, grace_seconds: int = 60) -> int:
         """周期清扫：``updated + timeout + grace`` 已过仍 dispatched ⇒ 执行器已死。
 
@@ -403,6 +423,27 @@ class DelegationLedger:
                 (int(grace_seconds),),
             )
             return int(cur.rowcount)
+
+    def sweep_stale_ready(self, grace_seconds: int = 60) -> int:
+        """周期清扫：超时仍停在 compiled 的已批准/无需审批委托 ⇒ failed。"""
+        with self._lock, self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state IN ('approved', 'not_required') "
+                "AND julianday('now') - julianday(updated) "
+                "> (COALESCE(timeout, 0) + ?) / 86400.0",
+                (int(grace_seconds),),
+            )
+            rejected = conn.execute(
+                "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state = 'rejected' "
+                "AND julianday('now') - julianday(updated) "
+                "> (COALESCE(timeout, 0) + ?) / 86400.0",
+                (int(grace_seconds),),
+            )
+            return int(cur.rowcount) + int(rejected.rowcount)
 
     def get(self, delegation_id: str, tenant_id: str | None = None) -> dict | None:
         """按 id 取一条；``tenant_id`` 非空且不匹配时视为不存在（跨租户 404）。"""

@@ -1,6 +1,13 @@
 # 治理层 dogfood 记分牌（滚动快照）
 
-> 数据源：运行目录 `data/maop.db` 的 `delegation_ledger` 表（22 列，含 tenant_id / usage_json）。
+> 数据源（2026-12-20 复核）：旧 worktree `F:\Nexus\MAOP-op\data\maop.db` 的
+> `delegation_ledger` 表（22 列，含 tenant_id / usage_json）。该文件为 **692,224 bytes**，
+> SHA-256 `3ff0040d4795b9f6bb495d2a7d6ce18e49c763551330ff8fb28ab1270ab536e1`；
+> 同一份旧数据的另一个 worktree 是 `F:\Nexus\MAOP\data\maop.db`（SHA-256
+> `f5ecb8b18eb819f723a6954eb3860ce67cd022cbde1043b10e80606d74494ee8`，只有 1 笔 failed），
+> 不要把两者混为同一数据源。此快照核查为：12 行、completed 5 / failed 7、
+> `tenant_id` 非空 0 行、`usage_json` 有值 0 行。
+>
 > 最近更新 2026-12-18；累计样本 = **12 笔真实委托**（2026-12-12 首日 7 笔 + 12-15 两轮 2 笔 + 12-18 第四轮 3 笔）。
 
 ## 总览（累计）
@@ -58,8 +65,9 @@
 
 ## 阅读口径（别过度解读）
 
-- 失败全部是**基础设施/交互**原因（warmup 死锁、会话中断、端口被占误连旧代码），
-  **零笔**因治理逻辑（审批 / 租户 / 幂等 / CAS）失败——治理状态机在真实数据下零缺陷。
+- 现有 12 笔样本未观察到因治理逻辑（审批 / 租户 / 幂等 / CAS）失败；但这 **不等于治理状态机零缺陷**：
+  样本中租户隔离、预算命中、权限拒绝、审批拒绝均为零，缺少这些分支的真实流量。
+  失败原因主要是**基础设施/交互**（warmup 死锁、会话中断、端口被占误连旧代码）。
 - usage 全为 None：opencode CLI 无原生 usage 出口、也无 `[USAGE]` 协议行——
   成本「未计价」是**诚实结果**，不是记账缺失。
 - **孤儿 `dispatched` 曾是真缺口，已修（2026-12-15，#367）**：进程被杀/中断后委托
@@ -106,4 +114,3 @@ python py/scripts/delegation_scorecard.py --db /path/maop.db --tenant t1
 - **成本**：priced / unpriced（模型未登记定价）/ usage_missing（无快照）分开计数；
   **未计价不是 $0**。
 - **孤儿** = status=dispatched 且 updated 超过 timeout+grace（与周期清扫同口径，只统计不清理）。
-

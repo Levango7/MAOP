@@ -36,6 +36,7 @@ from maop.dashboard.services.delegation_governance import (
     validate_delegatee as _validate_delegatee,
 )
 from maop.dashboard.services.delegation_runtime import active_delegation, request_cancel
+from maop.dashboard.services.scope_enforcement import run_with_scope_enforcement
 
 # 账本构造与租户解析抽到 services（2026-12-15）：路由与 server 生命周期（启动对账 / stale 清扫）共用同一构造口径。alias 保持既有调用点不变。
 from maop.dashboard.services.delegation_store import (
@@ -258,7 +259,7 @@ class DelegateRequest(BaseModel):
     delegatee_app: str = Field(..., max_length=100)
     delegatee_subagent: str = Field(default="", max_length=100)
     task: str = Field(default="")
-    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check only (not runtime permissions)")
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check; read-only requests with an explicit workdir run in a disposable shadow copy")
     approval_required: bool = False
     timeout: int = Field(default=300, ge=1)
     depends_on: list[str] = Field(default_factory=list)
@@ -331,7 +332,7 @@ class DelegationDAGNode(BaseModel):
     delegatee_app: str = Field(..., max_length=100)
     delegatee_subagent: str = Field(default="", max_length=100)
     task: str = ""
-    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check only (not runtime permissions)")
+    scopes: list[str] = Field(default_factory=list, description="requested scopes; admission check; read-only requests with an explicit workdir run in a disposable shadow copy")
     depends_on: list[str] = Field(default_factory=list)
     timeout: int = Field(default=300, ge=1)
 
@@ -357,8 +358,7 @@ class DelegationDAGResponse(BaseModel):
     node_ids: list[str] = Field(default_factory=list)
     nodes: list[DelegationRow] = Field(default_factory=list)
 
-
-async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
+async def _execute_spec(spec: Any, ledger: Any, tenant_id: str = "") -> dict[str, Any]:
     """把批准的委托规格交给目标应用运行时执行，并登记委托链与产物归属。"""
     from maop.dashboard.services.execution_service import _default_step_executor
     from maop.engine_types import StepType, WorkflowStep
@@ -372,17 +372,15 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
         timeout=spec.timeout,
         depends_on=list(spec.depends_on),
     )
-    async with active_delegation(spec.delegation_id):
+    async with active_delegation(spec.delegation_id, ledger):
         ledger.mark_status(spec.delegation_id, "dispatched")
-        _emit(spec, "dispatched")
-        result = await engine.run(
-            steps=[step], context={}, workdir=spec.workdir,
-            trace_id=spec.trace_id or spec.delegation_id,
-        )
+        _emit(spec, "dispatched", {"tenant_id": tenant_id})
+        result = await run_with_scope_enforcement(
+            engine, [step], spec.workdir, [spec.scopes],
+            spec.trace_id or spec.delegation_id, tenant_id)
         step_result = result.steps[0]
         output = step_result.output or step_result.error or ""
-        # usage 快照带 model 上下文（C 成本换算按模型定价；未登记模型 ⇒ 未计价）。
-        # usage 为空时 payload 保持空（不落「只有 model 没有 token」的空快照）。
+        # usage 快照带 model（成本换算按模型定价）；为空时保持空，不落只有 model 的空快照。
         usage_payload: dict[str, Any] = dict(getattr(result, "usage", None) or {})
         if usage_payload and getattr(result, "model", None):
             usage_payload["model"] = result.model
@@ -393,7 +391,7 @@ async def _execute_spec(spec: Any, ledger: Any) -> dict[str, Any]:
             artifact_owner=spec.delegatee_app,
             usage=usage_payload or None,
         )
-        _emit(spec, "artifact_recorded")
+        _emit(spec, "artifact_recorded", {"tenant_id": tenant_id})
         return {
             "status": "ok" if result.success else "error",
             "delegation_id": spec.delegation_id,
@@ -439,16 +437,16 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
             "delegation_id": duplicate["delegation_id"],
             "detail": "idempotent replay: same idempotency_key already exists",
         }
-    _emit(spec, "spec_compiled")
+    _emit(spec, "spec_compiled", {"tenant_id": tenant_id, "actor": request_actor(request)})
     if spec.requires_approval():
-        _emit(spec, "approval_required")
+        _emit(spec, "approval_required", {"tenant_id": tenant_id, "actor": request_actor(request)})
         return {
             "status": "pending_approval",
             "delegation_id": spec.delegation_id,
             "detail": "Approval required before dispatch. "
                       "POST /api/engine/delegate/{id}/approve after human approval.",
         }
-    return await _execute_spec(spec, ledger)
+    return await _execute_spec(spec, ledger, tenant_id)
 
 
 @router.post("/delegate/{delegation_id}/approve", response_model=DelegationActionResponse)
@@ -481,8 +479,8 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
             detail="delegation approval raced: another request already transitioned it",
         )
     spec = spec_from_row(row)
-    _emit(spec, "approval_recorded", {"decision": "approved", "actor": actor})
-    return await _execute_spec(spec, ledger)
+    _emit(spec, "approval_recorded", {"decision": "approved", "actor": actor, "tenant_id": _tenant(request)})
+    return await _execute_spec(spec, ledger, _tenant(request))
 
 
 @router.post("/delegate/{delegation_id}/reject", response_model=DelegationActionResponse)
@@ -514,7 +512,7 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
         )
     ledger.mark_status(delegation_id, "canceled")
     spec = spec_from_row(row)
-    _emit(spec, "approval_recorded", {"decision": "rejected", "actor": actor})
+    _emit(spec, "approval_recorded", {"decision": "rejected", "actor": actor, "tenant_id": _tenant(request)})
     return {"status": "rejected", "delegation_id": delegation_id}
 
 
@@ -525,7 +523,7 @@ async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str,
 
     孤儿 dispatched（执行器死亡）的人工兜底：只有 ``dispatched`` 可取消，
     completed/failed/canceled（终态）与 pending_approval（走 reject）一律 409。
-    取消会清空 idempotency_key；本进程会 task.cancel() 让 driver 清理进程树，跨 worker 仅改账本（cancel_signal=false）。
+    取消会清空 idempotency_key；本进程 task.cancel() 清理进程树；跨 worker 由执行方轮询账本后取消（cancel_signal=false）。
     """
     require_admin(request)
     ledger = _get_ledger()
@@ -538,7 +536,7 @@ async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str,
             detail=f"delegation cannot be canceled (status={row['status']})",
         )
     signaled = request_cancel(delegation_id)
-    _emit(spec_from_row(row), "canceled", {"actor": request_actor(request), "cancel_signal": signaled})
+    _emit(spec_from_row(row), "canceled", {"actor": request_actor(request), "cancel_signal": signaled, "tenant_id": _tenant(request)})
     return {"status": "canceled", "delegation_id": delegation_id, "cancel_signal": signaled}
 
 
@@ -585,12 +583,11 @@ async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[st
     ]
     for r in rows:
         ledger.mark_status(r["delegation_id"], "dispatched")
-    result = await engine.run(
-        steps=steps,
-        context={},
-        workdir=(rows[0]["workdir"] if rows else "") or "",
-        trace_id=(rows[0]["trace_id"] if rows else "") or dag_id,
-    )
+    for r in rows: _emit(spec_from_row(r), "dispatched", {"tenant_id": tenant_id})
+    scopes_list = [_json.loads(r["scopes"] or "[]") for r in rows]
+    result = await run_with_scope_enforcement(
+        engine, steps, (rows[0]["workdir"] if rows else "") or "", scopes_list,
+        (rows[0]["trace_id"] if rows else "") or dag_id, tenant_id)
     by_id = {sr.id: sr for sr in result.steps}
     for r in rows:
         sr = by_id.get(r["node_id"])
@@ -604,6 +601,7 @@ async def _execute_dag(dag_id: str, ledger: Any, tenant_id: str = "") -> dict[st
             # 逐节点 usage（adapter 提供时非空）→ 节点 cost_usd 可现算；无则保持未计价。
             usage=getattr(sr, "usage", None) if sr is not None else None,
         )
+    for r in rows: _emit(spec_from_row(r), "artifact_recorded", {"tenant_id": tenant_id})
     record_run_usage((rows[0]["trace_id"] if rows else "") or dag_id)
     return {
         "status": "ok" if result.success else "error",
@@ -690,11 +688,11 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
             detail="idempotency_key already used by a single delegation",
         )
     for spec in specs:
-        _emit(spec, "spec_compiled")
+        _emit(spec, "spec_compiled", {"tenant_id": tenant_id, "actor": request_actor(request)})
 
     if any(s.requires_approval() for s in specs):
         for s in specs:
-            _emit(s, "approval_required")
+            _emit(s, "approval_required", {"tenant_id": tenant_id, "actor": request_actor(request)})
         return {
             "status": "pending_approval",
             "dag_id": dag_id,
@@ -737,7 +735,7 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
             detail="delegation DAG approval raced: no pending nodes left",
         )
     for row in pending:
-        _emit(spec_from_row(row), "approval_recorded", {"decision": "approved", "actor": actor})
+        _emit(spec_from_row(row), "approval_recorded", {"decision": "approved", "actor": actor, "tenant_id": _tenant(request)})
     return await _execute_dag(dag_id, ledger, _tenant(request))
 
 

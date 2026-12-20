@@ -16,23 +16,58 @@ behaviour.
 from __future__ import annotations
 
 import logging
+import os
 import threading
+import time
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
 _tenant_manager: Any = None
 _tenant_manager_lock = threading.Lock()
+_tenant_manager_refreshed_at: float = 0.0
+
+
+def _reload_tenant_cache(manager: Any) -> None:
+    """Refresh a PG-backed TenantManager from its source of truth.
+
+    MAOS 5.2.4 only loads PG once in TenantManager.__init__; another worker's
+    suspend/activate/create would otherwise stay invisible until restart.
+    The enterprise module is integrity-signed, so this MAOP-side wrapper
+    clears the cache under the manager's lock and calls its loader.
+    """
+    loader = getattr(manager, "_load_from_pg", None)
+    if not callable(loader) or getattr(manager, "_pg", None) is None:
+        return
+    lock = getattr(manager, "_lock", None)
+    if lock is None:
+        return
+    with lock:
+        tenants = getattr(manager, "_tenants", None)
+        usage = getattr(manager, "_usage", None)
+        if isinstance(tenants, dict):
+            tenants.clear()
+        if isinstance(usage, dict):
+            usage.clear()
+        loader()
 
 
 def _get_manager() -> Any:
     """Lazy singleton TenantManager (double-checked locking, P1-18)."""
-    global _tenant_manager
+    global _tenant_manager, _tenant_manager_refreshed_at
     if _tenant_manager is None:
         with _tenant_manager_lock:
             if _tenant_manager is None:
                 from maop.enterprise.tenant import TenantManager
                 _tenant_manager = TenantManager()
+                _tenant_manager_refreshed_at = time.monotonic()
+    try:
+        ttl = float(os.environ.get("MAOP_TENANT_RELOAD_TTL_S", "30") or "30")
+    except ValueError:
+        ttl = 30.0
+    if ttl > 0 and time.monotonic() - _tenant_manager_refreshed_at >= ttl:
+        _reload_tenant_cache(_tenant_manager)
+        _tenant_manager_refreshed_at = time.monotonic()
     return _tenant_manager
 
 
@@ -74,13 +109,16 @@ def execution_block_reason(tenant_id: str) -> str | None:
     注册表非空时才做真实判定：未登记的租户拒绝（配置里已有租户表却查不到这个
     身份，说明它不属于任何已知租户）、``suspended`` / ``terminated`` 拒绝。
     """
+    from maop.config.edition import FeatureFlag, has_feature
+
+    tenant_enabled = has_feature(FeatureFlag.TENANT_ISOLATION)
     if not tenant_id:
-        return None
+        return "tenant_id is required when tenant isolation is enabled" if tenant_enabled else None
     mgr = try_get_manager()
     if mgr is None:
         return None
     if not mgr.list_tenants():
-        return None
+        return "tenant registry is empty" if tenant_enabled else None
     tenant = mgr.get_tenant(tenant_id)
     if tenant is None:
         return f"tenant '{tenant_id}' is not registered"

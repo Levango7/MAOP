@@ -1,0 +1,48 @@
+# 治理执行面矩阵（2026-12-21 快照）
+
+图例：`enforced` 表示代码拦截且本次有回归测试；`recorded` 表示只留痕不保证拦得住；
+`partial` / `missing` 表示边界未全接或未实现。**不是法律合规认证**。
+
+| 入口 | 权限 | scopes | 审批 | 预算 | env | actor | 防篡改链 | 租户生命周期 | 配额 |
+|---|---|---|---|---|---|---|---|---|---|
+| `POST /api/engine/delegate` | enforced（`require_admin`） | partial：准入子集 + **仅 read 且显式 workdir 的只读影子**；其余 admission-only 并记 `run.policy` | enforced | enforced（Dispatcher；默认 500 次/日、4h/日；USD 与 unpriced 策略可配） | enforced（`MAOP_ENV_STRICT`） | enforced（ledger requested_by + events） | enforced（生命周期事件 → `EnterpriseAuditLogger` 哈希链，AUDIT_LOG 开启时） | enforced（企业 edition；suspended/terminated/unknown/空租户/空登记表拒绝） | enforced（企业租户写入经 QuotaMiddleware，资源 `api_calls`） |
+| `POST /api/engine/delegate-dag` | enforced | partial（同上；仅当**全部节点**为 read-only 且 workdir 存在才走影子） | enforced | enforced（Dispatcher） | enforced | enforced | enforced | enforced（提交时逐节点） | enforced |
+| `POST /api/engine/delegate/{id}/approve` | enforced | partial（执行期同上） | enforced（CAS；重启对账处理 approved+compiled 中间态） | enforced | enforced | enforced（decided_by） | enforced | enforced | enforced |
+| `POST /api/engine/delegate/{id}/reject` | enforced | n/a | enforced | n/a | n/a | enforced（decided_by + 事件） | enforced | missing（安全动作不强制 gate，管理员可随时拒绝） | enforced |
+| `POST /api/engine/delegate/{id}/cancel` | enforced | n/a | n/a | n/a | n/a | enforced（事件 actor） | enforced | missing（安全动作不强制 gate） | enforced |
+| `POST /api/engine/delegate-dag/{id}/approve` | enforced | partial（执行期全链判定） | enforced（整链 CAS） | enforced | enforced | enforced | enforced | enforced | enforced |
+| `GET /api/engine/delegations*`、`GET /api/engine/delegate-dags/*` | enforced（路由 `require_admin`） | n/a | n/a | n/a | n/a | n/a | read-only | tenant filter on ledger rows（enforced） | n/a |
+| `POST /api/dag/execute`（旧 DAG） | enforced | missing（旧 DAG 没有委托 scope 字段） | missing（旧 DAG 无委托审批） | enforced（Dispatcher） | enforced | recorded（run_events，非 hash 链） | partial（run_events，非企业 hash 链） | enforced（`execution_block_reason`） | missing（`/api/dag` 路径不在默认配额 pattern） |
+| `POST /api/bridge/call` | enforced（`require_admin`） | missing | missing | enforced（第一批已改走 Dispatcher） | enforced（Dispatcher） | recorded（run_events） | partial（run_events） | missing | missing |
+
+## 说明与测试对照
+
+- **scopes 只读影子**：`py/tests/test_scope_enforcement.py`。只保护显式 workdir 不被写；
+  绝对路径、网络、凭据、命令都不是沙箱边界。没有显式 workdir 或请求含其他 scope 时
+  仍只做准入，并写 `run.policy(gate=scope, decision=admission_only*)`。
+- **预算**：`py/tests/test_budget_gate.py`；默认 starter caps `budget_daily_call_limit=500`、
+  `budget_daily_wall_seconds=14400`（可用 env / settings 改，0 关闭该维度）。USD 限额
+  仍默认 0（不设 USD 上限）；一旦设 USD 限额，未登记价格的模型默认拒绝
+  （`budget_unpriced_policy=deny`），可设 `allow`；预算检查自身异常默认放行并记
+  `bypass_error`，`budget_fail_closed=true` 时拒绝。`cost_entries.latency_ms` 现在从
+  dispatch duration 写入，`BudgetStatus.daily_calls/daily_wall_seconds` 可读。
+- **租户**：`py/tests/test_tenant_governance_hardening.py`、`test_dag_tenant_attribution.py`。
+  企业 `TENANT_ISOLATION` 开启时空 tenant / 空登记表 fail-closed；只覆盖
+  `/api/engine` 的提交/批准与旧 DAG 的既有 gate，**不是所有端点**。
+  TenantManager 30s TTL 从 PG 重载（`MAOP_TENANT_RELOAD_TTL_S`；只重载有 `_pg` 的实例，
+  无 PG 时仍无持久化 fallback）。
+- **配额**：`py/tests/test_tenant_governance_hardening.py`。企业 QuotaMiddleware 的
+  `path_patterns` 增加 `^/api/engine/` → `api_calls`；只在企业开关开启且中间件
+  初始化成功时强制，**不是新独立 quota 资源**。
+- **审批恢复**：`py/tests/test_delegation_stale.py`；启动对账处理 `dispatched` 及
+  `status=compiled AND approval_state in (approved, not_required)`；周期清扫同型。
+  仍不能判断多 worker 下“已批准未 dispatched”的旧行究竟有无执行上下文，所以
+  启动对账只在单 worker 时运行，多 worker 依赖 timeout+grace 清扫。
+- **防篡改链**：`py/tests/test_governance_audit_bridge.py`。治理事件镜像到
+  `EnterpriseAuditLogger`（category=delegation，action=agent_execute，metadata 带 event_kind）。
+  MAOS 5.2.4 的 `EnterpriseAuditLogger.log` 直接把 Enum 传进 `str()` 摘要导致
+  `verify_chain` 失败；MAOP 在 store 边界做了运行时枚举值归一化 shim（不改
+  integrity-signed 的 MAOS 文件）。这是兼容补丁，MAOS 上游修好后应移除。
+- **仍缺**：独立治理权限枚举（approve/cancel/submit 粒度的 RBAC）、所有端点的
+  tenant isolation、TenantManager SQLite fallback、云厂商价格/未计价覆盖、DAG 旧入口
+  scope 字段、审计所有写操作（生产未装 AuditMiddleware）。不要把矩阵外的格子当成有保证。

@@ -86,6 +86,13 @@ def setup_cors(app: FastAPI, is_prod_env: bool) -> list[str]:
     return _cors_origins
 
 
+def _quota_path_patterns() -> list[tuple[str, str]]:
+    """Enterprise quota rules plus the governance engine write endpoints."""
+    from maop.enterprise.quota_middleware import _DEFAULT_PATH_PATTERNS
+
+    return [*_DEFAULT_PATH_PATTERNS, (r"^/api/engine/", "api_calls")]
+
+
 # ── Rate Limit + Auth + CSP Middleware ─────────────────────────────
 def setup_security_middleware(app: FastAPI) -> dict[str, Any]:
     """Register RateLimit / Quota / Auth / CSP middleware.
@@ -108,7 +115,11 @@ def setup_security_middleware(app: FastAPI) -> dict[str, Any]:
     try:
         from maop.enterprise.quota_middleware import QuotaMiddleware
         _quota_mw_enabled = os.environ.get("MAOP_QUOTA_MIDDLEWARE", "1") == "1"
-        app.add_middleware(QuotaMiddleware, quota_manager=None, enabled=_quota_mw_enabled)
+        _quota_patterns = _quota_path_patterns()
+        app.add_middleware(
+            QuotaMiddleware, quota_manager=None, enabled=_quota_mw_enabled,
+            path_patterns=_quota_patterns,
+        )
         logger.info("[server] QuotaMiddleware registered (enabled=%s)", _quota_mw_enabled)
     except ImportError as _e:
         logger.warning("[server] QuotaMiddleware not registered (import error: %s)", _e)

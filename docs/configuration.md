@@ -256,8 +256,17 @@
 | `MAOP_BUDGET_DAILY_LIMIT_USD` | `0` | 否 | 日预算上限（USD）。0=无限额。也可在 Dashboard 运行时配置 |
 | `MAOP_BUDGET_MONTHLY_LIMIT_USD` | `0` | 否 | 月预算上限（USD）。0=无限额 |
 | `MAOP_BUDGET_ALERT_THRESHOLD` | `0.8` | 否 | 预算告警阈值（占限额比例，0–1） |
+| `MAOP_BUDGET_DAILY_CALL_LIMIT` | `500` | 否 | 每日派发调用次数 starter cap；0=关闭该维度 |
+| `MAOP_BUDGET_DAILY_WALL_SECONDS` | `14400` | 否 | 每日累计派发墙钟秒数 starter cap（4h）；0=关闭该维度 |
+| `MAOP_BUDGET_UNPRICED_POLICY` | `deny` | 否 | 已设 USD 限额时，模型未登记价格：`deny`（默认拒绝）/`allow` |
+| `MAOP_BUDGET_FAIL_CLOSED` | `0` | 否 | 预算检查自身异常时是否拒绝派发（默认 0=放行并记 bypass_error） |
 | `MAOP_PERSONAL_COST_CAP` | `0` | 否 | 个人版全局累计成本上限（USD）。达到阈值触发熔断。0=不限 |
 | `MAOP_PERSONAL_COST_HARD` | `0` | 否 | 硬熔断开关。`0`=软熔断（拒绝新调用，运行中任务跑完），`1`=硬熔断（中断运行中任务） |
+
+> 默认预算不是“完全无限”：调用次数/墙钟 starter caps 生效；USD 限额仍默认 0（不设 USD 上限）。
+> 只要设了 USD 限额，未登记价格的模型默认拒绝（`budget_unpriced_policy=deny`）。调用/墙钟维度
+> 来自 `cost_entries`（latency 由派发结果写入）的当日计数/累计时长，不是 USD 估算。
+> 企业租户缓存重载：`MAOP_TENANT_RELOAD_TTL_S`（默认 30 秒，仅对带 PG 的 TenantManager 生效）。
 
 ## 17. 熔断器
 

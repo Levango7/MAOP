@@ -91,6 +91,8 @@ class BudgetStatus(BaseModel):
     monthly_over_budget: bool = False
     daily_warned: bool = False
     monthly_warned: bool = False
+    daily_calls: int = 0
+    daily_wall_seconds: float = 0.0
 
 
 class ModelPricing(BaseModel):
@@ -331,9 +333,16 @@ class CostTracker:
                 "SELECT COALESCE(SUM(cost_usd), 0) as total FROM cost_entries WHERE created_at >= ?",
                 (month_start,),
             ).fetchone()
+            usage_row = conn.execute(
+                "SELECT COUNT(*) as calls, COALESCE(SUM(latency_ms), 0) as wall_ms "
+                "FROM cost_entries WHERE created_at >= ?",
+                (today_start,),
+            ).fetchone()
 
         daily_spent = float(daily_row["total"]) if daily_row else 0.0
         monthly_spent = float(monthly_row["total"]) if monthly_row else 0.0
+        daily_calls = int(usage_row["calls"]) if usage_row else 0
+        daily_wall_seconds = round(float(usage_row["wall_ms"] or 0) / 1000.0, 3) if usage_row else 0.0
 
         return BudgetStatus(
             daily_limit_usd=self._daily_limit,
@@ -347,6 +356,8 @@ class CostTracker:
             monthly_over_budget=self._monthly_limit > 0 and monthly_spent > self._monthly_limit,
             daily_warned=self._daily_limit > 0 and daily_spent >= self._daily_limit * self._alert_threshold,
             monthly_warned=self._monthly_limit > 0 and monthly_spent >= self._monthly_limit * self._alert_threshold,
+            daily_calls=daily_calls,
+            daily_wall_seconds=daily_wall_seconds,
         )
 
     async def budget_status_async(self) -> BudgetStatus:
@@ -506,6 +517,7 @@ class CostTracker:
         priced: bool | None = None,
         cache_read_tokens: int = 0,
         cache_write_tokens: int = 0,
+        latency_ms: int = 0,
     ) -> dict[str, Any]:
         """Post-execution cost reconciliation.
 
@@ -561,6 +573,7 @@ class CostTracker:
             model=model,
             prompt_tokens=actual_tokens_in,
             completion_tokens=actual_tokens_out,
+            latency_ms=latency_ms,
             metadata=metadata,
             # 显式传入，避免 record() 按 DEFAULT_PRICING 重算把上面的
             # estimated_cost 兜底覆盖成 0.0。

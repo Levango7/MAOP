@@ -428,7 +428,7 @@ def cmd_delegate(argv: list[str]) -> None:
     p_submit.add_argument("--subagent", default="", help="目标 subagent（空 = 应用默认执行面）")
     p_submit.add_argument("--task", default="", help="任务文本（可含模板变量）")
     p_submit.add_argument(
-        "--scopes", default="", help="请求权限声明（仅准入，不限制实际执行），逗号分隔；空 = 待审批"
+        "--scopes", default="", help="请求权限声明，逗号分隔；仅 read 且显式 workdir 时用只读副本，其余仅准入；空 = 待审批"
     )
     p_submit.add_argument("--approval", action="store_true", help="即使声明了 scopes 也强制人工审批")
     p_submit.add_argument("--timeout", type=int, default=300, help="执行超时秒数（默认 300）")
