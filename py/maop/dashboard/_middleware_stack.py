@@ -90,7 +90,12 @@ def _quota_path_patterns() -> list[tuple[str, str]]:
     """Enterprise quota rules plus the governance engine write endpoints."""
     from maop.enterprise.quota_middleware import _DEFAULT_PATH_PATTERNS
 
-    return [*_DEFAULT_PATH_PATTERNS, (r"^/api/engine/", "api_calls")]
+    return [
+        *_DEFAULT_PATH_PATTERNS,
+        (r"^/api/engine/", "api_calls"),
+        (r"^/api/dag/(execute|auto-split)$", "api_calls"),
+        (r"^/api/bridge/call$", "api_calls"),
+    ]
 
 
 # ── Rate Limit + Auth + CSP Middleware ─────────────────────────────

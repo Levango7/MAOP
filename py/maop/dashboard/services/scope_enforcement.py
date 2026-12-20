@@ -128,19 +128,36 @@ def readonly_workdir_shadow(
         shutil.rmtree(tmpdir, ignore_errors=True)
 
 
-def _uses_os_sandbox(steps: list[Any]) -> bool:
-    if not steps:
+def _uses_os_sandbox_agents(agent_names: list[str]) -> bool:
+    names = [str(name) for name in agent_names if name]
+    if not names:
         return False
     from maop.core.agent.delegation.agent_card import load_agent_cards
     from maop.core.backends.db_utils import find_project_root
 
     cards = load_agent_cards(str(find_project_root() / "config" / "agents.yaml"))
-    for step in steps:
-        card = cards.get(getattr(step, "agent", ""))
+    for name in names:
+        card = cards.get(name)
         subagent = card.find_subagent("") if card is not None else None
         if subagent is None or getattr(subagent, "read_enforcement", "") != "os_sandbox_unshare":
             return False
     return True
+
+
+@contextmanager
+def scoped_execution(
+    workdir: str,
+    scopes_list: list[list[str]],
+    trace_id: str,
+    tenant_id: str = "",
+    agent_names: list[str] | None = None,
+) -> Iterator[str]:
+    """Context manager form used by legacy DAG/bridge entry points."""
+    os_sandbox = read_only_request(scopes_list) and _uses_os_sandbox_agents(agent_names or [])
+    with readonly_workdir_shadow(
+        workdir, scopes_list, trace_id, tenant_id, os_sandbox=os_sandbox
+    ) as effective, sealed_scope(effective) if os_sandbox else nullcontext():
+        yield effective
 
 
 async def run_with_scope_enforcement(
@@ -154,11 +171,11 @@ async def run_with_scope_enforcement(
     """Invoke ``engine.run`` under read-scope workspace isolation when eligible."""
     from fastapi import HTTPException
 
-    os_sandbox = read_only_request(scopes_list) and _uses_os_sandbox(steps)
+    agent_names = [getattr(step, "agent", "") for step in steps]
     try:
-        with readonly_workdir_shadow(
-            workdir, scopes_list, trace_id, tenant_id, os_sandbox=os_sandbox
-        ) as effective, sealed_scope(effective) if os_sandbox else nullcontext():
+        with scoped_execution(
+            workdir, scopes_list, trace_id, tenant_id, agent_names=agent_names
+        ) as effective:
             return await engine.run(
                 steps=steps, context={}, workdir=effective, trace_id=trace_id
             )
@@ -171,4 +188,5 @@ __all__ = [
     "read_only_request",
     "readonly_workdir_shadow",
     "run_with_scope_enforcement",
+    "scoped_execution",
 ]

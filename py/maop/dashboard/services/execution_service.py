@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import uuid
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -121,7 +122,7 @@ async def _default_step_executor(step, context, workdir, trace_id):
 
 async def execute_dag(
     *, nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
-    tenant_id: str = "",
+    tenant_id: str = "", scopes: list[str] | None = None, workdir: str = "",
 ) -> dict[str, Any]:
     """执行前端工作流编辑器导出的 DAG，返回 trace_id + 步骤结果.
 
@@ -186,10 +187,27 @@ async def execute_dag(
             )
         )
 
+    from maop.core.run_events import record_run_event
     from maop.core.tenant.context import tenant_context
 
+    run_trace = uuid.uuid4().hex
     with tenant_context(tenant_id):
-        result = await Engine(step_executor=_default_step_executor).run(steps)
+        if scopes is not None:
+            from maop.dashboard.services.scope_enforcement import run_with_scope_enforcement
+
+            result = await run_with_scope_enforcement(
+                Engine(step_executor=_default_step_executor), steps, workdir,
+                [list(scopes) for _ in steps], run_trace, tenant_id,
+            )
+        else:
+            record_run_event(
+                run_trace, "run.policy", status="legacy_unscoped",
+                payload={"gate": "scope", "decision": "legacy_unscoped",
+                         "route": "/api/dag/execute"},
+            )
+            result = await Engine(step_executor=_default_step_executor).run(
+                steps, workdir=workdir, trace_id=run_trace
+            )
     return {
         "run_id": result.trace_id,
         "success": result.success,

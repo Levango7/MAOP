@@ -70,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   未计价兜底单价；成本页显示今日 call/wall 用量及未计价缺口提示。生产
   AuditMiddleware 将全部 HTTP POST/PUT/PATCH/DELETE 镜像进 EnterpriseAuditLogger
   哈希链（action=api_call, category=http_write；不含 body/query）。
+- 2026-12-21 四批：旧 `/api/dag/execute` 新增可选 `scopes`/`workdir`，bridge
+  `/api/bridge/call` 新增可选 `scopes`；提供时走 AgentCard 子集校验与 read-only
+  影子，省略时记录 `run.policy(gate=scope, decision=legacy_unscoped)` 并保持兼容。
+  bridge 补 tenant lifecycle gate + tenant_context；旧 DAG 与 bridge 的写调用加入
+  企业配额 path pattern。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

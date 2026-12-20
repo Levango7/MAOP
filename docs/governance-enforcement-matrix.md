@@ -12,8 +12,8 @@
 | `POST /api/engine/delegate/{id}/cancel` | enforced | n/a | n/a | n/a | n/a | enforced（事件 actor） | enforced | missing（安全动作不强制 gate） | enforced |
 | `POST /api/engine/delegate-dag/{id}/approve` | enforced | partial（执行期全链判定） | enforced（整链 CAS） | enforced | enforced | enforced | enforced | enforced | enforced |
 | `GET /api/engine/delegations*`、`GET /api/engine/delegate-dags/*` | enforced（治理动作 RBAC 的 read actions） | n/a | n/a | n/a | n/a | n/a | read-only | tenant filter on ledger rows（enforced） | n/a |
-| `POST /api/dag/execute`（旧 DAG） | enforced | missing（旧 DAG 没有委托 scope 字段） | missing（旧 DAG 无委托审批） | enforced（Dispatcher） | enforced | recorded（run_events，非 hash 链） | partial（run_events，非企业 hash 链） | enforced（`execution_block_reason`） | missing（`/api/dag` 路径不在默认配额 pattern） |
-| `POST /api/bridge/call` | enforced（`require_admin`） | missing | missing | enforced（第一批已改走 Dispatcher） | enforced（Dispatcher） | recorded（run_events） | partial（run_events） | missing | missing |
+| `POST /api/dag/execute`（旧 DAG） | enforced（`require_admin`） | partial：新增可选顶层 `scopes` + `workdir`，提供时逐 agent 节点做 AgentCard 子集校验并走只读影子；**省略时记录 `legacy_unscoped` 仍不限制** | missing（旧 DAG 无委托审批） | enforced（Dispatcher） | enforced | recorded（run_events） | enforced（所有 HTTP 写 → EnterpriseAuditLogger 哈希链） | enforced（`execution_block_reason`） | enforced（`^/api/dag/(execute\|auto-split)$` → `api_calls`） |
+| `POST /api/bridge/call` | enforced（`require_admin`） | partial：新增可选 `scopes`，提供时做 AgentCard 子集校验 + 只读影子；**省略时记录 `legacy_unscoped` 仍不限制** | missing | enforced（第一批已改走 Dispatcher） | enforced（Dispatcher） | recorded（run_events） | enforced（HTTP 写进企业哈希链） | enforced（`execution_block_reason` + `tenant_context`） | enforced（`^/api/bridge/call$` → `api_calls`） |
 
 ## 说明与测试对照
 
@@ -40,6 +40,12 @@
   `daily_call_limit` / `daily_wall_limit_seconds` / `unpriced_call_cost_usd`；成本页
   显示今日 call/wall 用量，并在今日有未计价调用时提示 USD 合计不含其真实花费。
   **15 个 adapter 的 model 仍未登记单价**，所以 USD 预算的真实成本基础仍不完整。
+- **旧入口**：`py/tests/test_legacy_entry_governance.py`。`/api/dag/execute` 与
+  `/api/bridge/call` 新增可选 `scopes`（旧 DAG 另可选 `workdir`）；提供时做
+  AgentCard 子集校验，read-only 走同一影子执行；不提供时写
+  `run.policy(gate=scope, decision=legacy_unscoped)` 并保持兼容。bridge 现在
+  也过 tenant lifecycle 与 `tenant_context`。两者修改类配额 pattern 已加入；
+  旧 DAG 仍无审批机制。
 - **租户**：`py/tests/test_tenant_governance_hardening.py`、`test_dag_tenant_attribution.py`。
   企业 `TENANT_ISOLATION` 开启时空 tenant / 空登记表 fail-closed；只覆盖
   `/api/engine` 的提交/批准与旧 DAG 的既有 gate，**不是所有端点**。
@@ -66,7 +72,7 @@
   `setup_security_middleware` 明确 `add_middleware(AuditMiddleware, enabled=True)`；
   所有请求写 `maop.audit` 结构化日志（含身份/角色/租户/状态/延迟）；HTTP 写请求另进
   上面的 hash chain。**内部非 HTTP DB 写**不在链内。
-- **仍缺**：所有端点的 tenant isolation、云厂商价格/未计价覆盖、DAG 旧入口与
-  bridge 的 scope 字段、非 HTTP 内部写操作的 hash chain、OS 沙箱的默认启用与真实 CLI
-  dogfood、SQLite fallback 的并发写锁。
+- **仍缺**：所有端点的 tenant isolation、云厂商价格/未计价覆盖、旧 DAG/bridge
+  **省略 scopes 的兼容路径仍不限制**、旧 DAG 无审批、非 HTTP 内部写操作的 hash chain、
+  OS 沙箱的默认启用与真实 CLI dogfood、SQLite fallback 的并发写锁。
   不要把矩阵外的格子当成有保证。

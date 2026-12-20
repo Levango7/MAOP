@@ -31,6 +31,10 @@ class BridgeCallRequest(BaseModel):
     adapter: str = Field(default="", max_length=256)
     task: str = Field(default="", max_length=10000)
     kwargs: dict[str, Any] = Field(default_factory=dict)
+    scopes: list[str] | None = Field(
+        default=None,
+        description="可选请求权限声明；提供时做 AgentCard 子集校验并按 read-only 规则执行",
+    )
 
 
 class BridgeSyncConfigRequest(BaseModel):
@@ -80,17 +84,53 @@ async def api_bridge_call(body: BridgeCallRequest, request: Request) -> dict[str
     if unknown:
         raise HTTPException(400, f"unsupported bridge kwargs: {', '.join(unknown)}")
 
+    from maop.core.tenant.context import tenant_context, tenant_id_from_request
+    from maop.dashboard.services import tenant_service
+    from maop.dashboard.services.delegation_governance import validate_agent_scopes
+
+    tenant_id = tenant_id_from_request(request)
+    block_reason = tenant_service.execution_block_reason(tenant_id)
+    if block_reason:
+        raise HTTPException(403, block_reason)
+    if body.scopes is not None:
+        if not body.scopes:
+            raise HTTPException(400, "scopes must be non-empty when provided")
+        validate_agent_scopes(adapter_name, list(body.scopes))
+
     from maop.config.loader import ConfigLoader
     from maop.delegate.dispatch_core import Dispatcher
 
     trace_id = uuid.uuid4().hex
+    workdir = str(body.kwargs.get("workdir") or "")
     dispatcher = Dispatcher(ConfigLoader().load())
-    dr = await dispatcher.dispatch(
-        agent=adapter_name,
-        task=task,
-        workdir=str(body.kwargs.get("workdir") or ""),
-        trace_id=trace_id,
-    )
+    with tenant_context(tenant_id):
+        if body.scopes is None:
+            from maop.core.run_events import record_run_event
+
+            record_run_event(
+                trace_id, "run.policy", status="legacy_unscoped",
+                payload={"gate": "scope", "decision": "legacy_unscoped",
+                         "route": "/api/bridge/call"},
+            )
+            dr = await dispatcher.dispatch(
+                agent=adapter_name, task=task, workdir=workdir, trace_id=trace_id,
+            )
+        else:
+            from maop.dashboard.services.scope_enforcement import (
+                ScopeEnforcementError,
+                scoped_execution,
+            )
+
+            try:
+                with scoped_execution(
+                    workdir, [list(body.scopes)], trace_id, tenant_id, [adapter_name],
+                ) as effective:
+                    dr = await dispatcher.dispatch(
+                        agent=adapter_name, task=task,
+                        workdir=effective, trace_id=trace_id,
+                    )
+            except ScopeEnforcementError as exc:
+                raise HTTPException(409, detail=str(exc)) from exc
     if not dr.result.ok:
         logger.warning(
             "[bridge] governed dispatch failed code=%s error=%s",

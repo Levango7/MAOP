@@ -94,6 +94,15 @@ def validate_delegatee(spec: Any) -> None:
         )
 
 
+def validate_agent_scopes(agent: str, scopes: list[str], subagent_id: str = "") -> None:
+    """Validate a scopes list for one adapter without constructing a delegation."""
+    from types import SimpleNamespace
+
+    validate_delegatee(SimpleNamespace(
+        delegatee_app=agent, delegatee_subagent=subagent_id, scopes=list(scopes),
+    ))
+
+
 def emit_delegation_event(
     spec: Any,
     kind: str,
