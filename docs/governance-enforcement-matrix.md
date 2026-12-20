@@ -25,7 +25,8 @@
   可选 `read_enforcement=os_sandbox_unshare`（Linux）：`py/tests/test_scope_sandbox.py`
   证明 user/mount/net/pid namespace 下 workspace 与根文件系统只读、/tmp 为 tmpfs、
   无外网；缺 `unshare`/非 Linux 时 fail-closed。**当前六个 adapter 仍默认 shadow**，
-  尚未逐个真实 CLI dogfood。
+  尚未逐个真实 CLI dogfood（本机 WSL 的 Windows CLI 在 Linux namespace 下
+  interop 失败，所以未切换默认）。
 - **治理动作 RBAC**：`py/tests/test_governance_rbac.py`。`GovernanceAction` 见
   `docs/governance-action-rbac.md`；viewer/operator 首次获得有界的读/提交/取消，
   approve/reject 仍要 admin/superadmin；`/api/engine/run*` 仍 `require_admin`。

@@ -59,7 +59,9 @@ CLI driver 返回非零错误；不会悄悄退回 shadow。只支持 `driver: c
   但宿主文件仍可读（绝对路径仍在可见的只读 root 里），没有隐藏进程/凭据；
   它是操作系统 namespace 边界，不是机密性隔离或完整容器。
 - 真实 CLI (kilo/cline/opencode/pi/codebuddy/qwenpaw) 尚未逐个在 OS 沙箱中做
-  dogfood；因此默认不切换，先由部署方对指定 adapter 显式声明并验证。
+  dogfood；本机 WSL 的 Windows CLI 在 Linux namespace 下 interop 报
+  `UtilConnectUnix` / `node.exe: Invalid argument`，因此默认不切换，先由
+  部署方对指定 adapter 显式声明并验证。
 
 ## B 阶段验收标准对照
 
