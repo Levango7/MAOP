@@ -25,7 +25,7 @@ def _app_with_roles(ledger: DelegationLedger) -> TestClient:
     async def _state(request: Any, call_next: Any) -> Any:
         raw = request.headers.get("X-Test-Roles", "admin")
         request.state.auth_roles = [x.strip() for x in raw.split(",") if x.strip()]
-        request.state.auth_identity = "gov-user"
+        request.state.auth_identity = request.headers.get("X-Test-Identity", "gov-submitter")
         request.state.tenant_id = ""
         return await call_next(request)
 
@@ -98,7 +98,95 @@ def test_governance_http_roles_are_limited_by_action(
     assert client.post(
         f"/api/engine/delegate/{did}/approve", headers={"X-Test-Roles": "operator"}
     ).status_code == 403
+    self_approved = client.post(
+        f"/api/engine/delegate/{did}/approve",
+        headers={"X-Test-Roles": "admin", "X-Test-Identity": "gov-submitter"},
+    )
+    assert self_approved.status_code == 403
+    assert "separation of duties" in self_approved.text
     assert client.post(
-        f"/api/engine/delegate/{did}/approve", headers={"X-Test-Roles": "admin"}
+        f"/api/engine/delegate/{did}/approve",
+        headers={"X-Test-Roles": "admin", "X-Test-Identity": "gov-approver"},
     ).status_code == 200
     assert ledger.get(did)["status"] == "completed"
+
+
+def _seed(
+    ledger: DelegationLedger, did: str, *, requested_by: str,
+    status: str = "compiled", scopes: list[str] | None = None,
+    dag_id: str = "", node_id: str = "",
+) -> None:
+    from maop.core.agent.delegation.spec import DelegationSpec
+
+    spec = DelegationSpec(
+        delegation_id=did, delegator="cli", delegatee_app="opencode",
+        task="t", scopes=[] if scopes is None else scopes,
+        dag_id=dag_id, node_id=node_id,
+    )
+    ledger.record(spec, status=status, requested_by=requested_by)
+
+
+def test_operator_can_cancel_only_own_dispatched_and_admin_overrides(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    ledger = DelegationLedger(tmp_path / "ledger.db")
+    monkeypatch.setattr(engine_router, "_get_ledger", lambda: ledger)
+    _seed(ledger, "alice-d", requested_by="alice", status="dispatched", scopes=["read"])
+    client = _app_with_roles(ledger)
+
+    denied = client.post(
+        "/api/engine/delegate/alice-d/cancel",
+        headers={"X-Test-Roles": "operator", "X-Test-Identity": "bob"},
+    )
+    assert denied.status_code == 403
+    assert "object ownership" in denied.text
+    assert ledger.get("alice-d")["status"] == "dispatched"
+
+    allowed = client.post(
+        "/api/engine/delegate/alice-d/cancel",
+        headers={"X-Test-Roles": "operator", "X-Test-Identity": "alice"},
+    )
+    assert allowed.status_code == 200, allowed.text
+    assert ledger.get("alice-d")["status"] == "canceled"
+
+    _seed(ledger, "alice-d2", requested_by="alice", status="dispatched", scopes=["read"])
+    admin = client.post(
+        "/api/engine/delegate/alice-d2/cancel",
+        headers={"X-Test-Roles": "admin", "X-Test-Identity": "bob"},
+    )
+    assert admin.status_code == 200, admin.text
+
+
+def test_submitter_cannot_approve_or_reject_own_delegation(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    ledger = DelegationLedger(tmp_path / "ledger.db")
+    monkeypatch.setattr(engine_router, "_get_ledger", lambda: ledger)
+    _seed(ledger, "self-approve", requested_by="alice")
+    client = _app_with_roles(ledger)
+    for action in ("approve", "reject"):
+        resp = client.post(
+            f"/api/engine/delegate/self-approve/{action}",
+            headers={"X-Test-Roles": "admin", "X-Test-Identity": "alice"},
+        )
+        assert resp.status_code == 403, resp.text
+        assert "separation of duties" in resp.text
+    assert ledger.get("self-approve")["approval_state"] == "pending"
+
+
+def test_dag_submitter_cannot_approve_own_dag(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+) -> None:
+    ledger = DelegationLedger(tmp_path / "ledger.db")
+    monkeypatch.setattr(engine_router, "_get_ledger", lambda: ledger)
+    monkeypatch.setattr(engine_router, "_get_engine", lambda **kw: _FakeEngine())
+    _seed(ledger, "dag-n1", requested_by="alice", dag_id="dag-self", node_id="n1")
+    _seed(ledger, "dag-n2", requested_by="alice", dag_id="dag-self", node_id="n2")
+    client = _app_with_roles(ledger)
+    resp = client.post(
+        "/api/engine/delegate-dag/dag-self/approve",
+        headers={"X-Test-Roles": "admin", "X-Test-Identity": "alice"},
+    )
+    assert resp.status_code == 403, resp.text
+    assert "separation of duties" in resp.text
+    assert all(r["approval_state"] == "pending" for r in ledger.list_by_dag("dag-self"))

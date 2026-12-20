@@ -75,6 +75,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   影子，省略时记录 `run.policy(gate=scope, decision=legacy_unscoped)` 并保持兼容。
   bridge 补 tenant lifecycle gate + tenant_context；旧 DAG 与 bridge 的写调用加入
   企业配额 path pattern。
+- 2026-12-21 五批：对象级所有权与职责分离。operator 只能取消自己提交的
+  dispatched 委托（admin/superadmin 例外）；委托与 DAG 的决定人不能是提交人
+  （actor 非空时 403）。新增 `governance_ownership.py`，保持 `engine_router.py`
+  在 800 行门禁以内；同步 RBAC 文档、矩阵与测试。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

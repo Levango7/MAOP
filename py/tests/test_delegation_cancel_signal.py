@@ -37,7 +37,7 @@ async def test_cancel_signals_the_executing_task(monkeypatch: pytest.MonkeyPatch
     @app.middleware("http")
     async def _admin(request: Any, call_next: Any) -> Any:
         request.state.auth_roles = ["admin"]
-        request.state.auth_identity = "alice"
+        request.state.auth_identity = request.headers.get("X-Test-Identity", "alice")
         request.state.tenant_id = ""
         return await call_next(request)
 
@@ -51,7 +51,9 @@ async def test_cancel_signals_the_executing_task(monkeypatch: pytest.MonkeyPatch
         assert resp.status_code == 200, resp.text
         did = resp.json()["delegation_id"]
 
-        approve_task = asyncio.create_task(client.post(f"/api/engine/delegate/{did}/approve"))
+        approve_task = asyncio.create_task(client.post(
+            f"/api/engine/delegate/{did}/approve", headers={"X-Test-Identity": "bob"},
+        ))
         await asyncio.wait_for(started.wait(), timeout=10)
         cancel = await client.post(f"/api/engine/delegate/{did}/cancel")
         assert cancel.status_code == 200, cancel.text
@@ -100,7 +102,7 @@ async def test_foreign_worker_cancel_is_detected_via_ledger(
     @app.middleware("http")
     async def _admin(request: Any, call_next: Any) -> Any:
         request.state.auth_roles = ["admin"]
-        request.state.auth_identity = "alice"
+        request.state.auth_identity = request.headers.get("X-Test-Identity", "alice")
         request.state.tenant_id = ""
         return await call_next(request)
 
@@ -111,7 +113,9 @@ async def test_foreign_worker_cancel_is_detected_via_ledger(
             json={"delegator": "zcode", "delegatee_app": "kilo", "task": "t", "scopes": []},
         )
         did = resp.json()["delegation_id"]
-        approve_task = asyncio.create_task(client.post(f"/api/engine/delegate/{did}/approve"))
+        approve_task = asyncio.create_task(client.post(
+            f"/api/engine/delegate/{did}/approve", headers={"X-Test-Identity": "bob"},
+        ))
         await asyncio.wait_for(started.wait(), timeout=10)
 
         # Simulate another worker that has no in-process task registry entry.

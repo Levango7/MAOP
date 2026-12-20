@@ -30,6 +30,8 @@
 - **治理动作 RBAC**：`py/tests/test_governance_rbac.py`。`GovernanceAction` 见
   `docs/governance-action-rbac.md`；viewer/operator 首次获得有界的读/提交/取消，
   approve/reject 仍要 admin/superadmin；`/api/engine/run*` 仍 `require_admin`。
+  另加对象级所有权：operator 只能取消自己 `requested_by` 的委托（admin/superadmin
+  例外）；提交人不能 approve/reject 自己的委托或整条 DAG（actor 非空时生效）。
 - **预算**：`py/tests/test_budget_gate.py`；默认 starter caps `budget_daily_call_limit=500`、
   `budget_daily_wall_seconds=14400`（可用 env / settings 改，0 关闭该维度）。USD 限额
   仍默认 0（不设 USD 上限）；一旦设 USD 限额，未登记价格的模型默认拒绝
@@ -74,5 +76,6 @@
   上面的 hash chain。**内部非 HTTP DB 写**不在链内。
 - **仍缺**：所有端点的 tenant isolation、云厂商价格/未计价覆盖、旧 DAG/bridge
   **省略 scopes 的兼容路径仍不限制**、旧 DAG 无审批、非 HTTP 内部写操作的 hash chain、
-  OS 沙箱的默认启用与真实 CLI dogfood、SQLite fallback 的并发写锁。
+  OS 沙箱的默认启用与真实 CLI dogfood、SQLite fallback 的并发写锁、更细粒度
+  DAG 对象可见性。
   不要把矩阵外的格子当成有保证。

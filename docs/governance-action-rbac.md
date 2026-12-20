@@ -10,7 +10,7 @@
 | 角色 | 允许的治理动作 |
 |---|---|
 | `viewer` | `governance:delegation:read`、`governance:dag:read`、`governance:stats:read` |
-| `operator` | viewer 全部 + `governance:delegation:submit`、`governance:delegation:cancel`、`governance:dag:submit` |
+| `operator` | viewer 全部 + `governance:delegation:submit`、`governance:delegation:cancel`（仅自己的委托）、`governance:dag:submit` |
 | `admin` | operator 全部 + `governance:delegation:approve`、`governance:delegation:reject`、`governance:dag:approve` |
 | `superadmin` | 全部治理动作 |
 
@@ -33,8 +33,17 @@
 
 ## 备注
 
-- 这是**动作**权限，不是对象级所有权：operator 的 cancel 仍按既有 ledger 规则
-  对同一租户内已知 ID 生效，不区分“只有提交人可取消”。
+- **对象级所有权**：`POST /api/engine/delegate/{id}/cancel` 在动作权限之外还检查
+  `requested_by`（认证 actor 写入，不是 body）。operator 只能取消自己提交的
+  dispatched 委托；admin/superadmin 可取消任意委托。拒绝返回 403，状态不变。
+- **职责分离（SoD）**：委托 approve/reject 与整链 DAG approve 要求决定人
+  （`request_actor`）不等于任一待审节点的 `requested_by`，提交人自批/自拒返回 403。
+  该规则对 admin/superadmin 同样生效；审批通过后 CAS 仍由 ledger 唯一赢家保证。
+  无认证身份的旧模式（actor 为空串）无法区分主体，仍保持既有行为，**不构成身份
+  隔离保证**。
+- 这是动作权限 + 有限对象所有权；观看/提交 DAG 的对象级隔离仍按 tenant 过滤，
+  尚未实现“每个请求者仅可提交自己的 DAG”等更细粒度规则。
 - 现有的 admin/superadmin 所有调用方仍兼容；viewer/operator 在该映射下首次获得
   有限能力。RBAC 页面展示的企业 `Permission` 枚举与治理动作枚举是两个命名空间。
-- 测试：`test_governance_rbac.py`（角色映射 + viewer/operator/admin HTTP 边界）。
+- 测试：`test_governance_rbac.py`（角色映射、viewer/operator/admin HTTP 边界、
+  operator 取消所有权/管理员例外、单个与 DAG 提交人自批被拒）。

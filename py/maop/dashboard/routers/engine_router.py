@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field
 from maop.core.security.governance_rbac import GovernanceAction, require_governance_action
 from maop.core.security.middleware import require_admin
 from maop.dashboard.error_handler import handle_api_errors
+from maop.dashboard.services import governance_ownership as _own
 from maop.dashboard.services.delegation_governance import (
     emit_delegation_event as _emit,
 )
@@ -52,7 +53,6 @@ from maop.dashboard.services.tenant_service import execution_block_reason as _te
 
 # ``StepType`` 成员名；请求里出现未知值时回退到 AGENT（与两个端点一致）。
 _STEP_TYPES = ("plan", "agent", "dag", "verify", "condition", "terminal")
-
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/engine", tags=["engine"])
@@ -470,7 +470,7 @@ async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str
             status_code=409,
             detail=f"delegation is not pending approval (state={row['approval_state']})",
         )
-    actor = request_actor(request)
+    actor = _own.decision_actor(request, [row])
     # CAS（P0 竞态修复）：get→check 只是友好提示，原子判据在 UPDATE 的
     # WHERE approval_state='pending'——并发 approve 只有唯一赢家能执行。
     if not ledger.transition_if_pending(
@@ -503,7 +503,7 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
             status_code=409,
             detail=f"delegation is not pending approval (state={row['approval_state']})",
         )
-    actor = request_actor(request)
+    actor = _own.decision_actor(request, [row])
     # CAS 对称（approve × reject 也可能并发）：唯一赢家推进状态机。
     if not ledger.transition_if_pending(
         delegation_id, "rejected", _tenant(request), actor=actor
@@ -532,7 +532,7 @@ async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str,
     row = ledger.get(delegation_id, _tenant(request))
     if row is None:
         raise HTTPException(status_code=404, detail="delegation not found")
-    if not ledger.cancel_dispatched(delegation_id, _tenant(request)):
+    if not _own.cancel_dispatched_if_owner(request, ledger, delegation_id, row, _tenant(request)):
         raise HTTPException(
             status_code=409,
             detail=f"delegation cannot be canceled (status={row['status']})",
@@ -729,7 +729,7 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
             detail="delegation DAG has rejected/canceled node(s): "
             + ", ".join(r["node_id"] for r in rejected),
         )
-    actor = request_actor(request)
+    actor = _own.decision_actor(request, pending)
     # 整链 CAS：并发 DAG 审批只有一份请求能把 pending 节点全部推进（唯一执行者）。
     if ledger.approve_pending_in_dag(dag_id, _tenant(request), actor=actor) == 0:
         raise HTTPException(
