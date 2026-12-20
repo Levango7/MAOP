@@ -8,6 +8,7 @@ service 调用 / 响应格式化 / 错误处理。
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Any
 
 from fastapi import APIRouter, HTTPException, Request
@@ -61,26 +62,42 @@ async def api_bridge_adapters(request: Request) -> dict[str, Any]:
 @router.post("/api/bridge/call")
 @handle_api_errors("Bridge call", error_value={"status": "error", "error": "Call failed"})
 async def api_bridge_call(body: BridgeCallRequest, request: Request) -> dict[str, Any]:
-    """Proxy a call through a bridge adapter."""
+    """Proxy a call through the governed dispatcher.
+
+    This used to call ``CLIAdapter.execute()`` directly, bypassing the permission
+    gate, budget checks and run.policy audit.  Keep the legacy URL for callers,
+    but route every invocation through ``Dispatcher.dispatch()``.
+    """
     require_admin(request)
-    # H-3 fix: 用 Pydantic BridgeCallRequest 替代 await request.json()，
-    # 由 FastAPI 自动校验请求体（adapter/task/kwargs 字段类型）。
     adapter_name = body.adapter
     task = body.task
     if not adapter_name or not task:
         raise HTTPException(400, "missing adapter or task")
-    agent_service._get_bridge(MAOP_ROOT)
-    try:
-        result = agent_service.bridge_call(adapter_name, task, body.kwargs)
-        return {"status": "ok", "result": result}
-    except KeyError as exc:
-        # 批次3A: 脱敏——KeyError 细节不暴露给客户端，仅日志记录。
-        logger.warning("[bridge] call adapter not found: %s", exc)
-        raise HTTPException(404, "Bridge adapter not found")
-    except RuntimeError as exc:
-        # 批次3A: 脱敏——RuntimeError 细节不暴露给客户端，仅日志记录。
-        logger.warning("[bridge] call runtime error: %s", exc)
-        raise HTTPException(500, "Bridge call failed")
+    # The old bridge accepted arbitrary adapter kwargs.  Dispatcher has
+    # explicit governed inputs; reject unknown kwargs instead of silently
+    # dropping them or recreating an ungoverned adapter path.
+    unknown = sorted(set(body.kwargs) - {"workdir"})
+    if unknown:
+        raise HTTPException(400, f"unsupported bridge kwargs: {', '.join(unknown)}")
+
+    from maop.config.loader import ConfigLoader
+    from maop.delegate.dispatch_core import Dispatcher
+
+    trace_id = uuid.uuid4().hex
+    dispatcher = Dispatcher(ConfigLoader().load())
+    dr = await dispatcher.dispatch(
+        agent=adapter_name,
+        task=task,
+        workdir=str(body.kwargs.get("workdir") or ""),
+        trace_id=trace_id,
+    )
+    if not dr.result.ok:
+        logger.warning(
+            "[bridge] governed dispatch failed code=%s error=%s",
+            dr.result.exit_code, dr.result.error,
+        )
+        raise HTTPException(502, "Bridge call failed")
+    return {"status": "ok", "result": dr.result.stdout, "trace_id": trace_id}
 
 
 @router.get("/api/bridge/health")

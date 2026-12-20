@@ -111,6 +111,49 @@ class TestRunCli:
         result = await _run_cli(config, "test", 10, ".", "t1")
         assert result.usage == {"total_tokens": 520}
 
+    @pytest.mark.asyncio
+    async def test_cli_cancelled_kills_process_tree(self, monkeypatch):
+        """外层 wait_for 取消（如 engine step timeout）不能留下孤儿 CLI。"""
+        import asyncio
+
+        from maop.delegate import drivers as drivers_mod
+
+        started = asyncio.Event()
+        killed = []
+
+        class _FakeProc:
+            pid = 424242
+            returncode = None
+
+            async def communicate(self, _input=None):
+                started.set()
+                await asyncio.Event().wait()
+
+            async def wait(self):
+                self.returncode = -9
+                return -9
+
+            def kill(self):
+                killed.append("kill")
+                self.returncode = -9
+
+        async def _fake_exec(*args, **kwargs):
+            return _FakeProc()
+
+        async def _fake_kill(proc):
+            killed.append(proc)
+            proc.returncode = -9
+
+        monkeypatch.setattr(drivers_mod.asyncio, "create_subprocess_exec", _fake_exec)
+        monkeypatch.setattr(drivers_mod, "_kill_process_tree", _fake_kill)
+        config = _config(cli="python", cli_args="-c \"print('ok')\"")
+        task = asyncio.create_task(_run_cli(config, "test", 10, ".", "t-cancel"))
+        await started.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert killed, "CancelledError 路径必须调用进程树清理"
+
 
 class TestRunCmd:
     @pytest.mark.asyncio

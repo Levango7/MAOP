@@ -33,6 +33,7 @@ from maop.delegate.cli_invocation import (
 )
 from maop.delegate.env_policy import build_agent_env, record_env_policy
 from maop.delegate.models import AgentConfig, _escape_for_cmd, _escape_for_ps_command
+from maop.delegate.process_tree import _kill_process_tree, _spawn_group_kwargs
 
 logger = logging.getLogger(__name__)
 
@@ -116,6 +117,7 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
             env=_env,
+            **_spawn_group_kwargs(),
         )
 
         if streamer is not None:
@@ -130,9 +132,7 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
                     # return, leaking a PID and possibly holding pipes open.
                     # Mirrors the kill+wait pattern used in the outer
                     # TimeoutError / Exception handlers below.
-                    if proc:
-                        proc.kill()
-                        await proc.wait()
+                    await _kill_process_tree(proc)
                     return new_result(
                         agent=config.name, task=prompt,
                         exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -171,10 +171,11 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
             driver="cli", model=config.model,
             usage=resolve_usage(usage_file, usage_format, out),
         )
+    except asyncio.CancelledError:
+        await _kill_process_tree(proc)
+        raise
     except asyncio.TimeoutError:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -189,9 +190,7 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
             trace_id=trace_id, driver="cli", model=config.model,
         )
     except Exception as exc:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-2, error=f"Execution error: {exc}",
@@ -235,6 +234,7 @@ async def _run_wrapper(config: AgentConfig, prompt: str, timeout: int,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
             env=_agent_env(config),
+            **_spawn_group_kwargs(),
         )
 
         # P2-6 fix: streamer support for wrapper driver (previously only
@@ -246,9 +246,7 @@ async def _run_wrapper(config: AgentConfig, prompt: str, timeout: int,
                 try:
                     exit_code = await streamer.pipe(proc, timeout=timeout)
                 except asyncio.TimeoutError:
-                    if proc:
-                        proc.kill()
-                        await proc.wait()
+                    await _kill_process_tree(proc)
                     return new_result(
                         agent=config.name, task=prompt,
                         exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -319,10 +317,11 @@ async def _run_wrapper(config: AgentConfig, prompt: str, timeout: int,
             driver="wrapper", model=config.model,
             usage=parse_usage_line(raw),
         )
+    except asyncio.CancelledError:
+        await _kill_process_tree(proc)
+        raise
     except asyncio.TimeoutError:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -337,9 +336,7 @@ async def _run_wrapper(config: AgentConfig, prompt: str, timeout: int,
             trace_id=trace_id, driver="wrapper", model=config.model,
         )
     except Exception as exc:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-2, error=f"Execution error: {exc}",
@@ -396,6 +393,7 @@ async def _run_powershell(config: AgentConfig, prompt: str, timeout: int,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
             env=_agent_env(config),
+            **_spawn_group_kwargs(),
         )
 
         # P2-6 fix: streamer support for powershell driver.
@@ -405,9 +403,7 @@ async def _run_powershell(config: AgentConfig, prompt: str, timeout: int,
                 try:
                     exit_code = await streamer.pipe(proc, timeout=timeout)
                 except asyncio.TimeoutError:
-                    if proc:
-                        proc.kill()
-                        await proc.wait()
+                    await _kill_process_tree(proc)
                     return new_result(
                         agent=config.name, task=prompt,
                         exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -434,10 +430,11 @@ async def _run_powershell(config: AgentConfig, prompt: str, timeout: int,
             duration_ms=duration_ms, trace_id=trace_id,
             driver="powershell", model=config.model,
         )
+    except asyncio.CancelledError:
+        await _kill_process_tree(proc)
+        raise
     except asyncio.TimeoutError:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -452,9 +449,7 @@ async def _run_powershell(config: AgentConfig, prompt: str, timeout: int,
             trace_id=trace_id, driver="powershell", model=config.model,
         )
     except Exception as exc:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-2, error=f"Execution error: {exc}",
@@ -494,6 +489,7 @@ async def _run_cmd(config: AgentConfig, prompt: str, timeout: int,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
             env=_agent_env(config),
+            **_spawn_group_kwargs(),
         )
 
         # P2-6 fix: streamer support for cmd driver.
@@ -503,9 +499,7 @@ async def _run_cmd(config: AgentConfig, prompt: str, timeout: int,
                 try:
                     exit_code = await streamer.pipe(proc, timeout=timeout)
                 except asyncio.TimeoutError:
-                    if proc:
-                        proc.kill()
-                        await proc.wait()
+                    await _kill_process_tree(proc)
                     return new_result(
                         agent=config.name, task=prompt,
                         exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -532,10 +526,11 @@ async def _run_cmd(config: AgentConfig, prompt: str, timeout: int,
             duration_ms=duration_ms, trace_id=trace_id,
             driver="cmd", model=config.model,
         )
+    except asyncio.CancelledError:
+        await _kill_process_tree(proc)
+        raise
     except asyncio.TimeoutError:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -550,9 +545,7 @@ async def _run_cmd(config: AgentConfig, prompt: str, timeout: int,
             trace_id=trace_id, driver="cmd", model=config.model,
         )
     except Exception as exc:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-2, error=f"Execution error: {exc}",
@@ -618,6 +611,7 @@ async def _run_python(config: AgentConfig, prompt: str, timeout: int,
             stderr=asyncio.subprocess.PIPE,
             cwd=workdir or None,
             env=_agent_env(config),
+            **_spawn_group_kwargs(),
         )
 
         # P2-6 fix: streamer support for python driver.
@@ -627,9 +621,7 @@ async def _run_python(config: AgentConfig, prompt: str, timeout: int,
                 try:
                     exit_code = await streamer.pipe(proc, timeout=timeout)
                 except asyncio.TimeoutError:
-                    if proc:
-                        proc.kill()
-                        await proc.wait()
+                    await _kill_process_tree(proc)
                     return new_result(
                         agent=config.name, task=prompt,
                         exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -656,10 +648,11 @@ async def _run_python(config: AgentConfig, prompt: str, timeout: int,
             duration_ms=duration_ms, trace_id=trace_id,
             driver="python", model=config.model,
         )
+    except asyncio.CancelledError:
+        await _kill_process_tree(proc)
+        raise
     except asyncio.TimeoutError:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-1, error=f"TIMEOUT after {timeout}s",
@@ -674,9 +667,7 @@ async def _run_python(config: AgentConfig, prompt: str, timeout: int,
             trace_id=trace_id, driver="python", model=config.model,
         )
     except Exception as exc:
-        if proc:
-            proc.kill()
-            await proc.wait()
+        await _kill_process_tree(proc)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=-2, error=f"Execution error: {exc}",

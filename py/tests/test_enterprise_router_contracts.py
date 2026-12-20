@@ -178,10 +178,16 @@ class _FakeRbacManager:
     def list_grants(self, user_id: str = "", tenant_id: str = "") -> list[_Dump]:
         return [_Dump(GRANT)]
 
-    def grant_role(self, user_id: str, role: object, *, granted_by: str = "", tenant_id: str = "") -> _Dump:
+    def grant_role(
+        self, user_id: str, role: object, *, granted_by: str = "", tenant_id: str = "",
+        _caller_roles: object = None,
+    ) -> _Dump:
         return _Dump({**GRANT, "user_id": user_id, "role": getattr(role, "value", role)})
 
-    def revoke_role(self, user_id: str, role: object, tenant_id: str = "") -> bool:
+    def revoke_role(
+        self, user_id: str, role: object, tenant_id: str = "", *,
+        _caller_roles: object = None,
+    ) -> bool:
         return True
 
     def user_roles(self, user_id: str) -> list[object]:

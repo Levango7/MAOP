@@ -42,6 +42,10 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
   idempotency_key TEXT,
   tenant_id TEXT,
   usage_json TEXT,
+  requested_by TEXT DEFAULT '',
+  decided_by TEXT DEFAULT '',
+  decided_at TEXT DEFAULT '',
+  decision_reason TEXT DEFAULT '',
   created TEXT DEFAULT (datetime('now')),
   updated TEXT DEFAULT (datetime('now'))
 );
@@ -82,13 +86,23 @@ class DelegationLedger:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN tenant_id TEXT")
             if "usage_json" not in existing:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN usage_json TEXT")
+            if "requested_by" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN requested_by TEXT DEFAULT ''")
+            if "decided_by" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decided_by TEXT DEFAULT ''")
+            if "decided_at" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decided_at TEXT DEFAULT ''")
+            if "decision_reason" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decision_reason TEXT DEFAULT ''")
 
     def record(
-        self, spec: DelegationSpec, *, status: str = "compiled", tenant_id: str = ""
+        self, spec: DelegationSpec, *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
     ) -> str:
         """登记一条委托（初始状态 compiled）。返回 delegation_id。
 
         ``tenant_id`` 由调用方从认证上下文传入（空串 = 个人版单租户）。
+        ``requested_by`` 是提交委托的认证主体（来自 request.state，不是 body）。
         """
         approval_state = "pending" if spec.requires_approval() else "not_required"
         with self._lock, self._conn() as conn:
@@ -96,15 +110,15 @@ class DelegationLedger:
                 "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
                 "delegator, delegatee_app, delegatee_subagent, task, scopes, "
                 "approval_state, status, artifact_id, artifact_owner, trace_id, "
-                "timeout, depends_on, workdir, dag_id, node_id, idempotency_key, tenant_id) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "timeout, depends_on, workdir, dag_id, node_id, idempotency_key, tenant_id, "
+                "requested_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     spec.delegation_id, spec.parent_delegation_id, spec.delegator,
                     spec.delegatee_app, spec.delegatee_subagent, spec.task,
                     json.dumps(spec.scopes), approval_state, status, "", "",
                     spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
                     spec.workdir, spec.dag_id, spec.node_id, spec.idempotency_key,
-                    tenant_id,
+                    tenant_id, requested_by,
                 ),
             )
         return spec.delegation_id
@@ -198,7 +212,8 @@ class DelegationLedger:
             )
 
     def transition_if_pending(
-        self, delegation_id: str, target: str, tenant_id: str | None = None
+        self, delegation_id: str, target: str, tenant_id: str | None = None,
+        *, actor: str = "", reason: str = "",
     ) -> bool:
         """CAS：仅当 approval_state='pending' 时原子推进到 target（approved/rejected）。
 
@@ -212,19 +227,26 @@ class DelegationLedger:
         with self._lock, self._conn() as conn:
             if tenant_id:
                 cur = conn.execute(
-                    "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
+                    "UPDATE delegation_ledger SET approval_state = ?, "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
+                    "updated = datetime('now') "
                     "WHERE delegation_id = ? AND approval_state = 'pending' AND tenant_id = ?",
-                    (target, delegation_id, tenant_id),
+                    (target, actor, reason[:2000], delegation_id, tenant_id),
                 )
             else:
                 cur = conn.execute(
-                    "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
+                    "UPDATE delegation_ledger SET approval_state = ?, "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
+                    "updated = datetime('now') "
                     "WHERE delegation_id = ? AND approval_state = 'pending'",
-                    (target, delegation_id),
+                    (target, actor, reason[:2000], delegation_id),
                 )
             return bool(cur.rowcount == 1)
 
-    def approve_pending_in_dag(self, dag_id: str, tenant_id: str | None = None) -> int:
+    def approve_pending_in_dag(
+        self, dag_id: str, tenant_id: str | None = None,
+        *, actor: str = "", reason: str = "",
+    ) -> int:
         """整链 CAS：把该 DAG 所有 pending 节点原子推进到 approved，返回赢得行数。
 
         返回 0 表示没有任何节点从 pending 迁移成功（并发 DAG 审批的败者）。
@@ -233,16 +255,18 @@ class DelegationLedger:
             if tenant_id:
                 cur = conn.execute(
                     "UPDATE delegation_ledger SET approval_state = 'approved', "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
                     "updated = datetime('now') "
                     "WHERE dag_id = ? AND approval_state = 'pending' AND tenant_id = ?",
-                    (dag_id, tenant_id),
+                    (actor, reason[:2000], dag_id, tenant_id),
                 )
             else:
                 cur = conn.execute(
                     "UPDATE delegation_ledger SET approval_state = 'approved', "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
                     "updated = datetime('now') "
                     "WHERE dag_id = ? AND approval_state = 'pending'",
-                    (dag_id,),
+                    (actor, reason[:2000], dag_id),
                 )
             return int(cur.rowcount)
 
