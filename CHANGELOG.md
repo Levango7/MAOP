@@ -84,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   提前 fail-closed 而不静默降级；原生 Linux CLI 仍可走可选 OS 沙箱。实测现有
   kilo 包装器在 Linux namespace 下报 UtilConnectUnix/node.exe Invalid argument，
   六个 adapter 默认继续 shadow；补充测试与文档说明。
+- 2026-12-21 七批：新增 `py/scripts/governance_drill.py` 一条命令确定性验收
+  7 个治理场景（completed/rejected/self_approval_denied/tenant_blocked/
+  manual_cancel/crash_recovery/budget_denied），输出 JSON 与合成 ledger DB
+  SHA-256；`test_governance_drill.py` 回归。文档明确这是 in-process stub 验收，
+  **不是**真实外部 CLI dogfood，也不声称产品面已收敛。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

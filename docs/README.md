@@ -33,6 +33,7 @@
 | [委托 scopes 语义](./delegation-scope-semantics.md) | 准入子集校验 + read 的 adapter 声明 / 临时只读影子 workdir；不是 OS 沙箱（2026-12-21） |
 | [治理执行面矩阵](./governance-enforcement-matrix.md) | 各入口 × 权限/scopes/审批/预算/env/actor/防篡改链/租户/配额，逐格 enforced/recorded/missing（2026-12-21） |
 | [治理动作级 RBAC](./governance-action-rbac.md) | 委托 submit/approve/reject/cancel/read、DAG 与 stats 的独立动作枚举和 viewer/operator/admin 映射（2026-12-21） |
+| [治理 drill：可复现离线验收](./audits/governance-drill.md) | 一条命令复核 7 个治理场景；确定性 stub，**不是**外部 CLI 真实 dogfood（2026-12-21） |
 | [RBAC 有效角色](./rbac-effective-roles.md) | 有效角色 = 凭证基础角色 ∪ RBAC grants；撤 grant 不收回基础角色（2026-12-20） |
 | [产品设计 RFC-001](./product-design-rfc-001.md) | MAOP 控制台从"功能仓库"到"工作台"的产品设计演进方案（A/B/C 三迭代已实施，见文末实施结果） |
 | [接口盘点报告](./_盘点_MAOP_OpsMesh_Interaction.md) | MAOP × OpsMesh × Interaction 三项目接口盘点，含 API 端点/鉴权/事件总线 |
