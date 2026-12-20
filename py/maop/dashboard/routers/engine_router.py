@@ -11,7 +11,8 @@ Endpoints
   distributed execution via Redis Streams. Falls back to local backend
   when Redis is unavailable.
 
-Authentication: all endpoints require ``admin`` role (``require_admin``).
+Authentication: run endpoints require admin; delegation endpoints require a
+governance action (see ``maop.core.security.governance_rbac``).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from maop.core.security.governance_rbac import GovernanceAction, require_governance_action
 from maop.core.security.middleware import require_admin
 from maop.dashboard.error_handler import handle_api_errors
 from maop.dashboard.services.delegation_governance import (
@@ -407,7 +409,7 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
     请求 scopes 为空表示「未声明请求权限范围」——跨应用委托默认需审批
     （pending_approval，不执行）；审批通过走 /delegate/{id}/approve。
     """
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DELEGATION_SUBMIT)
     from maop.core.agent.delegation.spec import DelegationSpec
 
     ledger = _get_ledger()
@@ -453,7 +455,7 @@ async def api_delegate(body: DelegateRequest, request: Request) -> dict[str, Any
 @handle_api_errors("Delegate approve")
 async def api_delegate_approve(delegation_id: str, request: Request) -> dict[str, Any]:
     """人工审批通过后执行委托（从账本重建规格）。"""
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DELEGATION_APPROVE)
     block = _tenant_block_reason(_tenant(request))
     if block:
         raise HTTPException(status_code=403, detail=block)
@@ -491,7 +493,7 @@ async def api_delegate_reject(delegation_id: str, request: Request) -> dict[str,
     与 approve 对称，同样只允许 pending（待审批）状态——已批准/已完成/已拒绝
     的一律 409，保证审批状态机单向、不可回绕。
     """
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DELEGATION_REJECT)
     ledger = _get_ledger()
     row = ledger.get(delegation_id, _tenant(request))
     if row is None:
@@ -525,7 +527,7 @@ async def api_delegate_cancel(delegation_id: str, request: Request) -> dict[str,
     completed/failed/canceled（终态）与 pending_approval（走 reject）一律 409。
     取消会清空 idempotency_key；本进程 task.cancel() 清理进程树；跨 worker 由执行方轮询账本后取消（cancel_signal=false）。
     """
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DELEGATION_CANCEL)
     ledger = _get_ledger()
     row = ledger.get(delegation_id, _tenant(request))
     if row is None:
@@ -619,7 +621,7 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
     任一节点未声明 scopes（需审批）⇒ 整链 pending_approval，不执行；
     全部节点有 scopes ⇒ 直接按拓扑执行。
     """
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DAG_SUBMIT)
     from maop.core.agent.delegation.spec import DelegationSpec
 
     node_ids = [n.node_id for n in body.nodes]
@@ -706,7 +708,7 @@ async def api_delegate_dag(body: DelegationDAGRequest, request: Request) -> dict
 @handle_api_errors("Delegate DAG approve")
 async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, Any]:
     """审批整链后按拓扑执行委托 DAG。"""
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DAG_APPROVE)
     block = _tenant_block_reason(_tenant(request))
     if block:
         raise HTTPException(status_code=403, detail=block)
@@ -743,7 +745,7 @@ async def api_delegate_dag_approve(dag_id: str, request: Request) -> dict[str, A
 @handle_api_errors("Delegation DAG query")
 async def api_delegate_dag_get(dag_id: str, request: Request) -> dict[str, Any]:
     """查询一个委托 DAG 的全部节点（含状态/审批/产物归属 + 逐节点 usage/cost_usd）。"""
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DAG_READ)
     ledger = _get_ledger()
     rows = ledger.list_by_dag(dag_id, _tenant(request))
     if not rows:
@@ -762,7 +764,7 @@ async def api_delegation_list(
     复用 ``DelegationLedger.list_recent``（SQL 已参数绑定）；``limit`` 经
     ``Query(ge=1, le=200)`` 在 schema 层强制边界，防无界拉取。
     """
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DELEGATION_READ)
     ledger = _get_ledger()
     rows = ledger.list_recent(limit=limit, tenant_id=_tenant(request))
     return {"status": "ok", "delegations": rows, "count": len(rows)}
@@ -772,7 +774,7 @@ async def api_delegation_list(
 @handle_api_errors("Delegation query")
 async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, Any]:
     """委托链查询：单条委托 + 沿 parent 链回溯到根的完整授权路径 + 成本现算。"""
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DELEGATION_READ)
     ledger = _get_ledger()
     tenant = _tenant(request)
     row = ledger.get(delegation_id, tenant)

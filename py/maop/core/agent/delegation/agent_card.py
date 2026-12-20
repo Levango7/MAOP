@@ -35,7 +35,7 @@ class SubagentCard(BaseModel):
     scopes: list[str] = Field(default_factory=lambda: ["read"])
     read_enforcement: str = Field(
         default="admission_only",
-        pattern="^(admission_only|readonly_workdir_shadow)$",
+        pattern="^(admission_only|readonly_workdir_shadow|os_sandbox_unshare)$",
         description="How read-only scopes are enforced; adapters without readonly_workdir_shadow reject read-only requests",
     )
     cost_tier: str = "free"  # free / low / high

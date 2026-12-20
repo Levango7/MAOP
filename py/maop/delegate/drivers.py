@@ -24,6 +24,7 @@ from typing import Any
 
 from maop.core.agent.usage_protocol import parse_usage_line
 from maop.core.reliability.error_schema import MaopResult, new_result
+from maop.core.security.scope_sandbox import active_sealed_scope, wrap_cli_command
 from maop.delegate.cli_invocation import (
     discard_usage_dir,
     feed_stdin,
@@ -110,8 +111,12 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
         _env = _agent_env(config)
         # ADR-031：记录派发环境策略（只记变量名）。
         record_env_policy(trace_id, config.name, _env)
+        _argv = [base_cmd, *pre_args, *cli_args]
+        _sealed = active_sealed_scope()
+        if _sealed is not None:
+            _argv = wrap_cli_command(_argv, _sealed.workdir)
         proc = await asyncio.create_subprocess_exec(
-            base_cmd, *pre_args, *cli_args,
+            *_argv,
             stdin=asyncio.subprocess.PIPE if stdin_data is not None else asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

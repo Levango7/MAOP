@@ -36,6 +36,7 @@ from maop.core.monitoring.otel import span as otel_span
 from maop.core.reliability.dry_run import DRY_RUN_PREAMBLE
 from maop.core.reliability.error_schema import new_result
 from maop.core.security.dispatch_gate import check_dispatch_gate
+from maop.core.security.scope_sandbox import active_sealed_scope
 from maop.delegate.dispatch_impl import (
     DispatchImplMixin,
     _record_dispatcher_decision,
@@ -613,6 +614,13 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
         timeout = timeout_seconds or config.timeout_s
 
         # 4. Execute via driver
+        if active_sealed_scope() is not None and config.driver != "cli":
+            result = new_result(
+                agent=agent, task=task, exit_code=-2,
+                error=f"os_sandbox_unshare requires driver=cli (got {config.driver})",
+                trace_id=trace_id, routing_key=routing_key,
+            )
+            return DispatchResult(result=result, breaker_tripped=False)
         driver_fn = _DRIVERS.get(config.driver)
         if driver_fn is None:
             result = new_result(

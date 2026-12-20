@@ -20,9 +20,11 @@ import shutil
 import stat
 import tempfile
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Any
+
+from maop.core.security.scope_sandbox import sealed_scope
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +74,8 @@ def _chmod_tree(root: Path, *, writable: bool) -> None:
 
 @contextmanager
 def readonly_workdir_shadow(
-    workdir: str, scopes_list: list[list[str]], trace_id: str, tenant_id: str = ""
+    workdir: str, scopes_list: list[list[str]], trace_id: str, tenant_id: str = "",
+    *, os_sandbox: bool = False,
 ) -> Iterator[str]:
     """Yield an enforced read-only workdir copy, or the original (admission-only)."""
     shadow_eligible = read_only_request(scopes_list)
@@ -86,7 +89,8 @@ def readonly_workdir_shadow(
         root = tmpdir / "workspace"
         root.mkdir()
         _chmod_tree(root, writable=False)
-        _record_scope_policy(trace_id, scopes_list, "enforced_readonly_empty_workspace",
+        decision = "enforced_os_sandbox_unshare_empty" if os_sandbox else "enforced_readonly_empty_workspace"
+        _record_scope_policy(trace_id, scopes_list, decision,
                              workdir, f"tenant={tenant_id}; no explicit workdir; shadow={root}")
         try:
             yield str(root)
@@ -113,7 +117,8 @@ def readonly_workdir_shadow(
             _record_scope_policy(trace_id, scopes_list, "deny_enforcement_unavailable",
                                  workdir, f"shadow copy failed: {exc}")
             raise ScopeEnforcementError(f"cannot create read-only workdir shadow: {exc}") from exc
-        _record_scope_policy(trace_id, scopes_list, "enforced_readonly_workspace_copy",
+        decision = "enforced_os_sandbox_unshare_copy" if os_sandbox else "enforced_readonly_workspace_copy"
+        _record_scope_policy(trace_id, scopes_list, decision,
                              workdir, f"tenant={tenant_id}; shadow={root}")
         try:
             yield str(root)
@@ -121,6 +126,21 @@ def readonly_workdir_shadow(
             _chmod_tree(root, writable=True)
     finally:
         shutil.rmtree(tmpdir, ignore_errors=True)
+
+
+def _uses_os_sandbox(steps: list[Any]) -> bool:
+    if not steps:
+        return False
+    from maop.core.agent.delegation.agent_card import load_agent_cards
+    from maop.core.backends.db_utils import find_project_root
+
+    cards = load_agent_cards(str(find_project_root() / "config" / "agents.yaml"))
+    for step in steps:
+        card = cards.get(getattr(step, "agent", ""))
+        subagent = card.find_subagent("") if card is not None else None
+        if subagent is None or getattr(subagent, "read_enforcement", "") != "os_sandbox_unshare":
+            return False
+    return True
 
 
 async def run_with_scope_enforcement(
@@ -134,8 +154,11 @@ async def run_with_scope_enforcement(
     """Invoke ``engine.run`` under read-scope workspace isolation when eligible."""
     from fastapi import HTTPException
 
+    os_sandbox = read_only_request(scopes_list) and _uses_os_sandbox(steps)
     try:
-        with readonly_workdir_shadow(workdir, scopes_list, trace_id, tenant_id) as effective:
+        with readonly_workdir_shadow(
+            workdir, scopes_list, trace_id, tenant_id, os_sandbox=os_sandbox
+        ) as effective, sealed_scope(effective) if os_sandbox else nullcontext():
             return await engine.run(
                 steps=steps, context={}, workdir=effective, trace_id=trace_id
             )

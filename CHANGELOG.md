@@ -60,6 +60,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   修复审批→dispatch 中间态启动对账；新增调用次数/墙钟维度与 unpriced 默认拒绝策略；
   `/api/engine/*` 写操作接入企业配额中间件，租户停用/空租户/空登记表企业级拒绝，
   TenantManager 按 TTL 从 PG 重载。
+- 2026-12-21 二批：`read_enforcement` 增加可选 Linux `os_sandbox_unshare`
+  （user/mount/net/pid namespace，root 与 workdir 只读、/tmp tmpfs、无网络；
+  不支持时 fail-closed）；TenantManager 无 PG 时由 MAOP 侧 SQLite write-through
+  fallback 持久化并 TTL reload；`/api/engine` 委托/审批/查询改为独立
+  `GovernanceAction` RBAC（viewer/operator/admin/superadmin）；生产
+  middleware stack 补装 `AuditMiddleware`（HTTP 访问日志，非哈希链）。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

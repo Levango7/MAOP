@@ -36,6 +36,13 @@ def _reload_tenant_cache(manager: Any) -> None:
     The enterprise module is integrity-signed, so this MAOP-side wrapper
     clears the cache under the manager's lock and calls its loader.
     """
+    sqlite_store = getattr(manager, "_maop_tenant_store", None)
+    if sqlite_store is not None:
+        from maop.dashboard.services.tenant_sqlite import load_into_manager
+
+        with manager._lock:
+            load_into_manager(manager, sqlite_store)
+        return
     loader = getattr(manager, "_load_from_pg", None)
     if not callable(loader) or getattr(manager, "_pg", None) is None:
         return
@@ -60,6 +67,9 @@ def _get_manager() -> Any:
             if _tenant_manager is None:
                 from maop.enterprise.tenant import TenantManager
                 _tenant_manager = TenantManager()
+                if getattr(_tenant_manager, "_pg", None) is None:
+                    from maop.dashboard.services.tenant_sqlite import attach_sqlite_fallback
+                    attach_sqlite_fallback(_tenant_manager)
                 _tenant_manager_refreshed_at = time.monotonic()
     try:
         ttl = float(os.environ.get("MAOP_TENANT_RELOAD_TTL_S", "30") or "30")

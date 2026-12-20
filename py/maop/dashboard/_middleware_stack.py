@@ -101,7 +101,12 @@ def setup_security_middleware(app: FastAPI) -> dict[str, Any]:
     ``__main__`` for startup logging and re-exported as module-level
     names for e2e tests that read ``server._auth_enabled``).
     """
-    from maop.core.security.middleware import AuthMiddleware, CSPMiddleware, RateLimitMiddleware
+    from maop.core.security.middleware import (
+        AuditMiddleware,
+        AuthMiddleware,
+        CSPMiddleware,
+        RateLimitMiddleware,
+    )
 
     _rl_enabled = os.environ.get("MAOP_RATE_LIMIT", os.environ.get("MAOP_RATE_LIMIT_ENABLED", "1")) == "1"
     _rl_rate = float(os.environ.get("MAOP_RATE_LIMIT_RPS", "30"))
@@ -170,6 +175,10 @@ def setup_security_middleware(app: FastAPI) -> dict[str, Any]:
             r"^/api/v1/sso/providers/\d+/metadata$",
         ],
     )
+    # 生产栈此前只定义了 AuditMiddleware 却没有 add_middleware，导致
+    # “所有写操作有审计”的口头声明没有 HTTP 访问记录。它排在 Auth 之后
+    # 添加（外层），响应返回后再读 request.state，因此能带上认证身份/角色/租户。
+    app.add_middleware(AuditMiddleware, enabled=True)
     # CSP & security headers (Content-Security-Policy, X-Frame-Options, etc.)
     _csp_enabled = os.environ.get("MAOP_CSP", "1") == "1"
     _csp_report_only = os.environ.get("MAOP_CSP_REPORT_ONLY", "0") == "1"

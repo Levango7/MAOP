@@ -1,8 +1,9 @@
-# 委托 scopes：准入声明与只读影子 enforcement
+# 委托 scopes：准入声明、只读影子与可选 OS 沙箱
 
-> 状态：2026-12-21。A 阶段（如实措辞）已落地；B 阶段按 adapter 声明
-> `read_enforcement: readonly_workdir_shadow` 后，`read` 请求使用一次性只读影子
-> workdir；仍不是 OS 级沙箱。
+> 状态：2026-12-21。默认 `read_enforcement: readonly_workdir_shadow` 给 `read`
+> 请求一次性只读影子 workdir。另有**可选** `read_enforcement: os_sandbox_unshare`
+> （Linux user/mount/net/pid namespaces）。当前六个 subagent 仍默认 shadow，
+> 需要逐 adapter 显式改成 OS 沙箱。
 
 ## 结论
 
@@ -11,9 +12,10 @@
 
 当一次执行里**每个节点都只请求 `read`**（例如 `["read"]`）时：
 
-1. 准入必须通过 adapter 的 `read_enforcement` 声明。当前 `config/agents.yaml` 的
-   6 个 subagent（kilo/cline/opencode/pi/codebuddy/qwenpaw）声明
-   `readonly_workdir_shadow`；未声明的 adapter 会在准入阶段 403（fail-closed）。
+1. 准入必须通过 adapter 的 `read_enforcement` 声明。允许值为
+   `readonly_workdir_shadow` 与 `os_sandbox_unshare`；当前 6 个 subagent
+   （kilo/cline/opencode/pi/codebuddy/qwenpaw）声明 `readonly_workdir_shadow`。
+   其它值/未声明的 adapter 在准入阶段 403（fail-closed）。
 2. 给出了显式 `workdir`：把 workdir 复制到一次性临时目录，去掉写权限位，让外部 CLI
    只在副本里运行，结束后删除副本。原 workdir 不会被写。
 3. 没给显式 `workdir`：不继承进程 cwd，而是在一个**空的只读临时 workdir** 中运行；
@@ -22,6 +24,7 @@
 
 `run.policy`（`gate: "scope"`）每次执行都会记录 decision：
 `enforced_readonly_workspace_copy`、`enforced_readonly_empty_workspace`、
+`enforced_os_sandbox_unshare_copy`、`enforced_os_sandbox_unshare_empty`、
 `admission_only`（含 write/exec 等其它 scope）或 `deny_enforcement_unavailable`。
 
 其余情况仍然只是准入声明，不会限制外部 CLI：
@@ -29,24 +32,44 @@
 - `scopes` 含 `write`、`exec`、`network` 或多于一项；
 - 任何未通过上面判定进入影子的执行。
 
-## 明确不构成 OS 沙箱
+## 可选 `os_sandbox_unshare`（Linux）
 
-- 不限制网络访问、环境变量、继承到的凭据、子进程树或命令执行；
-- 不阻止外部 CLI 用绝对路径/`..` 访问副本之外的宿主文件（它不是容器/namespace）；
-- 只保护“原 workdir 不被写入”和“无 workdir 时不用 cwd”这一条协作边界；
-  **不要用它抵御恶意 CLI**；
-- 以 root 运行时，副本内的写权限位可能不阻止写入（写到副本后被丢弃，原目录仍不变）；
-- Windows 的 chmod 语义弱于 POSIX；跨平台保证是“副本丢弃、源目录不变”，不是“写一定抛 EACCES”。
+把 `read_enforcement` 显式设为 `os_sandbox_unshare` 后，执行阶段把上面的只读影子
+workdir 再包进：
+
+- 新的 user + mount + PID + network namespaces（`unshare --user --map-root-user
+  --mount --net --pid --fork --mount-proc`）；
+- 影子 workdir 以只读 bind mount 暴露在私有 tmpfs 上，**根文件系统 remount 只读**；
+- `/tmp` 换成 tmpfs（`HOME=/tmp/home`、`TMPDIR=/tmp`）供临时缓存；
+- 没有外部网络栈。
+
+**可用性 fail-closed**：非 Linux、找不到 `unshare` 或内核不允许 user namespaces 时，
+CLI driver 返回非零错误；不会悄悄退回 shadow。只支持 `driver: cli`，其它 driver
+在 sealed context 中返回 `-2`。
+
+验证：`test_scope_sandbox.py` 用真实子进程证明 workspace 写失败、根文件系统写失败、
+临时 `/tmp` 可写、外网连接失败，以及 driver 确实把命令包进 sealed context。
+
+## 边界
+
+- **默认 shadow 不是 OS 沙箱**：不限制网络、环境、凭据、子进程或绝对路径访问；
+  只保护“原 workdir 不被写入”和“无 workdir 时不用 cwd”。以 root 或 Windows 跑时
+  chmod 语义较弱，但仍只写一次性副本；**不要用默认 shadow 抵御恶意 CLI**。
+- **`os_sandbox_unshare` 也不是对恶意内核级攻击的保证**：根文件系统只读、无网络，
+  但宿主文件仍可读（绝对路径仍在可见的只读 root 里），没有隐藏进程/凭据；
+  它是操作系统 namespace 边界，不是机密性隔离或完整容器。
+- 真实 CLI (kilo/cline/opencode/pi/codebuddy/qwenpaw) 尚未逐个在 OS 沙箱中做
+  dogfood；因此默认不切换，先由部署方对指定 adapter 显式声明并验证。
 
 ## B 阶段验收标准对照
 
 1. “每个 adapter 明确 read-only 能力，不能实现者执行前 fail-closed” — **已做**
-   （`SubagentCard.read_enforcement`；未声明的 6 个之外 adapter 对 read-only 请求 403；
-   这不是 OS 隔离能力，只是本影子机制能力）。
+   （`SubagentCard.read_enforcement`；未声明的 adapter 对 read-only 请求 403）。
 2. “至少一个 workdir/环境/网络/文件边界 enforcement，端到端证明 read 时原文件
-   不被写” — **已做**：`test_scope_enforcement.py` API 探针验证原 workdir 不变。
+   不被写” — **已做**：`test_scope_enforcement.py` API 探针验证 shadow；
+   `test_scope_sandbox.py` 额外证明可选 OS 沙箱的只读 root/workdir 与无网络。
 3. “`run.policy` 记录实际 enforcement 结果” — **已做**：gate=`scope` 的 decision
-   区分 enforced / admission-only / denied。
+   区分 shadow/OS sandbox / admission-only / denied。
 
-在这些条件全部满足前，`scopes` 不是完整的安全控制；它只提供一条只读 workdir
-边界，其余仍只是委托准入契约的一部分。网络、凭据和绝对路径隔离仍未做。
+默认 shadow、`scopes` 非 read、旧 DAG 与 bridge 仍是准入声明的一部分；它们不是
+完整安全控制。
