@@ -125,3 +125,20 @@ async def test_scope_runner_enters_os_sandbox_for_os_profile(
         e["payload"]["decision"] == "enforced_os_sandbox_unshare_copy" for e in policies
     )
     assert (workdir / "a.txt").read_text(encoding="utf-8") == "x"
+
+
+def test_wsl_windows_interop_cli_is_rejected_early(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from maop.core.security import scope_sandbox as sandbox
+
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    monkeypatch.setattr(sandbox, "is_wsl_environment", lambda: True)
+    reason = sandbox.sandbox_unavailable_reason("/mnt/e/dev-data/npm-global/kilo")
+    assert reason and "Windows-interop CLI" in reason
+    assert sandbox.sandbox_unavailable_reason(sys.executable) is None
+    with pytest.raises(sandbox.SandboxUnavailableError, match="Windows-interop CLI"):
+        sandbox.wrap_cli_command(
+            ["/mnt/e/dev-data/npm-global/kilo", "--version"], str(workdir)
+        )

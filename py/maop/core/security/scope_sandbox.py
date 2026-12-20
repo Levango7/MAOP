@@ -19,6 +19,9 @@ defense layer, not a claim about a hostile root process.
 from __future__ import annotations
 
 import contextlib
+import os
+import platform
+import re
 import shutil
 import sys
 from collections.abc import Iterator
@@ -53,8 +56,46 @@ def active_sealed_scope() -> SealedScope | None:
     return _ACTIVE.get()
 
 
-def sandbox_available() -> bool:
-    return sys.platform.startswith("linux") and shutil.which("unshare") is not None
+def is_wsl_environment() -> bool:
+    """True when the current Linux kernel is running under Windows Subsystem for Linux."""
+    return bool(
+        os.environ.get("WSL_DISTRO_NAME")
+        or os.environ.get("WSL_INTEROP")
+        or "microsoft" in platform.release().lower()
+    )
+
+
+def _is_windows_interop_command(cli: str) -> bool:
+    """Detect a CLI entrypoint that relies on WSL Windows drive/interop launching."""
+    resolved = shutil.which(cli) or cli
+    normalized = resolved.replace("\\", "/")
+    if normalized.lower().endswith((".exe", ".cmd", ".bat")):
+        return True
+    return bool(re.match(r"^/mnt/[a-zA-Z]/", normalized))
+
+
+def sandbox_unavailable_reason(cli: str = "") -> str | None:
+    """Return why the OS sandbox cannot be used, or None when it looks viable.
+
+    On WSL, an adapter installed under ``/mnt/<drive>/`` is usually a Windows
+    interop shim. Such shims cannot launch inside the Linux namespace (observed
+    with installed kilo: ``UtilConnectUnix`` / ``node.exe: Invalid argument``),
+    so reject early with an actionable reason instead of a cryptic runtime error.
+    """
+    if not sys.platform.startswith("linux"):
+        return "os_sandbox_unshare requires Linux user namespaces (this host is not Linux)"
+    if shutil.which("unshare") is None:
+        return "os_sandbox_unshare requires the `unshare` binary from util-linux"
+    if cli and is_wsl_environment() and _is_windows_interop_command(cli):
+        return (
+            "os_sandbox_unshare cannot launch a Windows-interop CLI from /mnt on WSL; "
+            "install a native Linux CLI or use readonly_workdir_shadow"
+        )
+    return None
+
+
+def sandbox_available(cli: str = "") -> bool:
+    return sandbox_unavailable_reason(cli) is None
 
 
 def _mount_parent(workdir: str) -> str | None:
@@ -85,15 +126,10 @@ _SHELL_SCRIPT = (
 
 def wrap_cli_command(argv: list[str], workdir: str) -> list[str]:
     """Wrap ``argv`` in the Linux namespace sandbox; fail closed if unavailable."""
-    if not sys.platform.startswith("linux"):
-        raise SandboxUnavailableError(
-            "os_sandbox_unshare requires Linux user namespaces (this host is not Linux)"
-        )
+    reason = sandbox_unavailable_reason(argv[0] if argv else "")
+    if reason:
+        raise SandboxUnavailableError(reason)
     unshare = shutil.which("unshare")
-    if not unshare:
-        raise SandboxUnavailableError(
-            "os_sandbox_unshare requires the `unshare` binary from util-linux"
-        )
     workdir_path = Path(workdir).resolve()
     if not workdir_path.is_dir():
         raise SandboxUnavailableError(f"sandbox workdir does not exist: {workdir}")
@@ -113,7 +149,9 @@ __all__ = [
     "SandboxUnavailableError",
     "SealedScope",
     "active_sealed_scope",
+    "is_wsl_environment",
     "sandbox_available",
+    "sandbox_unavailable_reason",
     "sealed_scope",
     "wrap_cli_command",
 ]

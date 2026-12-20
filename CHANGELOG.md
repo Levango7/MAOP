@@ -79,6 +79,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dispatched 委托（admin/superadmin 例外）；委托与 DAG 的决定人不能是提交人
   （actor 非空时 403）。新增 `governance_ownership.py`，保持 `engine_router.py`
   在 800 行门禁以内；同步 RBAC 文档、矩阵与测试。
+- 2026-12-21 六批：`scope_sandbox.sandbox_unavailable_reason(cli)` 增加 WSL
+  Windows-interop（`/mnt/<drive>/`、`.exe/.cmd/.bat`）预检，`wrap_cli_command`
+  提前 fail-closed 而不静默降级；原生 Linux CLI 仍可走可选 OS 沙箱。实测现有
+  kilo 包装器在 Linux namespace 下报 UtilConnectUnix/node.exe Invalid argument，
+  六个 adapter 默认继续 shadow；补充测试与文档说明。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

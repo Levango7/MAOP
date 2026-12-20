@@ -47,6 +47,15 @@ workdir 再包进：
 CLI driver 返回非零错误；不会悄悄退回 shadow。只支持 `driver: cli`，其它 driver
 在 sealed context 中返回 `-2`。
 
+**WSL interop 预检**：Windows 安装的 CLI 常位于 `/mnt/<drive>/...`（本机
+kilo/cline/opencode/pi/codebuddy 全部如此；qwenpaw 未找到）。这类 Windows interop
+entrypoint 无法在 Linux namespace 中启动。`sandbox_unavailable_reason(cli)` 与
+`wrap_cli_command` 现在会**提前 fail-closed**并提示改用原生 Linux CLI 或
+`readonly_workdir_shadow`，不会悄悄降级，也不会等 CLI 子进程抛难读的
+`UtilConnectUnix` / `node.exe: Invalid argument`。因此本机六个 adapter 仍默认
+shadow；只有部署方在原生 Linux CLI 上验证通过后，才可把对应 subagent 的
+`read_enforcement` 改为 `os_sandbox_unshare`。
+
 验证：`test_scope_sandbox.py` 用真实子进程证明 workspace 写失败、根文件系统写失败、
 临时 `/tmp` 可写、外网连接失败，以及 driver 确实把命令包进 sealed context。
 
@@ -58,10 +67,13 @@ CLI driver 返回非零错误；不会悄悄退回 shadow。只支持 `driver: c
 - **`os_sandbox_unshare` 也不是对恶意内核级攻击的保证**：根文件系统只读、无网络，
   但宿主文件仍可读（绝对路径仍在可见的只读 root 里），没有隐藏进程/凭据；
   它是操作系统 namespace 边界，不是机密性隔离或完整容器。
-- 真实 CLI (kilo/cline/opencode/pi/codebuddy/qwenpaw) 尚未逐个在 OS 沙箱中做
-  dogfood；本机 WSL 的 Windows CLI 在 Linux namespace 下 interop 报
-  `UtilConnectUnix` / `node.exe: Invalid argument`，因此默认不切换，先由
-  部署方对指定 adapter 显式声明并验证。
+- 真实 CLI (kilo/cline/opencode/pi/codebuddy/qwenpaw) 尚未逐个在 OS 沙箱中完成
+  真实任务 dogfood；本机 6 个 adapter 没有原生 Linux 安装（5 个 `/mnt/e` interop
+  包装器 + qwenpaw 缺失）。实测 `kilo --version` 在现有 Linux namespace 下分别报
+  `UtilConnectUnix`（隐藏 /run）或 `node.exe: Invalid argument`（换 mount parent），
+  因此**不宣称真实 CLI 已通过**；默认继续 shadow，并对 Windows interop CLI 提前
+  fail-closed。后续需在原生 Linux 安装环境完成 CLI 启动 + workdir 读取 + 无写 +
+  网络边界验证后再评估切换默认。
 
 ## B 阶段验收标准对照
 
