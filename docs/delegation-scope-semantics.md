@@ -74,6 +74,13 @@ shadow；只有部署方在原生 Linux CLI 上验证通过后，才可把对应
   因此**不宣称真实 CLI 已通过**；默认继续 shadow，并对 Windows interop CLI 提前
   fail-closed。后续需在原生 Linux 安装环境完成 CLI 启动 + workdir 读取 + 无写 +
   网络边界验证后再评估切换默认。
+- 2026-12-21 **原生 Linux CLI 启动探测**：临时安装 `@opencode/cli-linux-x64@2.6.6`
+   的 native binary，经真实 `_run_cli` + `sealed_scope`（user/mount/net/pid
+   namespace）执行 `--version` → exit 0，输出 `opencode v2.6.6`。这只证明**原生
+   real CLI 能在 sealed namespace 中启动**；完整模型任务尚未在该沙箱通过，因为
+   沙箱无外网且 `HOME=/tmp/home` 无 provider 凭据（需要凭据/网络的 adapter 不能
+   假装能在当前隔离下完成任务）。adapter 配置仍保持 shadow；此探测不是切换默认的
+   依据，也不是端到端任务成功。
 
 ## B 阶段验收标准对照
 

@@ -99,6 +99,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   artifact `e12bc0fe65ffb6d2`，捕获输出 `MAOP-REAL-TOKEN-20261221`；usage 缺失
   仍为未计价。独立 ledger 16,384 bytes，SHA-256 `74441b9a…003568`；文档明确
   只是 1 笔 completed 样本，不是多场景真实通过。
+- 2026-12-21 十批：OS 沙箱原生 CLI 启动探测。临时安装 native Linux
+  `@opencode/cli-linux-x64@2.6.6`，经真实 `_run_cli` + `sealed_scope` 执行
+  `--version` → exit 0（`opencode v2.6.6`）。完整模型任务仍无法在无外网/空 HOME
+  凭据的沙箱中验收，6 个配置 adapter 保持 shadow；不将启动探测冒称端到端通过。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

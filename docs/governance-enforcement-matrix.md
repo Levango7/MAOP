@@ -28,7 +28,10 @@
   尚未逐个真实 CLI dogfood（本机 WSL 的 Windows CLI 在 Linux namespace 下
   interop 失败，所以未切换默认）。`sandbox_unavailable_reason`/`wrap_cli_command`
   现在对 WSL `/mnt/<drive>/`/`.exe` interop CLI 提前 fail-closed 并提示用原生 Linux
-  安装或 shadow；不会静默降级。原生 Linux CLI 的真实任务验收仍未完成。
+  安装或 shadow；不会静默降级。原生 Linux CLI 的真实任务验收仍未完成
+  （2026-12-21 仅验证临时安装的原生 opencode 2.6.6 能在 sealed_scope 下
+  `--version` 启动；无外网/空 HOME 凭据使完整模型任务未通过，见
+  `docs/audits/os-sandbox-2026-12-21.md`）。
 - **治理动作 RBAC**：`py/tests/test_governance_rbac.py`。`GovernanceAction` 见
   `docs/governance-action-rbac.md`；viewer/operator 首次获得有界的读/提交/取消，
   approve/reject 仍要 admin/superadmin；`/api/engine/run*` 仍 `require_admin`。
