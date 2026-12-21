@@ -37,7 +37,7 @@
 | [真实 dogfood 样本 2026-12-21](./audits/real-dogfood-2026-12-21.md) | 独立 ledger 的 1 笔真实 opencode 只读 completed（14s，artifact 与 token 一致）；不是多场景覆盖 |
 | [真实治理分支 2026-12-21](./audits/real-branches-2026-12-21.md) | 真实路由/状态机 6 分支，含 tenant（内存 registry fixture）与 budget（真实 CostTracker SQLite + Dispatcher 门）；非生产负载证据 |
 | [OS 沙箱原生 CLI 启动探测 2026-12-21](./audits/os-sandbox-2026-12-21.md) | 原生 Linux opencode 在 sealed_scope 下 `--version` 成功；完整模型任务仍未通过，默认仍 shadow |
-| [治理 v1 导航收敛 profile](./governance-v1-product-profile.md) | 默认 governance 侧栏 + 旧记忆/市场/演化深链冻结；full 恢复；不删除路由/API/数据；见 [ADR-032](./adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)（2026-12-21） |
+| [治理 v1 治理聚焦 profile](./governance-v1-product-profile.md) | 默认 governance 侧栏；旧记忆/市场/演化 UI 与 API 可逆下线（API 默认 410）；回滚需 `VITE_MAOP_NAV_PROFILE=full` + `MAOP_LEGACY_SURFACES_ENABLED=1`；代码/数据保留，见 [ADR-032](./adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)（2026-12-21） |
 | [RBAC 有效角色](./rbac-effective-roles.md) | 有效角色 = 凭证基础角色 ∪ RBAC grants；撤 grant 不收回基础角色（2026-12-20） |
 | [产品设计 RFC-001](./product-design-rfc-001.md) | MAOP 控制台从"功能仓库"到"工作台"的产品设计演进方案（A/B/C 三迭代已实施，见文末实施结果） |
 | [接口盘点报告](./_盘点_MAOP_OpsMesh_Interaction.md) | MAOP × OpsMesh × Interaction 三项目接口盘点，含 API 端点/鉴权/事件总线 |

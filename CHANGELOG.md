@@ -115,6 +115,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   路由守卫回到首页并显示 `legacy_surface_frozen` 提示；`VITE_MAOP_NAV_PROFILE=full`
   同时恢复侧栏与这些页面。组件、后端 API、数据保留，Chat 仍在 `/run`。OS 沙箱
   维持严格离线 opt-in，不向 unshare 注入网络/凭据；未来联网验收走容器后端。
+- 2026-12-21 十三批：旧 surface API 默认 410 下线（用户确认“先下线”）。新增
+  `maop/dashboard/_legacy_surfaces.py` app 级依赖：memory/neural、evolution/evolve、
+  vector/graph、knowledge、chat memory、mcp marketplace tools 及 agent-scope
+  memory/evolve/upgrade 在 `/api` 与 `/api/v1` 全部方法返回 410；回滚需后端
+  `MAOP_LEGACY_SURFACES_ENABLED=1` + 前端 `VITE_MAOP_NAV_PROFILE=full`。路由、组件
+  与数据保留；新增 `test_legacy_surface_retirement.py`，既有 legacy 套件测试通过。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 
