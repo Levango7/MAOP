@@ -89,6 +89,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   manual_cancel/crash_recovery/budget_denied），输出 JSON 与合成 ledger DB
   SHA-256；`test_governance_drill.py` 回归。文档明确这是 in-process stub 验收，
   **不是**真实外部 CLI dogfood，也不声称产品面已收敛。
+- 2026-12-21 八批：治理 v1 导航 profile。`filterNavByEdition` 增加 `profile`，
+  `App.vue` 默认 `governance`（只保留治理主线及企业管理工作组）；旧折叠组隐藏但
+  路由/深链/API 不删除。`VITE_MAOP_NAV_PROFILE=full` 可恢复全量导航；新增
+  `.env.example`、导航档位测试与 `docs/governance-v1-product-profile.md`。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { nav, filterNavByEdition, groupNav, itemMatchesPath, groupHasActive } from '../nav.js';
+import {
+  GOVERNANCE_NAV_SECTIONS, nav, filterNavByEdition, groupNav, itemMatchesPath, groupHasActive,
+} from '../nav.js';
 
 /**
  * 2026-12-13 导航收窄（批次 3）的守卫：
@@ -93,5 +95,35 @@ describe('nav narrowing: 激活匹配', () => {
   it('全部 nav 项都有唯一 to（没有重复入口）', () => {
     const targets = nav.filter((n) => n.to).map((n) => n.to);
     expect(new Set(targets).size).toBe(targets.length);
+  });
+});
+
+describe('nav governance profile: 产品面收敛', () => {
+  it('governance profile 只保留治理主线分组（个人版）', () => {
+    const sections = groupsOf(filterNavByEdition(nav, 'personal', {}, 'governance'))
+      .map((g) => g.section);
+    const expected = [...GOVERNANCE_NAV_SECTIONS].filter((s) => s !== 'nav.group.admin');
+    expect(sections).toEqual(expected);
+    for (const hidden of [
+      'nav.group.capabilityMore', 'nav.group.memory', 'nav.group.operateMore',
+      'nav.group.other', 'nav.group.systemMore', 'nav.group.admin',
+    ]) {
+      expect(sections).not.toContain(hidden);
+    }
+  });
+
+  it('governance profile 企业版保留管理组但同样隐藏旧折叠组', () => {
+    const sections = groupsOf(filterNavByEdition(nav, 'enterprise', {}, 'governance'))
+      .map((g) => g.section);
+    expect(sections).toEqual([...GOVERNANCE_NAV_SECTIONS]);
+    expect(sections).not.toContain('nav.group.memory');
+    expect(sections).not.toContain('nav.group.capabilityMore');
+  });
+
+  it('governance profile 不改变治理组第一入口与路由深链', () => {
+    const groups = groupsOf(filterNavByEdition(nav, 'personal', {}, 'governance'));
+    const gov = groups.find((g) => g.section === 'nav.group.governance');
+    expect(gov.items[0].to).toBe('/run/delegations');
+    expect(nav.some((item) => item.to === '/memory')).toBe(true);
   });
 });
