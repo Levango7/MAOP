@@ -62,6 +62,7 @@ def test_delete_persists(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_ttl_reload_sees_another_workers_sqlite_write(monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("maop.enterprise.tenant", reason="enterprise tenant package required")
     tenant_service.create_tenant("local", "Local", "starter", 100, 10)
     manager = tenant_service._get_manager()
     store = manager._maop_tenant_store

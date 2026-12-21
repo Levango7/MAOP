@@ -15,7 +15,8 @@ from __future__ import annotations
 import os
 import re
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException
+from starlette.requests import HTTPConnection
 
 LEGACY_SURFACES_ENV = "MAOP_LEGACY_SURFACES_ENABLED"
 _RETIRED_DETAIL = (
@@ -60,11 +61,18 @@ def legacy_surfaces_enabled() -> bool:
     return os.environ.get(LEGACY_SURFACES_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
-def reject_retired_legacy_surface(request: Request) -> None:
-    """FastAPI dependency: return 410 for retired surfaces unless rolled back."""
+def reject_retired_legacy_surface(connection: HTTPConnection) -> None:
+    """FastAPI dependency: return 410 for retired surfaces unless rolled back.
+
+    ``HTTPConnection`` is a Request for HTTP routes and a WebSocket for the WS
+    endpoint. App-level dependencies run on both; return immediately for WS so
+    the handshake never fails with a missing-argument TypeError.
+    """
     if legacy_surfaces_enabled():
         return
-    if is_legacy_surface_api(request.url.path):
+    if connection.scope.get("type") == "websocket":
+        return
+    if is_legacy_surface_api(connection.url.path):
         raise HTTPException(
             status_code=410,
             detail=_RETIRED_DETAIL,

@@ -130,6 +130,8 @@ def wrap_cli_command(argv: list[str], workdir: str) -> list[str]:
     if reason:
         raise SandboxUnavailableError(reason)
     unshare = shutil.which("unshare")
+    if not unshare:
+        raise SandboxUnavailableError("unshare not found on PATH")
     workdir_path = Path(workdir).resolve()
     if not workdir_path.is_dir():
         raise SandboxUnavailableError(f"sandbox workdir does not exist: {workdir}")

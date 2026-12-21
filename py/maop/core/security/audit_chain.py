@@ -43,7 +43,7 @@ def install_audit_value_normalizer() -> None:
             normalized = dict(event)
             for key in ("action", "severity", "risk_level"):
                 value = normalized.get(key)
-                if hasattr(value, "value"):
+                if value is not None and hasattr(value, "value"):
                     normalized[key] = value.value
             _original(self, normalized)
 

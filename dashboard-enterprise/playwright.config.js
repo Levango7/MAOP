@@ -62,6 +62,10 @@ export default defineConfig({
       // 权重（本机实测因此花 87 秒，且网络被重置时靠 5 次重试耗满超时）。
       // e2e 不测多模态嵌入，哈希回退是确定性且足够快的选择——与
       // py/scripts/first_run_smoke.py 里同一开关的理由一致。
+      //
+      // ADR-032：E2E 是旧全量页面的回归套件，使用产品提供的回滚开关跑 full
+      // 档位（后端 410 门禁也要放行）；默认 governance 冻结由前端单元测试
+      // （nav-narrowing/router/Overview）与 test_legacy_surface_retirement 覆盖。
       // timeout 60s→180s：给慢机器留余量，CI 上不改变行为。
       command: 'python ../py/start_dashboard.py',
       env: {
@@ -70,6 +74,7 @@ export default defineConfig({
         MAOP_OWNER_MODE: '1',
         MAOP_ENV: 'test',
         MAOP_MULTIMODAL_PROVIDER: 'hash',
+        MAOP_LEGACY_SURFACES_ENABLED: '1',
       },
       port: 9079,
       reuseExistingServer: true,
@@ -77,6 +82,10 @@ export default defineConfig({
     },
     {
       command: 'npm run dev',
+      env: {
+        ...process.env,
+        VITE_MAOP_NAV_PROFILE: 'full',
+      },
       port: 5174,
       reuseExistingServer: true,
       timeout: 30_000,

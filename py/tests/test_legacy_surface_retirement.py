@@ -62,3 +62,19 @@ def test_retired_legacy_apis_return_410_unless_rollback_switch_set(monkeypatch: 
     monkeypatch.setenv("MAOP_LEGACY_SURFACES_ENABLED", "1")
     response = client.get("/api/evolve/status")
     assert response.status_code != 410
+
+
+def test_retired_api_dependency_does_not_break_websocket_handshake(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regression: app-level HTTP gate once ran on /ws and raised TypeError.
+
+    The dependency now accepts ``HTTPConnection`` and skips websocket scope,
+    so the real /ws handler must still complete its hello/ping exchange.
+    """
+    monkeypatch.delenv("MAOP_LEGACY_SURFACES_ENABLED", raising=False)
+    with TestClient(app).websocket_connect("/ws") as websocket:
+        hello = websocket.receive_json()
+        assert hello["type"] == "hello"
+        websocket.send_text("ping")
+        assert websocket.receive_json()["type"] == "pong"

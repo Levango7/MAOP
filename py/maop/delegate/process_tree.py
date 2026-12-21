@@ -8,7 +8,7 @@ import signal
 from typing import Any
 
 
-def _spawn_group_kwargs() -> dict[str, bool]:
+def _spawn_group_kwargs() -> dict[str, Any]:
     """Put POSIX children in their own process group for tree termination.
 
     Windows uses ``taskkill /T`` by PID tree and needs no extra spawn kwarg.

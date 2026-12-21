@@ -49,6 +49,10 @@ Accepted (2026-12-21) — 用户授权先冻结、后再次明确“那就先下
 - 不受门禁影响：`/api/engine/*` 委托/审批/审计、`/api/audit/*`、正常 Agent CRUD、
   `/api/chat` 本体、`/api/mcp/servers` 等治理主链与相邻能力。Chat 仍留 `/run`。
 - 不删除数据/数据库。若未来清理，需要另外的迁移/备份确认与使用量证据。
+- 现有 Playwright E2E 是旧全量页面的回归套件，`playwright.config.js` 的
+  webServer 环境使用回滚档位（`VITE_MAOP_NAV_PROFILE=full` +
+  `MAOP_LEGACY_SURFACES_ENABLED=1`）；默认冻结/410 由前端单元测试与
+  `test_legacy_surface_retirement.py` 覆盖。
 
 ### 3. OS 沙箱：保持严格离线 opt-in，不向 unshare 注入网络/凭据
 
