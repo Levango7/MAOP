@@ -93,6 +93,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `App.vue` 默认 `governance`（只保留治理主线及企业管理工作组）；旧折叠组隐藏但
   路由/深链/API 不删除。`VITE_MAOP_NAV_PROFILE=full` 可恢复全量导航；新增
   `.env.example`、导航档位测试与 `docs/governance-v1-product-profile.md`。
+- 2026-12-21 九批：新增 `scripts/governance_real_dogfood.py` 真实 adapter
+  dogfood runner（只替代 HTTP 监听层，不用 CLI/Dispatcher stub）。首次真实样本：
+  `opencode` / scopes=["read"] / HTTP 200 / ledger completed / 14s /
+  artifact `e12bc0fe65ffb6d2`，捕获输出 `MAOP-REAL-TOKEN-20261221`；usage 缺失
+  仍为未计价。独立 ledger 16,384 bytes，SHA-256 `74441b9a…003568`；文档明确
+  只是 1 笔 completed 样本，不是多场景真实通过。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

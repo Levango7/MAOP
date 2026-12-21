@@ -12,6 +12,10 @@
 >
 > 2026-12-21 补充：[治理 drill：可复现离线验收](./governance-drill.md) 是 7 场景的
 > **确定性 in-process stub 验收**，不是新增真实 CLI 样本；本页 12 笔真实样本与哈希未改变。
+>
+> 同日另有一笔**真实 opencode 只读样本**（独立新 ledger，不并入本页 12 笔旧快照）：
+> [真实 dogfood 样本 2026-12-21](./real-dogfood-2026-12-21.md)（completed，14s，output
+> 与工作目录 token 一致，ledger SHA-256 `74441b9a…003568`）。
 
 ## 总览（累计）
 
@@ -22,6 +26,16 @@
 | 失败 | 7（58.3%） |
 | 审批记录 | 3 笔 pending→approved（CAS 赢家执行） |
 | 孤儿 `dispatched` | 0（三入口收敛已落地，#367） |
+
+## 独立新样本：真实 opencode 只读任务（2026-12-21）
+
+- `f36f138608ec4923801e482df6f27914`：`opencode` / scopes `["read"]` /
+  HTTP 200 / ledger `completed` / artifact `e12bc0fe65ffb6d2`；14s；产物文本
+  `MAOP-REAL-TOKEN-20261221` 与只读影子输入 token 一致；`usage_json=null`（未计价）。
+- 独立 ledger：16,384 bytes，SHA-256
+  `74441b9ad3ef20dec9a913d208230c9abb49ffa8320e53424376a671af003568`。
+- 只在个人版/单租户/无审批分支；不是多场景真实通过。详见
+  [real-dogfood-2026-12-21.md](./real-dogfood-2026-12-21.md)。
 
 ## 第四轮：记分牌生成器首跑 + 3 笔真实委托（2026-12-18）
 

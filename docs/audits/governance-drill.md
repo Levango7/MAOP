@@ -48,14 +48,17 @@ PYTHONPATH=. python3 scripts/governance_drill.py \
 
 ## 对“真实 dogfood”的诚实边界
 
-- 本轮**没有**新增外部 CLI 成功样本，也没有把 deterministic stub 当作真实任务。
-  原 `dogfood-scorecard.md` 的 12 笔真实委托样本口径不变。
-- 完成真实 3–5 场景证据仍需要在可控环境跑真实 adapter：completed / rejected /
-  budget-deny / tenant-blocked / cancel / crash-recovery；拿到脱敏 DB、hash、
-  运行脚本与环境清单后再替换本节的“确定性验收”定位。
-- 产品面收敛尚未执行：当前可复用的是**治理主链**（submit→approve/reject→execute/
-  cancel→query→audit）的 drill；旧 memory/chat/evolution 等非主链页面的冻结/下线
-  仍需单独产品决策，不能从本文件推断已完成。
+- 本 drill 自身的 CLI/Dispatcher 边界始终是确定性 stub，不把 stub 当作真实任务。
+  2026-12-21 另有 **1 笔真实 opencode completed 样本**（独立 ledger，见
+  [real-dogfood-2026-12-21.md](./real-dogfood-2026-12-21.md)），它不改变本 drill 的
+  合成性质，也不构成多场景真实通过。
+- 真实多场景仍缺：rejected / budget-deny / tenant-blocked / cancel / crash-recovery
+  的真实流量与脱敏证据，以及多租户/配额场景；拿到后仍不能把本节的确定性验收
+  冒充为真实 dogfood。
+- 产品面已新增治理聚焦导航默认档位（见
+  [governance-v1-product-profile.md](../governance-v1-product-profile.md)），但旧
+  memory/chat/evolution 等非主链页面/API 的冻结或下线仍未执行，不能从导航隐藏
+  推断后端能力已移除。
 
 ## 回归
 
