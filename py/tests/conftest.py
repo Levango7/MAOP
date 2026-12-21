@@ -58,6 +58,11 @@ os.environ.setdefault("MAOP_AUTH", "0")
 # 全局禁用避免批量 smoke 被限流误伤（同 test_secrets.py 的 MAOP_RATE_LIMIT_ENABLED=0）。
 os.environ.setdefault("MAOP_RATE_LIMIT", "0")
 os.environ.setdefault("MAOP_RATE_LIMIT_ENABLED", "0")
+# Existing tests exercise the retained legacy routers directly. Production
+# defaults to 410 for retired memory/evolution/market APIs (ADR-032); tests
+# opt back in here, while test_legacy_surface_retirement deletes this env var
+# to exercise the production default.
+os.environ.setdefault("MAOP_LEGACY_SURFACES_ENABLED", "1")
 
 # ── 锁定 auth 固化值（防 e2e 模块级 env 篡改）────────────────────────
 # tests/e2e/test_auth_enabled.py / test_edition_switch.py /

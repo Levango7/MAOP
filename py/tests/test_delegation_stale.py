@@ -38,6 +38,7 @@ def _make(
     key: str = "k1",
     timeout: int = 300,
     tenant: str = "",
+    scopes: list[str] | None = None,
 ) -> str:
     """登记一条指定 status 的委托（scopes 非空 ⇒ approval not_required）。"""
     spec = DelegationSpec(
@@ -45,7 +46,7 @@ def _make(
         delegator="cli",
         delegatee_app="opencode",
         task="t",
-        scopes=["read"],
+        scopes=["read"] if scopes is None else scopes,
         timeout=timeout,
         idempotency_key=key,
     )
@@ -120,6 +121,51 @@ def test_reconcile_is_idempotent(tmp_path: Path) -> None:
     _make(ledger, "orphan")
     assert ledger.reconcile_dispatched_on_startup() == 1
     assert ledger.reconcile_dispatched_on_startup() == 0
+
+
+def test_reconcile_ready_on_startup_recovers_post_approval_crash(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path)
+    _make(ledger, "notreq", status="compiled", key="k1")
+    _make(ledger, "approved", status="compiled", key="k2", scopes=[])
+    assert ledger.transition_if_pending("approved", "approved", "", actor="alice")
+    _make(ledger, "waiting", status="compiled", key="k3", scopes=[])
+    _make(ledger, "rejected", status="compiled", key="k6", scopes=[])
+    assert ledger.transition_if_pending("rejected", "rejected", "", actor="bob")
+    _make(ledger, "running", status="dispatched", key="k4")
+    _make(ledger, "done", status="completed", key="k5")
+    assert ledger.reconcile_ready_on_startup() == 3
+    for did in ("notreq", "approved"):
+        assert ledger.get(did)["status"] == "failed"
+        assert ledger.get(did)["idempotency_key"] == ""
+    assert ledger.get("waiting")["status"] == "compiled"
+    assert ledger.get("waiting")["idempotency_key"] == "k3"
+    assert ledger.get("rejected")["status"] == "canceled"
+    assert ledger.get("rejected")["idempotency_key"] == ""
+    assert ledger.get("running")["status"] == "dispatched"
+    assert ledger.get("done")["status"] == "completed"
+
+
+def test_sweep_stale_ready_respects_timeout_and_pending(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path)
+    _make(ledger, "old-notreq", status="compiled", key="k1", timeout=300)
+    _make(ledger, "old-approved", status="compiled", key="k2", timeout=300, scopes=[])
+    assert ledger.transition_if_pending("old-approved", "approved", "", actor="alice")
+    _make(ledger, "old-pending", status="compiled", key="k3", timeout=300, scopes=[])
+    _make(ledger, "old-rejected", status="compiled", key="k5", timeout=300, scopes=[])
+    assert ledger.transition_if_pending("old-rejected", "rejected", "", actor="bob")
+    _make(ledger, "fresh-notreq", status="compiled", key="k4", timeout=300)
+    for did in ("old-notreq", "old-approved", "old-pending", "old-rejected"):
+        _age_updated(ledger, did, 600)
+    _age_updated(ledger, "fresh-notreq", 60)
+    assert ledger.sweep_stale_ready(grace_seconds=60) == 3
+    for did in ("old-notreq", "old-approved"):
+        assert ledger.get(did)["status"] == "failed"
+        assert ledger.get(did)["idempotency_key"] == ""
+    assert ledger.get("old-pending")["status"] == "compiled"
+    assert ledger.get("old-pending")["idempotency_key"] == "k3"
+    assert ledger.get("old-rejected")["status"] == "canceled"
+    assert ledger.get("old-rejected")["idempotency_key"] == ""
+    assert ledger.get("fresh-notreq")["status"] == "compiled"
 
 
 # ── sweep_stale_dispatched（timeout + grace 推算）──────────────────────

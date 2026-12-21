@@ -91,6 +91,13 @@ class BudgetStatus(BaseModel):
     monthly_over_budget: bool = False
     daily_warned: bool = False
     monthly_warned: bool = False
+    daily_calls: int = 0
+    daily_wall_seconds: float = 0.0
+    daily_calls_priced: int = 0
+    daily_calls_unpriced: int = 0
+    daily_call_limit: int = 0
+    daily_wall_limit_seconds: float = 0.0
+    unpriced_call_cost_usd: float = 0.0
 
 
 class ModelPricing(BaseModel):
@@ -331,9 +338,38 @@ class CostTracker:
                 "SELECT COALESCE(SUM(cost_usd), 0) as total FROM cost_entries WHERE created_at >= ?",
                 (month_start,),
             ).fetchone()
+            usage_row = conn.execute(
+                "SELECT COUNT(*) as calls, COALESCE(SUM(latency_ms), 0) as wall_ms, "
+                "COALESCE(SUM(CASE WHEN json_valid(metadata) THEN CASE "
+                "WHEN json_extract(metadata, '$.priced') = 1 THEN 1 ELSE 0 END ELSE 0 END), 0) "
+                "as priced_calls, "
+                "COALESCE(SUM(CASE WHEN json_valid(metadata) THEN CASE "
+                "WHEN json_extract(metadata, '$.priced') = 0 OR "
+                "(json_extract(metadata, '$.priced') IS NULL AND "
+                "COALESCE(json_extract(metadata, '$.provider'), '') = '') THEN 1 ELSE 0 END "
+                "ELSE 0 END), 0) as unpriced_calls "
+                "FROM cost_entries WHERE created_at >= ?",
+                (today_start,),
+            ).fetchone()
 
         daily_spent = float(daily_row["total"]) if daily_row else 0.0
         monthly_spent = float(monthly_row["total"]) if monthly_row else 0.0
+        daily_calls = int(usage_row["calls"]) if usage_row else 0
+        daily_wall_seconds = round(float(usage_row["wall_ms"] or 0) / 1000.0, 3) if usage_row else 0.0
+        daily_calls_priced = int(usage_row["priced_calls"]) if usage_row else 0
+        daily_calls_unpriced = int(usage_row["unpriced_calls"]) if usage_row else 0
+        daily_call_limit = 0
+        daily_wall_limit_seconds = 0.0
+        unpriced_call_cost_usd = 0.0
+        try:
+            from maop.config.settings import get_settings
+
+            settings = get_settings()
+            daily_call_limit = int(settings.budget_daily_call_limit)
+            daily_wall_limit_seconds = float(settings.budget_daily_wall_seconds)
+            unpriced_call_cost_usd = float(settings.unpriced_call_cost_usd)
+        except (OSError, ValueError) as exc:
+            logger.warning("[cost] failed to read usage budget settings: %s", exc)
 
         return BudgetStatus(
             daily_limit_usd=self._daily_limit,
@@ -347,6 +383,13 @@ class CostTracker:
             monthly_over_budget=self._monthly_limit > 0 and monthly_spent > self._monthly_limit,
             daily_warned=self._daily_limit > 0 and daily_spent >= self._daily_limit * self._alert_threshold,
             monthly_warned=self._monthly_limit > 0 and monthly_spent >= self._monthly_limit * self._alert_threshold,
+            daily_calls=daily_calls,
+            daily_wall_seconds=daily_wall_seconds,
+            daily_calls_priced=daily_calls_priced,
+            daily_calls_unpriced=daily_calls_unpriced,
+            daily_call_limit=daily_call_limit,
+            daily_wall_limit_seconds=daily_wall_limit_seconds,
+            unpriced_call_cost_usd=unpriced_call_cost_usd,
         )
 
     async def budget_status_async(self) -> BudgetStatus:
@@ -506,6 +549,7 @@ class CostTracker:
         priced: bool | None = None,
         cache_read_tokens: int = 0,
         cache_write_tokens: int = 0,
+        latency_ms: int = 0,
     ) -> dict[str, Any]:
         """Post-execution cost reconciliation.
 
@@ -561,6 +605,7 @@ class CostTracker:
             model=model,
             prompt_tokens=actual_tokens_in,
             completion_tokens=actual_tokens_out,
+            latency_ms=latency_ms,
             metadata=metadata,
             # 显式传入，避免 record() 按 DEFAULT_PRICING 重算把上面的
             # estimated_cost 兜底覆盖成 0.0。

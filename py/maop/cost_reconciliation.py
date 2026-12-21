@@ -152,6 +152,7 @@ def reconcile_cost(root: str | Path, exec_result: Any, trace_id: str) -> None:
             priced=bool(model_def),
             cache_read_tokens=cache_read,
             cache_write_tokens=cache_write,
+            latency_ms=int(getattr(exec_result, "duration_ms", 0) or 0),
         )
         record_run_event(
             trace_id, "run.cost", agent=exec_result.agent or "",

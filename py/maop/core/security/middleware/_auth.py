@@ -19,6 +19,26 @@ from starlette.middleware.base import BaseHTTPMiddleware
 logger = logging.getLogger(__name__)
 
 
+def _augment_roles_with_rbac(request: Request) -> None:
+    """Add RBAC grants on top of credential roles (additive union).
+
+    Lazy import keeps the core security package importable without the
+    dashboard/enterprise stack; the service itself no-ops when RBAC is off.
+    """
+    identity = str(getattr(request.state, "auth_identity", "") or "")
+    if not identity or identity in {"anonymous", "owner"}:
+        return
+    try:
+        from maop.dashboard.services.rbac_service import effective_roles_with_rbac
+    except ImportError:
+        return
+    request.state.auth_roles = effective_roles_with_rbac(
+        identity,
+        str(getattr(request.state, "tenant_id", "") or ""),
+        list(getattr(request.state, "auth_roles", None) or []),
+    )
+
+
 def _is_loopback_host(host: str) -> bool:
     """Return True only for loopback client addresses.
 
@@ -205,6 +225,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 # Legacy paths carry no scopes → empty list (ScopeMiddleware
                 # will treat missing/empty scopes as deny for protected routes).
                 request.state.auth_scopes = []
+                _augment_roles_with_rbac(request)
                 return cast(Response, await call_next(request))
             return JSONResponse(
                 status_code=401,
@@ -265,6 +286,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
                 request.state.tenant_id = getattr(result, "tenant_id", "") or ""
                 # JWT/legacy paths carry no scopes → empty list.
                 request.state.auth_scopes = []
+                _augment_roles_with_rbac(request)
                 return cast(Response, await call_next(request))
             return JSONResponse(
                 status_code=401,
@@ -399,6 +421,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         # compliance isolation actually engages for key-authenticated
         # requests instead of silently running tenant-less.
         request.state.tenant_id = getattr(result, "tenant_id", "") or ""
+        _augment_roles_with_rbac(request)
 
         # Dispatch and record usage after completion.
         start = time.monotonic()

@@ -13,12 +13,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import sqlite3
 import threading
 from pathlib import Path
 from typing import Any
 
 from maop.core.agent.delegation.spec import DelegationSpec
 from maop.core.backends.db_utils import sqlite_connect
+
+logger = logging.getLogger(__name__)
 
 _DDL = """
 CREATE TABLE IF NOT EXISTS delegation_ledger (
@@ -42,6 +46,10 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
   idempotency_key TEXT,
   tenant_id TEXT,
   usage_json TEXT,
+  requested_by TEXT DEFAULT '',
+  decided_by TEXT DEFAULT '',
+  decided_at TEXT DEFAULT '',
+  decision_reason TEXT DEFAULT '',
   created TEXT DEFAULT (datetime('now')),
   updated TEXT DEFAULT (datetime('now'))
 );
@@ -82,32 +90,112 @@ class DelegationLedger:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN tenant_id TEXT")
             if "usage_json" not in existing:
                 conn.execute("ALTER TABLE delegation_ledger ADD COLUMN usage_json TEXT")
+            if "requested_by" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN requested_by TEXT DEFAULT ''")
+            if "decided_by" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decided_by TEXT DEFAULT ''")
+            if "decided_at" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decided_at TEXT DEFAULT ''")
+            if "decision_reason" not in existing:
+                conn.execute("ALTER TABLE delegation_ledger ADD COLUMN decision_reason TEXT DEFAULT ''")
+            # DB 级幂等：并发 check-then-insert 也只有一个赢家（tenant 内）。
+            # 旧库若已有重复键，索引建不起来；记 warning 而不改历史数据。
+            try:
+                conn.execute(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_delegation_idempotency "
+                    "ON delegation_ledger (tenant_id, idempotency_key) "
+                    "WHERE idempotency_key IS NOT NULL AND idempotency_key != ''"
+                )
+            except sqlite3.IntegrityError:
+                logger.warning(
+                    "[delegation] duplicate idempotency keys block unique index; "
+                    "clean delegation_ledger before relying on DB-level idempotency"
+                )
+
+    def _insert_row(
+        self, conn: Any, spec: DelegationSpec, *, status: str,
+        tenant_id: str, requested_by: str,
+    ) -> None:
+        approval_state = "pending" if spec.requires_approval() else "not_required"
+        conn.execute(
+            "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
+            "delegator, delegatee_app, delegatee_subagent, task, scopes, "
+            "approval_state, status, artifact_id, artifact_owner, trace_id, "
+            "timeout, depends_on, workdir, dag_id, node_id, idempotency_key, tenant_id, "
+            "requested_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                spec.delegation_id, spec.parent_delegation_id, spec.delegator,
+                spec.delegatee_app, spec.delegatee_subagent, spec.task,
+                json.dumps(spec.scopes), approval_state, status, "", "",
+                spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
+                spec.workdir, spec.dag_id, spec.node_id, spec.idempotency_key,
+                tenant_id, requested_by,
+            ),
+        )
 
     def record(
-        self, spec: DelegationSpec, *, status: str = "compiled", tenant_id: str = ""
+        self, spec: DelegationSpec, *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
     ) -> str:
         """登记一条委托（初始状态 compiled）。返回 delegation_id。
 
         ``tenant_id`` 由调用方从认证上下文传入（空串 = 个人版单租户）。
+        ``requested_by`` 是提交委托的认证主体（来自 request.state，不是 body）。
         """
-        approval_state = "pending" if spec.requires_approval() else "not_required"
         with self._lock, self._conn() as conn:
-            conn.execute(
-                "INSERT INTO delegation_ledger (delegation_id, parent_delegation_id, "
-                "delegator, delegatee_app, delegatee_subagent, task, scopes, "
-                "approval_state, status, artifact_id, artifact_owner, trace_id, "
-                "timeout, depends_on, workdir, dag_id, node_id, idempotency_key, tenant_id) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (
-                    spec.delegation_id, spec.parent_delegation_id, spec.delegator,
-                    spec.delegatee_app, spec.delegatee_subagent, spec.task,
-                    json.dumps(spec.scopes), approval_state, status, "", "",
-                    spec.trace_id, spec.timeout, json.dumps(spec.depends_on),
-                    spec.workdir, spec.dag_id, spec.node_id, spec.idempotency_key,
-                    tenant_id,
-                ),
+            self._insert_row(
+                conn, spec, status=status, tenant_id=tenant_id,
+                requested_by=requested_by,
             )
         return spec.delegation_id
+
+    def record_or_get(
+        self, spec: DelegationSpec, *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
+    ) -> tuple[bool, dict | None]:
+        """原子登记；唯一键冲突时返回已存在行（并发安全）。"""
+        try:
+            self.record(spec, status=status, tenant_id=tenant_id, requested_by=requested_by)
+        except sqlite3.IntegrityError:
+            if not spec.idempotency_key:
+                raise
+            existing = self.find_by_idempotency_key(spec.idempotency_key, tenant_id)
+            if existing is None:
+                raise
+            return False, existing
+        return True, None
+
+    def record_many(
+        self, specs: list[DelegationSpec], *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
+    ) -> list[str]:
+        """一个事务登记整条 DAG；任一插入失败则全部回滚。"""
+        with self._lock, self._conn() as conn:
+            for spec in specs:
+                self._insert_row(
+                    conn, spec, status=status, tenant_id=tenant_id,
+                    requested_by=requested_by,
+                )
+        return [spec.delegation_id for spec in specs]
+
+    def record_many_or_get(
+        self, specs: list[DelegationSpec], *, status: str = "compiled",
+        tenant_id: str = "", requested_by: str = ""
+    ) -> tuple[bool, dict | None]:
+        """整链原子登记；首节点唯一键冲突时返回已有行。"""
+        try:
+            self.record_many(
+                specs, status=status, tenant_id=tenant_id, requested_by=requested_by
+            )
+        except sqlite3.IntegrityError:
+            key = next((s.idempotency_key for s in specs if s.idempotency_key), "")
+            if not key:
+                raise
+            existing = self.find_by_idempotency_key(key, tenant_id)
+            if existing is None:
+                raise
+            return False, existing
+        return True, None
 
     def find_by_idempotency_key(self, key: str, tenant_id: str | None = None) -> dict | None:
         """按幂等键查已有委托（空键返回 None，不参与幂等）。
@@ -198,7 +286,8 @@ class DelegationLedger:
             )
 
     def transition_if_pending(
-        self, delegation_id: str, target: str, tenant_id: str | None = None
+        self, delegation_id: str, target: str, tenant_id: str | None = None,
+        *, actor: str = "", reason: str = "",
     ) -> bool:
         """CAS：仅当 approval_state='pending' 时原子推进到 target（approved/rejected）。
 
@@ -212,19 +301,26 @@ class DelegationLedger:
         with self._lock, self._conn() as conn:
             if tenant_id:
                 cur = conn.execute(
-                    "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
+                    "UPDATE delegation_ledger SET approval_state = ?, "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
+                    "updated = datetime('now') "
                     "WHERE delegation_id = ? AND approval_state = 'pending' AND tenant_id = ?",
-                    (target, delegation_id, tenant_id),
+                    (target, actor, reason[:2000], delegation_id, tenant_id),
                 )
             else:
                 cur = conn.execute(
-                    "UPDATE delegation_ledger SET approval_state = ?, updated = datetime('now') "
+                    "UPDATE delegation_ledger SET approval_state = ?, "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
+                    "updated = datetime('now') "
                     "WHERE delegation_id = ? AND approval_state = 'pending'",
-                    (target, delegation_id),
+                    (target, actor, reason[:2000], delegation_id),
                 )
             return bool(cur.rowcount == 1)
 
-    def approve_pending_in_dag(self, dag_id: str, tenant_id: str | None = None) -> int:
+    def approve_pending_in_dag(
+        self, dag_id: str, tenant_id: str | None = None,
+        *, actor: str = "", reason: str = "",
+    ) -> int:
         """整链 CAS：把该 DAG 所有 pending 节点原子推进到 approved，返回赢得行数。
 
         返回 0 表示没有任何节点从 pending 迁移成功（并发 DAG 审批的败者）。
@@ -233,16 +329,18 @@ class DelegationLedger:
             if tenant_id:
                 cur = conn.execute(
                     "UPDATE delegation_ledger SET approval_state = 'approved', "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
                     "updated = datetime('now') "
                     "WHERE dag_id = ? AND approval_state = 'pending' AND tenant_id = ?",
-                    (dag_id, tenant_id),
+                    (actor, reason[:2000], dag_id, tenant_id),
                 )
             else:
                 cur = conn.execute(
                     "UPDATE delegation_ledger SET approval_state = 'approved', "
+                    "decided_by = ?, decided_at = datetime('now'), decision_reason = ?, "
                     "updated = datetime('now') "
                     "WHERE dag_id = ? AND approval_state = 'pending'",
-                    (dag_id,),
+                    (actor, reason[:2000], dag_id),
                 )
             return int(cur.rowcount)
 
@@ -289,6 +387,26 @@ class DelegationLedger:
             )
             return int(cur.rowcount)
 
+    def reconcile_ready_on_startup(self) -> int:
+        """启动对账：已批准/无需审批但仍停在 compiled 的委托 ⇒ 未送达执行。
+
+        审批 CAS 之后到 ``_execute_spec`` 写入 dispatched 之间若进程死亡，行会
+        永远停在 compiled 且 approval_state 已不是 pending，无法再次批准。启动时
+        已没有旧执行上下文，这类行收敛为 failed 并清空幂等键以便重试。
+        """
+        with self._lock, self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state IN ('approved', 'not_required')"
+            )
+            rejected = conn.execute(
+                "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state = 'rejected'"
+            )
+            return int(cur.rowcount) + int(rejected.rowcount)
+
     def sweep_stale_dispatched(self, grace_seconds: int = 60) -> int:
         """周期清扫：``updated + timeout + grace`` 已过仍 dispatched ⇒ 执行器已死。
 
@@ -305,6 +423,27 @@ class DelegationLedger:
                 (int(grace_seconds),),
             )
             return int(cur.rowcount)
+
+    def sweep_stale_ready(self, grace_seconds: int = 60) -> int:
+        """周期清扫：超时仍停在 compiled 的已批准/无需审批委托 ⇒ failed。"""
+        with self._lock, self._conn() as conn:
+            cur = conn.execute(
+                "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state IN ('approved', 'not_required') "
+                "AND julianday('now') - julianday(updated) "
+                "> (COALESCE(timeout, 0) + ?) / 86400.0",
+                (int(grace_seconds),),
+            )
+            rejected = conn.execute(
+                "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
+                "updated = datetime('now') WHERE status = 'compiled' "
+                "AND approval_state = 'rejected' "
+                "AND julianday('now') - julianday(updated) "
+                "> (COALESCE(timeout, 0) + ?) / 86400.0",
+                (int(grace_seconds),),
+            )
+            return int(cur.rowcount) + int(rejected.rowcount)
 
     def get(self, delegation_id: str, tenant_id: str | None = None) -> dict | None:
         """按 id 取一条；``tenant_id`` 非空且不匹配时视为不存在（跨租户 404）。"""

@@ -30,6 +30,15 @@
 | [设计规范](./DESIGN_RULES.md) | Dashboard 权威设计规范 — 色彩体系、组件契约、交互模式 |
 | [v6 产品蓝图](./product-v6-blueprint.md) | Run-first 定位、首公里契约、目标 IA、架构收敛与 M0–M3 里程碑（2026-10-20） |
 | [产品整合方案](./product-consolidation.md) | 产品定位（外部 CLI agent 的编排与治理层）+ 资产盘点 + 留/删/补/改处置台账与执行顺序 |
+| [委托 scopes 语义](./delegation-scope-semantics.md) | 准入子集校验 + read 的 adapter 声明 / 临时只读影子 workdir；不是 OS 沙箱（2026-12-21） |
+| [治理执行面矩阵](./governance-enforcement-matrix.md) | 各入口 × 权限/scopes/审批/预算/env/actor/防篡改链/租户/配额，逐格 enforced/recorded/missing（2026-12-21） |
+| [治理动作级 RBAC](./governance-action-rbac.md) | 委托 submit/approve/reject/cancel/read、DAG 与 stats 的独立动作枚举和 viewer/operator/admin 映射（2026-12-21） |
+| [治理 drill：可复现离线验收](./audits/governance-drill.md) | 一条命令复核 7 个治理场景；确定性 stub，**不是**外部 CLI 真实 dogfood（2026-12-21） |
+| [真实 dogfood 样本 2026-12-21](./audits/real-dogfood-2026-12-21.md) | 独立 ledger 的 1 笔真实 opencode 只读 completed（14s，artifact 与 token 一致）；不是多场景覆盖 |
+| [真实治理分支 2026-12-21](./audits/real-branches-2026-12-21.md) | 真实路由/状态机 6 分支，含 tenant（内存 registry fixture）与 budget（真实 CostTracker SQLite + Dispatcher 门）；非生产负载证据 |
+| [OS 沙箱原生 CLI 启动探测 2026-12-21](./audits/os-sandbox-2026-12-21.md) | 原生 Linux opencode 在 sealed_scope 下 `--version` 成功；完整模型任务仍未通过，默认仍 shadow |
+| [治理 v1 治理聚焦 profile](./governance-v1-product-profile.md) | 默认 governance 侧栏；旧记忆/市场/演化 UI 与 API 可逆下线（API 默认 410）；回滚需 `VITE_MAOP_NAV_PROFILE=full` + `MAOP_LEGACY_SURFACES_ENABLED=1`；代码/数据保留，见 [ADR-032](./adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)（2026-12-21） |
+| [RBAC 有效角色](./rbac-effective-roles.md) | 有效角色 = 凭证基础角色 ∪ RBAC grants；撤 grant 不收回基础角色（2026-12-20） |
 | [产品设计 RFC-001](./product-design-rfc-001.md) | MAOP 控制台从"功能仓库"到"工作台"的产品设计演进方案（A/B/C 三迭代已实施，见文末实施结果） |
 | [接口盘点报告](./_盘点_MAOP_OpsMesh_Interaction.md) | MAOP × OpsMesh × Interaction 三项目接口盘点，含 API 端点/鉴权/事件总线 |
 | [架构决策记录](./adr/README.md) | ADR 001–021，含双版架构、HA 设计、Python 主引擎、安全加固等关键决策 |

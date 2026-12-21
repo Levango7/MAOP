@@ -10,6 +10,9 @@
         </button>
       </template>
       <template #content>
+        <p class="rbac-effective-note muted" role="note">
+          {{ t('view.rbac.effectiveRolesNote') }}
+        </p>
         <Card :title="t('view.rbac.roles')" icon="shield" margin-bottom="var(--sp-4)">
           <div v-if="!rolesLoading" class="role-grid">
             <div v-for="r in roles" :key="r.role" class="role-card">
@@ -213,5 +216,4 @@ onMounted(() => {
   loadPerms();
 });
 </script>
-
 

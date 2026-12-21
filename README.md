@@ -1,13 +1,13 @@
-# MAOP — Multi-Agent Orchestration Platform
+# MAOP — Multi-Agent Orchestration & Governance Layer
 
-> Python-first agent orchestration framework with Plan-Execute-Verify loop,
-> model management, control plane, and real-time dashboard.
+> Plan-Execute-Verify orchestration for external CLI agents, with a
+> governance control plane, delegation ledger, and real-time dashboard.
 
-> **定位说明**：MAOP 是**多 Agent 编排与治理层**——通过 Plan-Execute-Verify 循环编排**外部 CLI agent**（`config/agents.yaml` 共 16 个条目：14 个开箱可派发的第三方 CLI 适配器 + 1 个自研适配器 + 1 个自引用），而非自研 agent 运行时。内置 LLM provider 用于对话、分析与建议生成，不承担 agent 执行引擎角色。
+> **定位说明**：MAOP 是**多 Agent 编排与治理层**——通过 Plan-Execute-Verify 循环编排**外部 CLI agent**（`config/agents.yaml` 共 15 个顶层条目），而非自研 agent 运行时。内置 LLM provider 用于对话、分析与建议生成，不承担 agent 执行引擎角色。
 >
 > **定位的决策记录**：[ADR-031](docs/adr/031-governance-layer-positioning.md)（2026-12-01，取代 ADR-013 的"LLM 直连主路径"决策）。该 ADR 同时确立了治理默认生效的原则（权限门默认开、无规则放行并记账、每次派发留 `run.policy` 审计）。
 >
-> **适配器计数口径**（2026-11-28 用脚本核对 `config/agents.yaml`）：顶层共 **16** 个条目 = **14 个开箱可派发的第三方 CLI 适配器** + **1 个自研适配器**（`doc-pipeline`，`driver: python`，不是第三方 CLI）+ **1 个 MAOP 自引用**（`max_self_ref_depth=3` 防递归）。另注意 `omniroute` 虽 `enabled: true` 但 `cli: ''`，派发时直接返回 `exit_code=-1`，故不计入"开箱可用"。**2026-11-28 清理 16 个「需收费且无免费额度」的 provider**：云厂商（qwen/qoder/meoo）、付费代理（codex/kimi/openclaw/hermes/goose/gemini/claude）、付费订阅/模型（copilot/cursor/mmx/deepcode/langcli/mimo）——保留项全部有免费通道或未实证收费（codebuddy=hy4flash-free、kilo=reflection/beam-free、opencode=seaglass-alpha-free、qwenpaw=deepseek-v4-flash-free、cline=cline-free 官方免费、pi=NIM 免费层等）。能力矩阵/超时/SLA 见该文件。
+> **适配器计数口径**（2026-12-21 用脚本核对 `config/agents.yaml`）：顶层共 **15** 个条目 = **13 个第三方 CLI 条目**（其中 `omniroute` 虽 `enabled: true` 但 `cli: ''`，派发时返回 `exit_code=-1`，不算开箱可用；实际可用第三方 CLI 为 12 个）+ **1 个自研适配器**（`doc-pipeline`，`driver: python`，不是第三方 CLI）+ **1 个 MAOP 自引用**（`max_self_ref_depth=3` 防递归）。能力矩阵/超时/SLA 见该文件。
 
 ## Architecture
 
@@ -69,7 +69,7 @@ MAOP 自 2026-07-20 起采用 **单一代码库 + 运行时 Edition 检测** 的
 | 通知中心 (Email/Webhook/InApp + WS 实时推送) | ✗ | ✓ |
 | Vue Dashboard 企业版路由 | ✗ | ✓ |
 
-> 编排外部 CLI agent（口径：16 个顶层条目 = 14 开箱可派发第三方 + 1 自研 + 1 自引用，已用脚本核实，见上方"适配器计数口径"）。非自研运行时。
+> 编排外部 CLI agent（口径：15 个顶层条目 = 13 个第三方 CLI 条目 + 1 个自研 doc-pipeline + 1 个 MAOP 自引用，已用脚本核实；`omniroute` 的 cli 为空，不算开箱可用）。非自研运行时。
 
 > Enterprise = Personal ∪ Enterprise 独占能力；企业版包含所有功能。
 
@@ -250,8 +250,12 @@ pytest py/tests
 
 ## 治理层委托（`maop delegate`）
 
-MAOP 作为治理层（Queen 控制平面，不执行）：每笔委托有 scopes 权限声明、可选
-人工审批、产物归属与 root→leaf 授权链，全部落本地账本可追溯。
+MAOP 作为治理层（Queen 控制平面，不执行）：每笔委托有 **请求权限声明**
+（`scopes`，准入时做子集校验；仅请求 `read` 时须 adapter 声明 read enforcement，
+并使用一次性只读影子 workdir，可选 Linux `os_sandbox_unshare` namespace 强化，
+其余仍不是 OS 级运行时权限）、可选人工审批、产物归属
+与 root→leaf 授权链，全部落本地账本可追溯。详见
+[委托 scopes 语义](./docs/delegation-scope-semantics.md)。
 
 ```bash
 maop delegate submit --app kilo --task "fix the bug" --scopes read,write
@@ -309,16 +313,23 @@ maop start --port 9079
 # -> Settings -> RBAC -> Add Tenant
 # -> Settings -> RBAC -> Add User with role (admin/operator/viewer)
 
-# Agents are isolated per tenant:
-# - Tenant A's users cannot see Tenant B's delegations
-# - Quotas enforced per tenant (agent count, API calls)
+# Governance boundaries in this build:
+# - Delegation ledger rows are tenant-scoped; /api/engine writes consume the
+#   enterprise api_calls quota when tenant isolation is enabled
+# - Tenant lifecycle (suspended/terminated/unknown) blocks delegation submit/approve;
+#   read APIs and every legacy endpoint do NOT yet have full tenant isolation
+# - read-only scopes use a disposable shadow workdir (optional Linux namespace
+#   sandbox); other scopes remain admission declarations, not an OS sandbox
+# - When AUDIT_LOG is enabled, all HTTP write requests and governance lifecycle
+#   events are mirrored into the enterprise hash chain; internal DB writes outside
+#   HTTP are still not covered
 ```
 
 **Key features used:**
 - JWT authentication with persistent revocation blacklist
-- RBAC: admin / operator / viewer roles
-- Multi-tenant data isolation (tenant_id filtering on all queries)
-- Audit logging (all write operations recorded)
+- RBAC roles (credential base roles ∪ RBAC grants; see docs/rbac-effective-roles.md)
+- Tenant-scoped delegation ledger, lifecycle gates and write-quota middleware
+- Enterprise hash-chain audit for all HTTP write requests plus governance lifecycle events
 - TLS support for production (MAOP_TLS=1)
 
 > **Optional backends (RabbitMQ / etcd):** these are documented capabilities
@@ -450,7 +461,7 @@ Web dashboard at `http://localhost:9079` with:
 - Real-time streaming for task execution (WebSocket + HTTP SSE)
 - Memory search & knowledge graph visualization
 - Self-evolution suggestions & analysis
-- Multi-tenant support with per-tenant quotas
+- Multi-tenant support with per-tenant quotas (enforced on covered API paths; see the governance matrix)
 
 前端源码位于 `dashboard-enterprise/`（Vue 3 + Vite），构建产物输出到 `dashboard/dist-enterprise/`。原生 JS 版本已于 v4 移除（git history 留存）。
 

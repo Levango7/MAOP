@@ -134,7 +134,7 @@ const visibleNav = computed(() =>
   filterNavByEdition(nav, edition.edition, {
     notifications: edition.notificationsAvailable,
     n8n: edition.n8nAvailable,
-  }));
+  }, import.meta.env.VITE_MAOP_NAV_PROFILE || 'governance'));
 
 // ── Nav group collapse（2026-12-13 批次 3 导航收窄）──────────────────
 // 主线组始终可见；collapsible 组默认收起，当前路由所在组自动展开，

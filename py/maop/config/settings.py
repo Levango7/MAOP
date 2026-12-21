@@ -267,6 +267,17 @@ class MAOPSettings(BaseSettings):
     budget_daily_limit_usd: float = Field(default=0.0, description="Daily cost budget limit (USD, 0=unlimited)", ge=0)
     budget_monthly_limit_usd: float = Field(default=0.0, description="Monthly cost budget limit (USD, 0=unlimited)", ge=0)
     budget_alert_threshold: float = Field(default=0.8, description="Budget alert threshold as fraction of limit", ge=0, le=1)
+    # Starter safety caps (not cost-based): configurable, 0 disables the dimension.
+    budget_daily_call_limit: int = Field(default=500, description="Daily external-agent dispatch call limit; starter default 500, 0=unlimited", ge=0)
+    budget_daily_wall_seconds: float = Field(default=14400.0, description="Daily cumulative dispatch wall-clock limit in seconds; starter default 4h, 0=unlimited", ge=0)
+    budget_unpriced_policy: str = Field(
+        default="deny", pattern="^(allow|deny)$",
+        description="When a USD budget is set: deny (default) or allow agents whose model has no registered price",
+    )
+    budget_fail_closed: bool = Field(
+        default=False,
+        description="If the budget check itself raises, reject dispatch instead of allowing with a policy event",
+    )
 
     # ── Maintenance ──────────────────────────────────────────
     # run_events 只增表的自动 prune 间隔（秒）。默认 86400（每日）。

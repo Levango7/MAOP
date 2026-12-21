@@ -71,6 +71,26 @@ describe('Cost.vue', () => {
     wrapper.unmount();
   });
 
+  it('shows daily call/wall usage and warns when unpriced calls are excluded from USD totals', async () => {
+    mockFetch(defaultRoutes({
+      '/api/cost/budget': {
+        budget: {
+          daily_spent_usd: 5, daily_limit_usd: 10,
+          monthly_spent_usd: 50, monthly_limit_usd: 100,
+          daily_calls: 3, daily_call_limit: 500,
+          daily_wall_seconds: 3600, daily_wall_limit_seconds: 14400,
+          daily_calls_unpriced: 2,
+        },
+      },
+    }));
+    const wrapper = await mountCost();
+    const text = wrapper.text();
+    expect(text).toMatch(/今日调用|Daily calls/);
+    expect(text).toMatch(/今日墙钟|Daily wall time/);
+    expect(text).toMatch(/今日有 2 次未计价调用|Today 2 unpriced/);
+    wrapper.unmount();
+  });
+
   it('renders stat cards with loaded summary values', async () => {
     mockFetch(defaultRoutes());
     const wrapper = await mountCost();

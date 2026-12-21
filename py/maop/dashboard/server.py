@@ -34,7 +34,9 @@ import threading
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+
+from maop.dashboard._legacy_surfaces import reject_retired_legacy_surface
 
 logger = logging.getLogger(__name__)
 
@@ -405,6 +407,7 @@ async def lifespan(app: FastAPI) -> Any:
             _workers = int(getattr(_get_settings(), "dash_workers", 1) or 1)
             if _workers <= 1:
                 _reconciled = _delegation_ledger.reconcile_dispatched_on_startup()
+                _reconciled += _delegation_ledger.reconcile_ready_on_startup()
                 if _reconciled:
                     logger.warning(
                         "[lifespan] delegation reconcile: %s stale dispatched → failed",
@@ -429,6 +432,7 @@ async def lifespan(app: FastAPI) -> Any:
                     swept = _make_delegation_ledger().sweep_stale_dispatched(
                         grace_seconds=grace
                     )
+                    swept += _make_delegation_ledger().sweep_stale_ready(grace_seconds=grace)
                     if swept:
                         logger.warning(
                             "[lifespan] stale dispatched swept: %s → failed", swept
@@ -545,6 +549,7 @@ app = FastAPI(
     redoc_url="/api/redoc" if _docs_enabled else None,
     openapi_url="/api/openapi.json" if _docs_enabled else None,
     lifespan=lifespan,
+    dependencies=[Depends(reject_retired_legacy_surface)],
 )
 
 # ── Middleware stack (extracted to _middleware_stack) ──────────────

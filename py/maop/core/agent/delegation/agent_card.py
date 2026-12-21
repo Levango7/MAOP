@@ -21,15 +21,23 @@ from pydantic import BaseModel, Field
 class SubagentCard(BaseModel):
     """一个 subagent 的能力声明。
 
-    ``capabilities``（能做什么：codegen/search/review）与 ``scopes``（允许什么
-    权限：read/write/exec/network）是两回事——前者是能力标签，后者是治理层的
-    **权限边界**。委托声明的 scopes 必须是这里的子集，否则拒绝（切片8 强制语义）。
-    未声明 scopes 时保守默认 ``["read"]``（只读），写/执行需显式声明。
+    ``capabilities``（能做什么：codegen/search/review）与 ``scopes``（请求
+    权限声明：read/write/exec/network）是两回事：前者是能力标签，后者是
+    **准入声明**。委托的 requested scopes 必须是这里的子集，否则在准入时拒绝；
+    该子集校验本身不是运行时权限；只请求 ``read`` 时，adapter 必须声明
+    ``read_enforcement=readonly_workdir_shadow``，执行会在一次性只读影子中运行
+    （显式 workdir 复制；否则空临时目录）。其余情况仍不是 OS 沙箱。未声明 scopes
+    时默认 ``["read"]``，它与只读影子是两件事。
     """
 
     id: str
     capabilities: list[str] = Field(default_factory=list)
     scopes: list[str] = Field(default_factory=lambda: ["read"])
+    read_enforcement: str = Field(
+        default="admission_only",
+        pattern="^(admission_only|readonly_workdir_shadow|os_sandbox_unshare)$",
+        description="How read-only scopes are enforced; adapters without readonly_workdir_shadow reject read-only requests",
+    )
     cost_tier: str = "free"  # free / low / high
     free: bool = True
     healthy: bool = True
@@ -73,6 +81,7 @@ def load_agent_cards(agents_yaml_path: str) -> dict[str, AgentCard]:
                 id=str(s.get("id", "default")),
                 capabilities=list(s.get("capabilities", [])),
                 scopes=list(s.get("scopes", ["read"])),
+                read_enforcement=str(s.get("read_enforcement", "admission_only")),
                 cost_tier=str(s.get("cost_tier", "free")),
                 free=bool(s.get("free", True)),
                 healthy=bool(s.get("healthy", True)),
@@ -83,7 +92,7 @@ def load_agent_cards(agents_yaml_path: str) -> dict[str, AgentCard]:
             subagents = [SubagentCard(
                 id="default",
                 capabilities=list(cfg.get("capabilities", [])),
-                scopes=["read"],  # 未声明 scopes 的应用保守只读
+                scopes=["read"],  # 未声明 scopes 的应用只作 ["read"] 准入声明（非只读沙箱）
                 free=True,
             )]
         cards[name] = AgentCard(

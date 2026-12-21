@@ -141,3 +141,106 @@ def test_default_step_executor_failure_returns_error_ns(monkeypatch: pytest.Monk
     assert ns.exit_code == 1
     assert ns.output == ""
     assert ns.error  # 有错误描述但不泄漏内部异常细节
+
+
+def test_default_step_executor_attaches_model_to_usage(monkeypatch: pytest.MonkeyPatch) -> None:
+    """usage 只有 token 计数时，必须把 MaopResult.model 补进快照。
+
+    否则 ``EngineResult``/``StepResult`` 没有 model，委托成本换算读取不到
+    定价键，``cost_usd`` 恒为 null。
+    """
+    import asyncio
+
+    from maop.config import loader as loader_mod
+    from maop.delegate import dispatch_core as dc_mod
+
+    class _PricedDispatcher:
+        def __init__(self, config: Any = None) -> None:
+            pass
+
+        async def dispatch(self, **kwargs: Any) -> Any:
+            return SimpleNamespace(
+                result=SimpleNamespace(
+                    stdout="ok",
+                    exit_code=0,
+                    error="",
+                    stderr="",
+                    ok=True,
+                    usage={"prompt_tokens": 100, "completion_tokens": 20},
+                    model="m1",
+                )
+            )
+
+    monkeypatch.setattr(loader_mod.ConfigLoader, "load", lambda self: {})
+    monkeypatch.setattr(dc_mod, "Dispatcher", _PricedDispatcher)
+    step = SimpleNamespace(agent="kilo", task="hello")
+    ns = asyncio.run(
+        execution_service._default_step_executor(step, context={}, workdir="", trace_id="t3")
+    )
+    assert ns.usage == {
+        "prompt_tokens": 100,
+        "completion_tokens": 20,
+        "model": "m1",
+    }
+
+
+def test_default_step_executor_keeps_usage_reported_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+
+    from maop.config import loader as loader_mod
+    from maop.delegate import dispatch_core as dc_mod
+
+    class _ReportedModelDispatcher:
+        def __init__(self, config: Any = None) -> None:
+            pass
+
+        async def dispatch(self, **kwargs: Any) -> Any:
+            return SimpleNamespace(
+                result=SimpleNamespace(
+                    stdout="ok",
+                    exit_code=0,
+                    error="",
+                    stderr="",
+                    ok=True,
+                    usage={"prompt_tokens": 1, "model": "reported-model"},
+                    model="configured-model",
+                )
+            )
+
+    monkeypatch.setattr(loader_mod.ConfigLoader, "load", lambda self: {})
+    monkeypatch.setattr(dc_mod, "Dispatcher", _ReportedModelDispatcher)
+    step = SimpleNamespace(agent="kilo", task="hello")
+    ns = asyncio.run(
+        execution_service._default_step_executor(step, context={}, workdir="", trace_id="t4")
+    )
+    assert ns.usage["model"] == "reported-model"
+
+
+def test_default_step_executor_forwards_step_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Engine 外层 wait_for 只是防线；Dispatcher 内层必须收到同一个 timeout。"""
+    import asyncio
+
+    from maop.config import loader as loader_mod
+    from maop.delegate import dispatch_core as dc_mod
+
+    seen: dict[str, Any] = {}
+
+    class _CaptureDispatcher:
+        def __init__(self, config: Any = None) -> None:
+            pass
+
+        async def dispatch(self, **kwargs: Any) -> Any:
+            seen.update(kwargs)
+            return SimpleNamespace(
+                result=SimpleNamespace(
+                    stdout="ok", exit_code=0, error="", stderr="", ok=True,
+                )
+            )
+
+    monkeypatch.setattr(loader_mod.ConfigLoader, "load", lambda self: {})
+    monkeypatch.setattr(dc_mod, "Dispatcher", _CaptureDispatcher)
+    step = SimpleNamespace(agent="kilo", task="hello", timeout=37)
+    asyncio.run(
+        execution_service._default_step_executor(step, context={}, workdir="", trace_id="t5")
+    )
+    assert seen["timeout_seconds"] == 37

@@ -1,7 +1,21 @@
 # 治理层 dogfood 记分牌（滚动快照）
 
-> 数据源：运行目录 `data/maop.db` 的 `delegation_ledger` 表（22 列，含 tenant_id / usage_json）。
+> 数据源（2026-12-20 复核）：旧 worktree `F:\Nexus\MAOP-op\data\maop.db` 的
+> `delegation_ledger` 表（22 列，含 tenant_id / usage_json）。该文件为 **692,224 bytes**，
+> SHA-256 `3ff0040d4795b9f6bb495d2a7d6ce18e49c763551330ff8fb28ab1270ab536e1`；
+> 同一份旧数据的另一个 worktree 是 `F:\Nexus\MAOP\data\maop.db`（SHA-256
+> `f5ecb8b18eb819f723a6954eb3860ce67cd022cbde1043b10e80606d74494ee8`，只有 1 笔 failed），
+> 不要把两者混为同一数据源。此快照核查为：12 行、completed 5 / failed 7、
+> `tenant_id` 非空 0 行、`usage_json` 有值 0 行。
+>
 > 最近更新 2026-12-18；累计样本 = **12 笔真实委托**（2026-12-12 首日 7 笔 + 12-15 两轮 2 笔 + 12-18 第四轮 3 笔）。
+>
+> 2026-12-21 补充：[治理 drill：可复现离线验收](./governance-drill.md) 是 7 场景的
+> **确定性 in-process stub 验收**，不是新增真实 CLI 样本；本页 12 笔真实样本与哈希未改变。
+>
+> 同日另有一笔**真实 opencode 只读样本**（独立新 ledger，不并入本页 12 笔旧快照）：
+> [真实 dogfood 样本 2026-12-21](./real-dogfood-2026-12-21.md)（completed，14s，output
+> 与工作目录 token 一致，ledger SHA-256 `74441b9a…003568`）。
 
 ## 总览（累计）
 
@@ -12,6 +26,22 @@
 | 失败 | 7（58.3%） |
 | 审批记录 | 3 笔 pending→approved（CAS 赢家执行） |
 | 孤儿 `dispatched` | 0（三入口收敛已落地，#367） |
+
+## 独立新样本：真实 opencode 只读任务（2026-12-21）
+
+- `f36f138608ec4923801e482df6f27914`：`opencode` / scopes `["read"]` /
+  HTTP 200 / ledger `completed` / artifact `e12bc0fe65ffb6d2`；14s；产物文本
+  `MAOP-REAL-TOKEN-20261221` 与只读影子输入 token 一致；`usage_json=null`（未计价）。
+- 独立 ledger：16,384 bytes，SHA-256
+  `74441b9ad3ef20dec9a913d208230c9abb49ffa8320e53424376a671af003568`。
+- 只在个人版/单租户/无审批分支；不是多场景真实通过。详见
+  [real-dogfood-2026-12-21.md](./real-dogfood-2026-12-21.md)。
+- 同日另有 6 个真实路由/状态机非 CLI 分支（rejected、self_approval_denied、
+  manual_cancel、crash_recovery、tenant_blocked、budget_denied），独立 ledger
+  SHA-256 `eec74e637c2fc3ee933749539c4ad40d01010a208701dc30d1bc3b0f16d4841e`；
+  详见 [real-branches-2026-12-21.md](./real-branches-2026-12-21.md)。tenant 为内存
+  registry fixture；budget 为真实 CostTracker SQLite（seed cost）+ Dispatcher 门，
+  driver 未执行；不是生产负载证据。
 
 ## 第四轮：记分牌生成器首跑 + 3 笔真实委托（2026-12-18）
 
@@ -58,8 +88,9 @@
 
 ## 阅读口径（别过度解读）
 
-- 失败全部是**基础设施/交互**原因（warmup 死锁、会话中断、端口被占误连旧代码），
-  **零笔**因治理逻辑（审批 / 租户 / 幂等 / CAS）失败——治理状态机在真实数据下零缺陷。
+- 现有 12 笔样本未观察到因治理逻辑（审批 / 租户 / 幂等 / CAS）失败；但这 **不等于治理状态机零缺陷**：
+  样本中租户隔离、预算命中、权限拒绝、审批拒绝均为零，缺少这些分支的真实流量。
+  失败原因主要是**基础设施/交互**（warmup 死锁、会话中断、端口被占误连旧代码）。
 - usage 全为 None：opencode CLI 无原生 usage 出口、也无 `[USAGE]` 协议行——
   成本「未计价」是**诚实结果**，不是记账缺失。
 - **孤儿 `dispatched` 曾是真缺口，已修（2026-12-15，#367）**：进程被杀/中断后委托
@@ -106,4 +137,3 @@ python py/scripts/delegation_scorecard.py --db /path/maop.db --tenant t1
 - **成本**：priced / unpriced（模型未登记定价）/ usage_missing（无快照）分开计数；
   **未计价不是 $0**。
 - **孤儿** = status=dispatched 且 updated 超过 timeout+grace（与周期清扫同口径，只统计不清理）。
-

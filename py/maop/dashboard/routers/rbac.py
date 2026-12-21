@@ -83,6 +83,24 @@ def _is_admin(request: Request) -> bool:
     return bool({"admin", "superadmin"} & set(roles))
 
 
+def _caller_roles(request: Request) -> frozenset:
+    """把 request.state.auth_roles 转成 RBACManager 的 ``_caller_roles``。
+
+    RBACManager 对 ADMIN/SUPERADMIN 的 grant/revoke 要求调用方是
+    SUPERADMIN；此前路由没传该参数，任何高角色授权都会被误判为越权。
+    """
+    from maop.enterprise.rbac import Role
+
+    roles: set = set()
+    for raw in getattr(request.state, "auth_roles", None) or []:
+        value = getattr(raw, "value", raw)
+        try:
+            roles.add(Role(str(value).lower()))
+        except ValueError:  # silent-ok: scan-continue — non-RBAC strings (e.g. read) are not grant roles
+            continue
+    return frozenset(roles)
+
+
 # ── Endpoints ─────────────────────────────────────────────────────
 
 
@@ -143,11 +161,18 @@ async def grant_role(body: GrantRequest, request: Request) -> dict[str, Any]:
     mgr = rbac_service.get_rbac_manager()
     # G-07: tenant_id from JWT, not from body.
     tenant_id = _tenant_id_from_jwt(request)
-    grant = mgr.grant_role(
-        body.user_id, role,
-        granted_by=body.granted_by or _current_user(request),
-        tenant_id=tenant_id,
-    )
+    try:
+        grant = mgr.grant_role(
+            body.user_id, role,
+            granted_by=_current_user(request) or body.granted_by,
+            tenant_id=tenant_id,
+            _caller_roles=_caller_roles(request),
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail="Only SUPERADMIN can grant ADMIN or SUPERADMIN roles",
+        ) from exc
     return {"status": "ok", "grant": grant.model_dump()}
 
 
@@ -175,7 +200,16 @@ async def revoke_role(body: RevokeRequest, request: Request) -> dict[str, Any]:
     mgr = rbac_service.get_rbac_manager()
     # G-07: tenant_id from JWT, not from body.
     tenant_id = _tenant_id_from_jwt(request)
-    revoked = mgr.revoke_role(body.user_id, role, tenant_id=tenant_id)
+    try:
+        revoked = mgr.revoke_role(
+            body.user_id, role, tenant_id=tenant_id,
+            _caller_roles=_caller_roles(request),
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=403,
+            detail="Only SUPERADMIN can revoke ADMIN or SUPERADMIN roles",
+        ) from exc
     if not revoked:
         # P2 fix: 404 应返回 404 状态码，而非 200。
         raise HTTPException(status_code=404, detail="Grant not found")

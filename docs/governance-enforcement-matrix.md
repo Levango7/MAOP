@@ -1,0 +1,86 @@
+# 治理执行面矩阵（2026-12-21 快照）
+
+图例：`enforced` 表示代码拦截且本次有回归测试；`recorded` 表示只留痕不保证拦得住；
+`partial` / `missing` 表示边界未全接或未实现。**不是法律合规认证**。
+
+| 入口 | 权限 | scopes | 审批 | 预算 | env | actor | 防篡改链 | 租户生命周期 | 配额 |
+|---|---|---|---|---|---|---|---|---|---|
+| `POST /api/engine/delegate` | enforced（治理动作 RBAC：viewer 只读、operator 提交/取消、admin 审批） | partial：准入子集 + **仅 read 时要求 adapter 的 `read_enforcement` 声明并走只读影子 workdir**；可选 `os_sandbox_unshare`；其余 admission-only 并记 `run.policy` | enforced | enforced（Dispatcher；默认 500 次/日、4h/日；USD 与 unpriced 策略可配） | enforced（`MAOP_ENV_STRICT`） | enforced（ledger requested_by + events） | enforced（生命周期事件 → `EnterpriseAuditLogger` 哈希链，AUDIT_LOG 开启时） | enforced（企业 edition；suspended/terminated/unknown/空租户/空登记表拒绝） | enforced（企业租户写入经 QuotaMiddleware，资源 `api_calls`） |
+| `POST /api/engine/delegate-dag` | enforced | partial（同上；仅当**全部节点**为 read-only 且 workdir 存在才走影子） | enforced | enforced（Dispatcher） | enforced | enforced | enforced | enforced（提交时逐节点） | enforced |
+| `POST /api/engine/delegate/{id}/approve` | enforced | partial（执行期同上） | enforced（CAS；重启对账处理 approved+compiled 中间态） | enforced | enforced | enforced（decided_by） | enforced | enforced | enforced |
+| `POST /api/engine/delegate/{id}/reject` | enforced | n/a | enforced | n/a | n/a | enforced（decided_by + 事件） | enforced | missing（安全动作不强制 gate，管理员可随时拒绝） | enforced |
+| `POST /api/engine/delegate/{id}/cancel` | enforced | n/a | n/a | n/a | n/a | enforced（事件 actor） | enforced | missing（安全动作不强制 gate） | enforced |
+| `POST /api/engine/delegate-dag/{id}/approve` | enforced | partial（执行期全链判定） | enforced（整链 CAS） | enforced | enforced | enforced | enforced | enforced | enforced |
+| `GET /api/engine/delegations*`、`GET /api/engine/delegate-dags/*` | enforced（治理动作 RBAC 的 read actions） | n/a | n/a | n/a | n/a | n/a | read-only | tenant filter on ledger rows（enforced） | n/a |
+| `POST /api/dag/execute`（旧 DAG） | enforced（`require_admin`） | partial：新增可选顶层 `scopes` + `workdir`，提供时逐 agent 节点做 AgentCard 子集校验并走只读影子；**省略时记录 `legacy_unscoped` 仍不限制** | missing（旧 DAG 无委托审批） | enforced（Dispatcher） | enforced | recorded（run_events） | enforced（所有 HTTP 写 → EnterpriseAuditLogger 哈希链） | enforced（`execution_block_reason`） | enforced（`^/api/dag/(execute\|auto-split)$` → `api_calls`） |
+| `POST /api/bridge/call` | enforced（`require_admin`） | partial：新增可选 `scopes`，提供时做 AgentCard 子集校验 + 只读影子；**省略时记录 `legacy_unscoped` 仍不限制** | missing | enforced（第一批已改走 Dispatcher） | enforced（Dispatcher） | recorded（run_events） | enforced（HTTP 写进企业哈希链） | enforced（`execution_block_reason` + `tenant_context`） | enforced（`^/api/bridge/call$` → `api_calls`） |
+
+## 说明与测试对照
+
+- **scopes 只读影子**：`py/tests/test_scope_enforcement.py`。只有 `read` 时要求
+  adapter 的 `read_enforcement=readonly_workdir_shadow` 声明（未声明 403），并走
+  只读影子 workdir（显式 workdir 复制；无 workdir 用空临时目录；不存在 409）。
+  只保护原 workdir 不被写；绝对路径、网络、凭据、命令都不是沙箱边界。含其他 scope
+  时仍只做准入，并写 `run.policy(gate=scope, decision=admission_only*)`。
+  可选 `read_enforcement=os_sandbox_unshare`（Linux）：`py/tests/test_scope_sandbox.py`
+  证明 user/mount/net/pid namespace 下 workspace 与根文件系统只读、/tmp 为 tmpfs、
+  无外网；缺 `unshare`/非 Linux 时 fail-closed。**当前六个 adapter 仍默认 shadow**，
+  尚未逐个真实 CLI dogfood（本机 WSL 的 Windows CLI 在 Linux namespace 下
+  interop 失败，所以未切换默认）。`sandbox_unavailable_reason`/`wrap_cli_command`
+  现在对 WSL `/mnt/<drive>/`/`.exe` interop CLI 提前 fail-closed 并提示用原生 Linux
+  安装或 shadow；不会静默降级。原生 Linux CLI 的真实任务验收仍未完成
+  （2026-12-21 仅验证临时安装的原生 opencode 2.6.6 能在 sealed_scope 下
+  `--version` 启动；无外网/空 HOME 凭据使完整模型任务未通过，见
+  `docs/audits/os-sandbox-2026-12-21.md`）。
+- **治理动作 RBAC**：`py/tests/test_governance_rbac.py`。`GovernanceAction` 见
+  `docs/governance-action-rbac.md`；viewer/operator 首次获得有界的读/提交/取消，
+  approve/reject 仍要 admin/superadmin；`/api/engine/run*` 仍 `require_admin`。
+  另加对象级所有权：operator 只能取消自己 `requested_by` 的委托（admin/superadmin
+  例外）；提交人不能 approve/reject 自己的委托或整条 DAG（actor 非空时生效）。
+- **预算**：`py/tests/test_budget_gate.py`；默认 starter caps `budget_daily_call_limit=500`、
+  `budget_daily_wall_seconds=14400`（可用 env / settings 改，0 关闭该维度）。USD 限额
+  仍默认 0（不设 USD 上限）；一旦设 USD 限额，未登记价格的模型默认拒绝
+  （`budget_unpriced_policy=deny`），可设 `allow`；预算检查自身异常默认放行并记
+  `bypass_error`，`budget_fail_closed=true` 时拒绝。`cost_entries.latency_ms` 现在从
+  dispatch duration 写入，`BudgetStatus.daily_calls/daily_wall_seconds` 可读。
+  `BudgetStatus` 另暴露 `daily_calls_priced` / `daily_calls_unpriced` /
+  `daily_call_limit` / `daily_wall_limit_seconds` / `unpriced_call_cost_usd`；成本页
+  显示今日 call/wall 用量，并在今日有未计价调用时提示 USD 合计不含其真实花费。
+  **15 个 adapter 的 model 仍未登记单价**，所以 USD 预算的真实成本基础仍不完整。
+- **旧入口**：`py/tests/test_legacy_entry_governance.py`。`/api/dag/execute` 与
+  `/api/bridge/call` 新增可选 `scopes`（旧 DAG 另可选 `workdir`）；提供时做
+  AgentCard 子集校验，read-only 走同一影子执行；不提供时写
+  `run.policy(gate=scope, decision=legacy_unscoped)` 并保持兼容。bridge 现在
+  也过 tenant lifecycle 与 `tenant_context`。两者修改类配额 pattern 已加入；
+  旧 DAG 仍无审批机制。
+- **租户**：`py/tests/test_tenant_governance_hardening.py`、`test_dag_tenant_attribution.py`。
+  企业 `TENANT_ISOLATION` 开启时空 tenant / 空登记表 fail-closed；只覆盖
+  `/api/engine` 的提交/批准与旧 DAG 的既有 gate，**不是所有端点**。
+  TenantManager 30s TTL 从 PG 重载（`MAOP_TENANT_RELOAD_TTL_S`）；**无 PG 时**在
+  MAOP 侧自动挂 SQLite write-through fallback（`tenant_registry` 表，见
+  `test_tenant_sqlite_fallback.py`），新 worker/重启后恢复租户状态，TTL 可见其它
+  worker 的写入。SQLite fallback 不做跨进程读改写锁，仍可能并发竞态。
+- **配额**：`py/tests/test_tenant_governance_hardening.py`。企业 QuotaMiddleware 的
+  `path_patterns` 增加 `^/api/engine/` → `api_calls`；只在企业开关开启且中间件
+  初始化成功时强制，**不是新独立 quota 资源**。
+- **审批恢复**：`py/tests/test_delegation_stale.py`；启动对账处理 `dispatched` 及
+  `status=compiled AND approval_state in (approved, not_required)`；周期清扫同型。
+  仍不能判断多 worker 下“已批准未 dispatched”的旧行究竟有无执行上下文，所以
+  启动对账只在单 worker 时运行，多 worker 依赖 timeout+grace 清扫。
+- **防篡改链**：`py/tests/test_governance_audit_bridge.py`。治理事件镜像到
+  `EnterpriseAuditLogger`（category=delegation，action=agent_execute，metadata 带 event_kind）。
+  所有 HTTP POST/PUT/PATCH/DELETE 请求也镜像为
+  `AuditAction.API_CALL`（category=http_write，metadata 有 method/path/status/latency/roles，
+  不含 request body/query）；helper 在 `maop/core/security/audit_chain.py`。
+  MAOS 5.2.4 的 `EnterpriseAuditLogger.log` 直接把 Enum 传进 `str()` 摘要导致
+  `verify_chain` 失败；MAOP 在 store 边界做了运行时枚举值归一化 shim（不改
+  integrity-signed 的 MAOS 文件）。这是兼容补丁，MAOS 上游修好后应移除。
+- **HTTP 访问审计**：`test_audit_middleware_wiring.py` 证明生产
+  `setup_security_middleware` 明确 `add_middleware(AuditMiddleware, enabled=True)`；
+  所有请求写 `maop.audit` 结构化日志（含身份/角色/租户/状态/延迟）；HTTP 写请求另进
+  上面的 hash chain。**内部非 HTTP DB 写**不在链内。
+- **仍缺**：所有端点的 tenant isolation、云厂商价格/未计价覆盖、旧 DAG/bridge
+  **省略 scopes 的兼容路径仍不限制**、旧 DAG 无审批、非 HTTP 内部写操作的 hash chain、
+  OS 沙箱的默认启用与真实 CLI dogfood、SQLite fallback 的并发写锁、更细粒度
+  DAG 对象可见性。
+  不要把矩阵外的格子当成有保证。

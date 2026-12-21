@@ -19,7 +19,49 @@
  *              管理(企业 6) / 系统与文档(3)
  *
  * 旧结构（2026-09-01 五组任务流）与旧路由 301 重定向全部保留，深链不断。
+ *
+ * ── 2026-12-21 治理聚焦 profile ─────────────────────────────────
+ * `filterNavByEdition(..., profile='governance')` 只保留治理主链所在分组；
+ * 旧折叠组（能力扩展/记忆检索/运维扩展/其他/系统扩展）不再进入侧栏，路由与
+ * 页面仍在，深链不断。`VITE_MAOP_NAV_PROFILE=full` 可在构建期恢复全量导航。
  */
+
+export const GOVERNANCE_NAV_SECTIONS = new Set([
+  'nav.group.home',
+  'nav.group.run',
+  'nav.group.governance',
+  'nav.group.capability',
+  'nav.group.operate',
+  'nav.group.admin',
+  'nav.group.system',
+]);
+
+/**
+ * 2026-12-21 产品面冻结（可逆）：默认 governance 档位下，旧记忆检索页、
+ * 技能市场、自演化页的深链也回到首页并提示，不再只靠隐藏侧栏。
+ * 组件、路由定义与持久数据保留；后端 API 默认 410（见 ADR-032）。
+ * `VITE_MAOP_NAV_PROFILE=full` 恢复全量导航与页面路由，同时设置
+ * `MAOP_LEGACY_SURFACES_ENABLED=1` 才恢复 API。
+ */
+export const FROZEN_SURFACE_PATHS = [
+  '/memory',
+  '/search',
+  '/vector',
+  '/knowledge-graph',
+  '/capability/market',
+  '/skill-market',
+  '/capability/evolve',
+  '/evolve',
+  '/evolution-history',
+];
+
+export function isFrozenSurfacePath(path, profile = 'governance') {
+  if (profile === 'full') return false;
+  const normalized = String(path || '').replace(/\/+$/, '') || '/';
+  return FROZEN_SURFACE_PATHS.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  );
+}
 
 export const nav = [
   // ── 首页 ─────────────────────────────────────────────────────
@@ -120,11 +162,21 @@ export const nav = [
  * @param {Array<object>} navList
  * @param {string} edition
  * @param {{[name: string]: (boolean|null|undefined)}} [capabilities={}] 探针结果
+ * @param {'full'|'governance'} [profile='full'] 导航档位；governance 隐藏旧折叠组
  */
-export function filterNavByEdition(navList, edition, capabilities = {}) {
+export function filterNavByEdition(navList, edition, capabilities = {}, profile = 'full') {
   const keep = (item) => !(item.enterprise && edition !== 'enterprise')
     && !(item.capability && capabilities[item.capability] === false);
-  const filtered = navList.filter(keep);
+  const filtered = [];
+  let sectionAllowed = true;
+  for (const item of navList) {
+    if (item.section) {
+      sectionAllowed = profile !== 'governance' || GOVERNANCE_NAV_SECTIONS.has(item.section);
+      if (sectionAllowed) filtered.push(item);
+    } else if (sectionAllowed && keep(item)) {
+      filtered.push(item);
+    }
+  }
   const result = [];
   for (let i = 0; i < filtered.length; i++) {
     const item = filtered[i];

@@ -102,6 +102,21 @@
             <div class="budget__track"><div class="budget__fill" :class="{ 'is-over': budget.monthly_over_budget }" :style="{ width: monthlyPct + '%' }" /></div>
             <span class="budget__val">{{ money(budget.monthly_spent_usd) }} <span class="muted">/ {{ budget.monthly_limit_usd ? money(budget.monthly_limit_usd) : t('view.cost.noLimit') }}</span></span>
           </div>
+          <div class="budget__row">
+            <span class="budget__label">{{ t('view.cost.dailyCalls') }}</span>
+            <span class="budget__val">{{ budget.daily_calls || 0 }} <span class="muted">/ {{ budget.daily_call_limit || t('view.cost.noLimit') }}</span></span>
+          </div>
+          <div class="budget__row">
+            <span class="budget__label">{{ t('view.cost.dailyWall') }}</span>
+            <span class="budget__val">{{ ((budget.daily_wall_seconds || 0) / 3600).toFixed(2) }}h <span class="muted">/ {{ budget.daily_wall_limit_seconds ? (budget.daily_wall_limit_seconds / 3600).toFixed(2) + 'h' : t('view.cost.noLimit') }}</span></span>
+          </div>
+          <p
+            v-if="budget.daily_calls_unpriced"
+            class="muted"
+            style="margin:var(--sp-2) 0 0; font-size:var(--fs-sm); color:var(--warn);"
+          >
+            {{ t('view.cost.budgetUnpricedHint', { count: budget.daily_calls_unpriced }) }}
+          </p>
         </div>
       </Card>
 
@@ -348,5 +363,4 @@ async function load() {
 
 onMounted(load);
 </script>
-
 

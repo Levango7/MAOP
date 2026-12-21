@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to MAOP (Plan-Execute-Verify) are documented in this file.
 
@@ -38,6 +38,89 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ---
 
 ## [Unreleased]
+
+### 治理层：准入声明语义、RBAC 并集与执行停止（2026-12-20；部分由 12-21 条目更新）
+
+- `scopes` 在 API 字段描述、CLI 帮助、委托页/DAG 表单与文档中明确为**请求权限声明**：
+  当时只在准入时与 AgentCard 做子集校验，不限制外部 CLI 的实际文件/网络/命令权限；
+  新增 `docs/delegation-scope-semantics.md` 说明当前语义与将来强制的验收标准。
+- `AuthMiddleware` 将 RBACManager grants 以 additive union 合并到
+  `request.state.auth_roles`（凭证基础角色 ∪ grants）；撤销 grant 不会收回基础角色，
+  RBAC 页面与 `docs/rbac-effective-roles.md` 明确标注。
+- 手工取消已 dispatched 委托时，本进程内找到执行任务会 `task.cancel()`，由 driver
+  清理进程树；响应与事件带 `cancel_signal`。当时跨 worker 仍只改账本（false）。
+- 委托成本修复：默认 executor 把 `MaopResult.model` 合入 usage；engine step timeout
+  透传给 Dispatcher；driver 在取消/超时中清理子进程树。
+- `delegation_ledger` 增加租户内幂等唯一索引、整条 DAG 原子登记，
+  DAG 先校验全部节点再落账；审批记录请求人/决定人/决定时间，并新增审批与取消事件。
+- 2026-12-21 补：仅 `read` 的委托须 adapter 声明 `read_enforcement=readonly_workdir_shadow`，
+  在一次性只读影子 workdir（显式 workdir 复制；无 workdir 用空临时目录）中执行，
+  `run.policy(gate=scope)` 记录 enforced/admission-only；跨 worker 取消改为执行方
+  轮询账本触达（≤0.25s）；治理生命周期事件镜像进企业审计哈希链；
+  修复审批→dispatch 中间态启动对账；新增调用次数/墙钟维度与 unpriced 默认拒绝策略；
+  `/api/engine/*` 写操作接入企业配额中间件，租户停用/空租户/空登记表企业级拒绝，
+  TenantManager 按 TTL 从 PG 重载。
+- 2026-12-21 二批：`read_enforcement` 增加可选 Linux `os_sandbox_unshare`
+  （user/mount/net/pid namespace，root 与 workdir 只读、/tmp tmpfs、无网络；
+  不支持时 fail-closed）；TenantManager 无 PG 时由 MAOP 侧 SQLite write-through
+  fallback 持久化并 TTL reload；`/api/engine` 委托/审批/查询改为独立
+  `GovernanceAction` RBAC（viewer/operator/admin/superadmin）；生产
+  middleware stack 补装 `AuditMiddleware`（HTTP 访问日志，非哈希链）。
+- 2026-12-21 三批：`BudgetStatus` 暴露每日 priced/unpriced 调用数与 call/wall 上限、
+  未计价兜底单价；成本页显示今日 call/wall 用量及未计价缺口提示。生产
+  AuditMiddleware 将全部 HTTP POST/PUT/PATCH/DELETE 镜像进 EnterpriseAuditLogger
+  哈希链（action=api_call, category=http_write；不含 body/query）。
+- 2026-12-21 四批：旧 `/api/dag/execute` 新增可选 `scopes`/`workdir`，bridge
+  `/api/bridge/call` 新增可选 `scopes`；提供时走 AgentCard 子集校验与 read-only
+  影子，省略时记录 `run.policy(gate=scope, decision=legacy_unscoped)` 并保持兼容。
+  bridge 补 tenant lifecycle gate + tenant_context；旧 DAG 与 bridge 的写调用加入
+  企业配额 path pattern。
+- 2026-12-21 五批：对象级所有权与职责分离。operator 只能取消自己提交的
+  dispatched 委托（admin/superadmin 例外）；委托与 DAG 的决定人不能是提交人
+  （actor 非空时 403）。新增 `governance_ownership.py`，保持 `engine_router.py`
+  在 800 行门禁以内；同步 RBAC 文档、矩阵与测试。
+- 2026-12-21 六批：`scope_sandbox.sandbox_unavailable_reason(cli)` 增加 WSL
+  Windows-interop（`/mnt/<drive>/`、`.exe/.cmd/.bat`）预检，`wrap_cli_command`
+  提前 fail-closed 而不静默降级；原生 Linux CLI 仍可走可选 OS 沙箱。实测现有
+  kilo 包装器在 Linux namespace 下报 UtilConnectUnix/node.exe Invalid argument，
+  六个 adapter 默认继续 shadow；补充测试与文档说明。
+- 2026-12-21 七批：新增 `py/scripts/governance_drill.py` 一条命令确定性验收
+  7 个治理场景（completed/rejected/self_approval_denied/tenant_blocked/
+  manual_cancel/crash_recovery/budget_denied），输出 JSON 与合成 ledger DB
+  SHA-256；`test_governance_drill.py` 回归。文档明确这是 in-process stub 验收，
+  **不是**真实外部 CLI dogfood，也不声称产品面已收敛。
+- 2026-12-21 八批：治理 v1 导航 profile。`filterNavByEdition` 增加 `profile`，
+  `App.vue` 默认 `governance`（只保留治理主线及企业管理工作组）；旧折叠组隐藏但
+  路由/深链/API 不删除。`VITE_MAOP_NAV_PROFILE=full` 可恢复全量导航；新增
+  `.env.example`、导航档位测试与 `docs/governance-v1-product-profile.md`。
+- 2026-12-21 九批：新增 `scripts/governance_real_dogfood.py` 真实 adapter
+  dogfood runner（只替代 HTTP 监听层，不用 CLI/Dispatcher stub）。首次真实样本：
+  `opencode` / scopes=["read"] / HTTP 200 / ledger completed / 14s /
+  artifact `e12bc0fe65ffb6d2`，捕获输出 `MAOP-REAL-TOKEN-20261221`；usage 缺失
+  仍为未计价。独立 ledger 16,384 bytes，SHA-256 `74441b9a…003568`；文档明确
+  只是 1 笔 completed 样本，不是多场景真实通过。
+- 2026-12-21 十批：OS 沙箱原生 CLI 启动探测。临时安装 native Linux
+  `@opencode/cli-linux-x64@2.6.6`，经真实 `_run_cli` + `sealed_scope` 执行
+  `--version` → exit 0（`opencode v2.6.6`）。完整模型任务仍无法在无外网/空 HOME
+  凭据的沙箱中验收，6 个配置 adapter 保持 shadow；不将启动探测冒称端到端通过。
+- 2026-12-21 十一批：新增 `scripts/governance_real_branches.py` 真实路由/ledger
+  非 CLI 分支证据：rejected、self_approval_denied、manual_cancel、crash_recovery、
+  tenant_blocked（真实 API + execution_block_reason，内存 registry fixture）、
+  budget_denied（真实 CostTracker SQLite seed + 真实 Dispatcher 预算门，driver
+  被替换）；6/6 passed，独立 ledger SHA-256 `eec74e63…d4841e`，cost DB SHA-256
+  `e3ba0653…b970aa`，新增回归测试。
+- 2026-12-21 十二批：治理聚焦面可逆冻结（ADR-032）。默认 governance 档位下，
+  `/memory*`、`/search`、`/vector`、`/knowledge-graph`、`/capability/market`、
+  `/skill-market`、`/capability/evolve`、`/evolve`、`/evolution-history` 深链经
+  路由守卫回到首页并显示 `legacy_surface_frozen` 提示；`VITE_MAOP_NAV_PROFILE=full`
+  同时恢复侧栏与这些页面。组件、后端 API、数据保留，Chat 仍在 `/run`。OS 沙箱
+  维持严格离线 opt-in，不向 unshare 注入网络/凭据；未来联网验收走容器后端。
+- 2026-12-21 十三批：旧 surface API 默认 410 下线（用户确认“先下线”）。新增
+  `maop/dashboard/_legacy_surfaces.py` app 级依赖：memory/neural、evolution/evolve、
+  vector/graph、knowledge、chat memory、mcp marketplace tools 及 agent-scope
+  memory/evolve/upgrade 在 `/api` 与 `/api/v1` 全部方法返回 410；回滚需后端
+  `MAOP_LEGACY_SURFACES_ENABLED=1` + 前端 `VITE_MAOP_NAV_PROFILE=full`。路由、组件
+  与数据保留；新增 `test_legacy_surface_retirement.py`，既有 legacy 套件测试通过。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

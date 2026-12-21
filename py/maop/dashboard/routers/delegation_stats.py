@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import Request
 from pydantic import BaseModel, Field
 
-from maop.core.security.middleware import require_admin
+from maop.core.security.governance_rbac import GovernanceAction, require_governance_action
 from maop.dashboard.error_handler import handle_api_errors
 from maop.dashboard.services.delegation_store import (
     get_delegation_ledger,
@@ -41,7 +41,7 @@ class DelegationStatsResponse(BaseModel):
 @handle_api_errors("Delegation stats")
 async def api_delegation_stats(request: Request) -> dict[str, Any]:
     """治理记分牌：委托总数 / 按状态 / 待审批（租户过滤与列表同口径）。"""
-    require_admin(request)
+    require_governance_action(request, GovernanceAction.DELEGATION_STATS_READ)
     return get_delegation_ledger().stats(request_tenant_id(request))
 
 

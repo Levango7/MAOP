@@ -25,6 +25,7 @@ from maop.core.security.middleware import require_admin
 from maop.core.tenant.context import tenant_id_from_request
 from maop.dashboard.error_handler import handle_api_errors
 from maop.dashboard.services import execution_service, tenant_service
+from maop.dashboard.services.delegation_governance import validate_agent_scopes
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,11 @@ class ExecuteDagRequest(BaseModel):
 
     nodes: list[dict[str, Any]] = Field(default_factory=list, description="DAG 节点列表")
     edges: list[dict[str, Any]] = Field(default_factory=list, description="DAG 边列表 (source→target)")
+    scopes: list[str] | None = Field(
+        default=None,
+        description="可选请求权限声明；提供时对每个 agent/tool 节点做 AgentCard 子集校验并按 read-only 规则执行",
+    )
+    workdir: str = Field(default="", max_length=4096, description="可选工作目录（read-only 影子使用）")
 
 
 # ── 端点 ─────────────────────────────────────────────────────────
@@ -106,11 +112,23 @@ async def execute_dag(
     block_reason = tenant_service.execution_block_reason(tenant_id)
     if block_reason:
         raise HTTPException(status_code=403, detail=block_reason)
+    if body.scopes is not None:
+        if not body.scopes:
+            raise HTTPException(status_code=400, detail="scopes must be non-empty when provided")
+        for node in body.nodes:
+            cfg = node.get("config") or {}
+            agent = cfg.get("agent") or cfg.get("tool") or ""
+            if agent:
+                validate_agent_scopes(
+                    str(agent), list(body.scopes), str(cfg.get("subagent") or ""),
+                )
     try:
         result = await execution_service.execute_dag(
             nodes=body.nodes,
             edges=body.edges,
             tenant_id=tenant_id,
+            scopes=body.scopes,
+            workdir=body.workdir,
         )
         return {"status": "ok", **result}
     except ValueError as exc:

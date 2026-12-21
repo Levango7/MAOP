@@ -197,6 +197,19 @@ describe('Overview.vue', () => {
     wrapper.unmount();
   });
 
+  it('shows the frozen-surface notice when query.notice=legacy_surface_frozen', async () => {
+    mockFetch(defaultRoutes());
+    const router = makeTestRouter();
+    await router.push({ path: '/home', query: { notice: 'legacy_surface_frozen' } });
+    const wrapper = mount(Overview, makeMountOptions(router));
+    await flushPromises();
+    await flushPromises();
+    expect(wrapper.find('.ov-notice').exists()).toBe(true);
+    expect(wrapper.find('.ov-notice').text()).toContain('governance-focused profile');
+    expect(router.currentRoute.value.query.notice).toBeUndefined();
+    wrapper.unmount();
+  });
+
   it('shows the notice when the query arrives after mount (SPA re-block)', async () => {
     // 已在 /home 再被拦：组件不重建，必须靠 watch route.query 显示提示并清 query
     mockFetch(defaultRoutes());

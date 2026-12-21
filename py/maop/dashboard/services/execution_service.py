@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import uuid
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -89,14 +90,25 @@ async def _default_step_executor(step, context, workdir, trace_id):
             task=step.task,
             workdir=str(workdir) if workdir else "",
             trace_id=trace_id or "",
+            # Engine 的外层 wait_for 只是最后防线；必须让 Dispatcher 也按
+            # 同一个 step.timeout 计时并在内部 kill 子进程，避免外层取消
+            # 留下仍在运行的 CLI。
+            timeout_seconds=getattr(step, "timeout", None),
         )
+        # 成本换算需要 model：MaopResult.usage 只有 token 计数，model 在
+        # MaopResult.model 上。把两者合成 usage 快照，否则 StepResult 的
+        # usage 会缺 model，委托详情/DAG 节点 cost_usd 恒为 null。
+        usage = getattr(dr.result, "usage", None)
+        model = getattr(dr.result, "model", "") or ""
+        if isinstance(usage, dict) and usage and model and not usage.get("model"):
+            usage = {**usage, "model": model}
         return SimpleNamespace(
             output=dr.result.stdout,
             exit_code=dr.result.exit_code,
             error=dr.result.error or ("" if dr.result.ok else dr.result.stderr),
             # 单步 usage 快照（CLI 的 [USAGE] 协议行/原生 usage 出口）→ Engine
             # 的 StepResult.usage → DAG 节点账本的 usage_json（逐节点成本）。
-            usage=getattr(dr.result, "usage", None),
+            usage=usage,
         )
     except Exception as exc:
         logger.warning("[dag/execute] step executor error: %s", exc)
@@ -110,7 +122,7 @@ async def _default_step_executor(step, context, workdir, trace_id):
 
 async def execute_dag(
     *, nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
-    tenant_id: str = "",
+    tenant_id: str = "", scopes: list[str] | None = None, workdir: str = "",
 ) -> dict[str, Any]:
     """执行前端工作流编辑器导出的 DAG，返回 trace_id + 步骤结果.
 
@@ -175,10 +187,27 @@ async def execute_dag(
             )
         )
 
+    from maop.core.run_events import record_run_event
     from maop.core.tenant.context import tenant_context
 
+    run_trace = uuid.uuid4().hex
     with tenant_context(tenant_id):
-        result = await Engine(step_executor=_default_step_executor).run(steps)
+        if scopes is not None:
+            from maop.dashboard.services.scope_enforcement import run_with_scope_enforcement
+
+            result = await run_with_scope_enforcement(
+                Engine(step_executor=_default_step_executor), steps, workdir,
+                [list(scopes) for _ in steps], run_trace, tenant_id,
+            )
+        else:
+            record_run_event(
+                run_trace, "run.policy", status="legacy_unscoped",
+                payload={"gate": "scope", "decision": "legacy_unscoped",
+                         "route": "/api/dag/execute"},
+            )
+            result = await Engine(step_executor=_default_step_executor).run(
+                steps, workdir=workdir, trace_id=run_trace
+            )
     return {
         "run_id": result.trace_id,
         "success": result.success,
