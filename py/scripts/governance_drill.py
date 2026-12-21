@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gc
 import hashlib
 import json
 import os
@@ -153,7 +154,9 @@ def run_drill(output_dir: Path) -> dict[str, Any]:
     """Run the drill in a fresh temporary data dir and write evidence artifacts."""
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="maop-governance-drill-") as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix="maop-governance-drill-", ignore_cleanup_errors=True
+    ) as tmp:
         os.environ["MAOP_ENV"] = "test"
         os.environ["MAOP_DATA_DIR"] = tmp
         from fastapi.testclient import TestClient
@@ -363,6 +366,12 @@ def run_drill(output_dir: Path) -> dict[str, Any]:
         report_path.write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
+        # Windows keeps SQLite handles locked until pooled connections close;
+        # close them before TemporaryDirectory teardown (with ignore fallback).
+        client.close()
+        from maop.core.backends.db_utils import close_all_pools
+        close_all_pools()
+        gc.collect()
         return report
 
 

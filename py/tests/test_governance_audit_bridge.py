@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pytest
 
+pytest.importorskip("maop.enterprise.audit", reason="enterprise audit store required")
+
 from maop.config.edition import Edition, reset_edition, set_edition
 from maop.core.agent.delegation.spec import DelegationSpec
 from maop.dashboard.services.delegation_governance import emit_delegation_event

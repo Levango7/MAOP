@@ -164,6 +164,7 @@ def test_bridge_rejects_unauthorized_scope_and_shadows_read(tmp_path) -> None:
 
 
 def test_legacy_endpoints_are_covered_by_quota_patterns() -> None:
+    pytest.importorskip("maop.enterprise.quota_middleware", reason="enterprise quota middleware required")
     from maop.dashboard._middleware_stack import _quota_path_patterns
 
     patterns = [(re.compile(p), r) for p, r in _quota_path_patterns()]

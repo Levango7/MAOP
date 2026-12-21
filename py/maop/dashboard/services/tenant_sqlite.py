@@ -20,6 +20,8 @@ import threading
 from pathlib import Path
 from typing import Any
 
+from maop.core.backends.db_utils import sqlite_connect
+
 logger = logging.getLogger(__name__)
 
 _DB_LOCK = threading.RLock()
@@ -37,13 +39,8 @@ class TenantSqliteStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._init_schema()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(str(self.path), timeout=10.0)
-        conn.row_factory = sqlite3.Row
-        return conn
-
     def _init_schema(self) -> None:
-        with _DB_LOCK, self._connect() as conn:
+        with _DB_LOCK, sqlite_connect(self.path, timeout=10.0) as conn:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS tenant_registry ("
                 "tenant_id TEXT PRIMARY KEY, payload TEXT NOT NULL, "
@@ -60,7 +57,7 @@ class TenantSqliteStore:
         else:
             usage_payload = usage.model_dump(mode="json")
         tid = str(tenant["tenant_id"])
-        with _DB_LOCK, self._connect() as conn:
+        with _DB_LOCK, sqlite_connect(self.path, timeout=10.0) as conn:
             conn.execute(
                 "INSERT INTO tenant_registry (tenant_id, payload, usage, updated) "
                 "VALUES (?, ?, ?, julianday('now')) "
@@ -70,11 +67,11 @@ class TenantSqliteStore:
             )
 
     def delete_tenant(self, tenant_id: str) -> None:
-        with _DB_LOCK, self._connect() as conn:
+        with _DB_LOCK, sqlite_connect(self.path, timeout=10.0) as conn:
             conn.execute("DELETE FROM tenant_registry WHERE tenant_id = ?", (tenant_id,))
 
     def load_rows(self) -> list[tuple[dict[str, Any], dict[str, Any]]]:
-        with _DB_LOCK, self._connect() as conn:
+        with _DB_LOCK, sqlite_connect(self.path, timeout=10.0) as conn:
             rows = conn.execute(
                 "SELECT tenant_id, payload, usage FROM tenant_registry ORDER BY tenant_id"
             ).fetchall()

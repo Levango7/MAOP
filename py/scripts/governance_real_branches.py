@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import gc
 import hashlib
 import json
 import os
@@ -78,7 +79,9 @@ def _row_summary(row: dict[str, Any] | None) -> dict[str, Any]:
 def run_branches(output_dir: Path) -> dict[str, Any]:
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="maop-real-branches-") as tmp:
+    with tempfile.TemporaryDirectory(
+        prefix="maop-real-branches-", ignore_cleanup_errors=True
+    ) as tmp:
         os.environ["MAOP_ENV"] = "test"
         os.environ["MAOP_DATA_DIR"] = tmp
         from fastapi.testclient import TestClient
@@ -327,6 +330,12 @@ def run_branches(output_dir: Path) -> dict[str, Any]:
         (output_dir / "real-branches.json").write_text(
             json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
         )
+        # Windows keeps SQLite handles locked until pooled connections close;
+        # close them before TemporaryDirectory teardown (with ignore fallback).
+        client.close()
+        from maop.core.backends.db_utils import close_all_pools
+        close_all_pools()
+        gc.collect()
         return report
 
 

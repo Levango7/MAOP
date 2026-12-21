@@ -39,7 +39,24 @@ except OSError: print('NET_ERR')
 """
 
 
-@pytest.mark.skipif(not sandbox_available(), reason="Linux unshare sandbox unavailable")
+def _user_namespaces_available() -> bool:
+    """Probe the actual userns capability; GitHub runners may block it even with unshare."""
+    if not sandbox_available():
+        return False
+    try:
+        probe = subprocess.run(
+            ["unshare", "--user", "--map-root-user", "true"],
+            capture_output=True, text=True, timeout=10, check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return probe.returncode == 0
+
+
+@pytest.mark.skipif(
+    not _user_namespaces_available(),
+    reason="Linux unprivileged user namespaces unavailable in this runner",
+)
 def test_os_sandbox_blocks_workspace_root_and_network_writes(tmp_path: Path) -> None:
     workdir = tmp_path / "work"
     workdir.mkdir()
@@ -62,7 +79,10 @@ def test_os_sandbox_blocks_workspace_root_and_network_writes(tmp_path: Path) -> 
             pytest.fail("sandbox allowed a root filesystem write")
 
 
-@pytest.mark.skipif(not sandbox_available(), reason="Linux unshare sandbox unavailable")
+@pytest.mark.skipif(
+    not _user_namespaces_available(),
+    reason="Linux unprivileged user namespaces unavailable in this runner",
+)
 @pytest.mark.asyncio
 async def test_cli_driver_uses_sealed_scope(tmp_path: Path) -> None:
     from maop.delegate.drivers import _run_cli
@@ -127,6 +147,10 @@ async def test_scope_runner_enters_os_sandbox_for_os_profile(
     assert (workdir / "a.txt").read_text(encoding="utf-8") == "x"
 
 
+@pytest.mark.skipif(
+    not sandbox_available(),
+    reason="Linux unshare binary required for WSL interop check",
+)
 def test_wsl_windows_interop_cli_is_rejected_early(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
