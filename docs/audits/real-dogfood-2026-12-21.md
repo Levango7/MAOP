@@ -1,10 +1,12 @@
 # 真实 opencode dogfood 样本：2026-12-21
 
 > **样本范围有限**：这是 1 笔真实通过治理路由执行的 `opencode` 只读委托，不是
-> 完整多场景 dogfood。同日另有真实路由/ledger 的 rejected、self_approval_denied、
-> manual_cancel、crash_recovery 四分支（见
-> [real-branches-2026-12-21.md](./real-branches-2026-12-21.md)）；预算拒绝、租户
-> 停用仍由 [governance-drill.md](./governance-drill.md) 的确定性离线 drill 覆盖。
+> 完整多场景 dogfood。同日另有 6 个真实路由/状态机非 CLI 分支（rejected、
+> self_approval_denied、manual_cancel、crash_recovery、tenant_blocked、
+> budget_denied，见 [real-branches-2026-12-21.md](./real-branches-2026-12-21.md)）；
+> 其中 tenant registry 是内存 fixture、budget 使用真实 CostTracker SQLite + seed
+> cost + Dispatcher 门。该 6 分支不改变本样本仍是 1 笔真实外部 CLI completed 的
+> 事实；[governance-drill.md](./governance-drill.md) 仍是全套 7 场景的离线验收。
 
 ## 执行方式
 
@@ -69,8 +71,9 @@ PYTHONPATH=. python3 scripts/governance_real_dogfood.py \
 
 - 能证明：治理路由 + 只读影子 + 真实外部 CLI 在当前环境完成过一次真实只读任务，
   产物与输入 token 一致；ledger 进入 `completed`，并记录 actor 与产物 id。
-- 本样本本身不能证明审批拒绝、预算拒绝、租户停用、取消、崩溃对账；其中四个
-  非 CLI 分支另有真实路由/ledger 证据（见上），预算拒绝/租户停用仍只有确定性
-  drill。多租户/配额、真实 USD 成本（usage 缺失，未计价）同样未被本样本覆盖。
+- 本样本本身不能证明审批拒绝、预算拒绝、租户停用、取消、崩溃对账；这 6 个
+  非 CLI 分支由 `real-branches-2026-12-21.md` 的独立脚本覆盖（tenant 为内存
+  fixture，budget 为真实 CostTracker SQLite + seed cost）。多租户/配额、真实
+  USD 成本（usage 缺失，未计价）同样未被本样本覆盖。
 - 本次未计入旧 scorecard 的 12 笔累计（独立 ledger、独立运行日期）；详细滚动
   快照见 [dogfood-scorecard.md](./dogfood-scorecard.md)。

@@ -1,14 +1,12 @@
-# 真实治理分支：拒绝 / 职责分离 / 取消 / 崩溃恢复（2026-12-21）
+# 真实治理分支：拒绝 / 职责分离 / 取消 / 崩溃恢复 / 租户 / 预算（2026-12-21）
 
-> 这是真实 FastAPI 路由 + RBAC 状态 + `DelegationLedger` 状态机上的 **4 个非 CLI
-> 分支**；不执行外部 CLI。真实 CLI completed 样本另见
-> [real-dogfood-2026-12-21.md](./real-dogfood-2026-12-21.md)。预算拒绝和租户停用
-> 仍只由确定性 drill 覆盖，不冒充真实流量。
+> 真实 FastAPI 路由 + RBAC 状态 + `DelegationLedger`/`CostTracker` SQLite 上记录的
+> **6 个非外部 CLI 分支**。真实 CLI completed 样本另见
+> [real-dogfood-2026-12-21.md](./real-dogfood-2026-12-21.md)。租户注册表使用内存
+> fixture 驱动真实 `execution_block_reason`；预算用真实 `CostTracker` 的 cost_entries
+> + 真实 `Dispatcher` 预算门（driver 被替换为必不执行的探针）。
 
 ## 运行
-
-`py/scripts/governance_real_branches.py` 建立临时数据目录、独立 SQLite ledger 和
-带角色/actor 请求头的 TestClient，无 CLI/Dispatcher stub：
 
 ```bash
 cd py
@@ -16,31 +14,34 @@ PYTHONPATH=. python3 scripts/governance_real_branches.py \
   --output-dir ../dogfood-evidence/2026-12-21-real-branches
 ```
 
-报告 `git_commit=b90795bc9529897cf973f8846313dab36299dfde`；4/4 passed。
+报告 `git_commit=4346ae1751a0f8ca2cc2505dc197271190960966`；6/6 passed。
 
 ## 观测
 
-| 分支 | HTTP | 证据 |
+| 分支 | 结果 | 证据 |
 |---|---|---|
-| `rejected` | 200 | 提交 alice（scopes=[]）→ admin bob 拒绝：`approval_state=rejected`、`status=canceled`、`decided_by=bob` |
-| `self_approval_denied` | 403 | 提交人 alice 用 admin 身份自批 → 被 “separation of duties” 拒绝，行仍 `pending` |
-| `manual_cancel` | 200 | 已 dispatched 行经真实 cancel 路由被 admin bob 取消：`status=canceled`、`cancel_signal=false` |
-| `crash_recovery` | n/a | 遗留 dispatched + idempotency_key 经 `reconcile_dispatched_on_startup` → 1 行 `failed`、key 清空 |
+| `rejected` | HTTP 200 | alice 提交 scopes=[] → admin bob 拒绝：`approval_state=rejected`、`status=canceled`、`decided_by=bob` |
+| `self_approval_denied` | HTTP 403 | alice 以 admin 身份自批 → “separation of duties”；行仍 `pending` |
+| `manual_cancel` | HTTP 200 | dispatched 行经真实 cancel 路由由 admin bob 取消：`status=canceled` |
+| `crash_recovery` | n/a | dispatched + idempotency_key 经启动对账 → 1 行 `failed`、key 清空 |
+| `tenant_blocked` | HTTP 403 | 真实 API + `tenant_service.execution_block_reason` 读到内存 registry 里的 suspended 租户；ledger 行数 4→4 未写入 |
+| `budget_denied` | exit_code=-6 | CostTracker 真实 SQLite 中 seed $6.00；Dispatcher 读真实 daily limit $5 → “Budget EXCEEDED”；driver 未执行 |
 
-证据（workspace，运行期生成）：
+## 证据（workspace，运行期生成）
+
 `F:\Agent\deepseek harness\workspace\dogfood-evidence\2026-12-21-real-branches\`
 
-- JSON 报告：2,411 bytes，SHA-256
-  `ea747fb2a62d59428d2b73501e2ad41ab540073d5354d01ac47f832e7cfb8d02`
-- 独立 ledger DB：16,384 bytes，SHA-256
-  `4cfe798a1fa3588f153977cc84c7c076060e21d1949f3f2181e3679c21fa332c`
+- JSON 报告：3,199 bytes，SHA-256 `eef6632b01c1fd89c5a84dcfd8497e8724718c554826cb9dff31f63c9c0b6398`
+- 独立 ledger DB：16,384 bytes，SHA-256 `eec74e637c2fc3ee933749539c4ad40d01010a208701dc30d1bc3b0f16d4841e`
+- 预算 cost DB：4,096 bytes，SHA-256 `e3ba06536f7dbba337dee3c1c5f01b43660ce276abb54c5cee2d5defc5b970aa`
 
 ## 真实覆盖合并口径
 
-- 真实路由/CLI completed：1 笔（独立 run，见 real-dogfood 文档）
-- 真实路由/ledger 非 CLI 分支：rejected、self_approval_denied、manual_cancel、
-  crash_recovery（本轮）
-- 仍未真实覆盖：budget_denied、tenant_blocked、多租户/配额；它们仍是
-  `governance_drill.py` 中带替身的确定性验收。
-- `manual_cancel` / `crash_recovery` 的初始 dispatched 行由 ledger seed 构造
-  （不是一次真实执行中断后留下），但 cancel 路由和 reconcile 状态机真实运行。
+- 真实 completed：1 笔真实 opencode 只读（独立 ledger，14s，artifact 与 token 一致）
+- 真实路由/ledger 非 CLI 分支：6 个（本轮）：rejected / self_approval_denied /
+  manual_cancel / crash_recovery / tenant_blocked / budget_denied
+- 边界：`tenant_blocked` 的租户记录来自内存 fixture，不是实际企业租户库；`budget_denied`
+  的预算状态来自真实 CostTracker SQLite 但 cost entry 是 seed 的，driver 被 stub；
+  `manual_cancel` / `crash_recovery` 的初始 dispatched 行由 ledger seed 构造。
+  这些是真实路由/状态机的分支证据，不是多租户/生产并发负载证明。
+- 旧 12 笔真实 scorecard 快照未并入；所有新证据使用独立 ledger/DB。

@@ -35,7 +35,7 @@
 | [治理动作级 RBAC](./governance-action-rbac.md) | 委托 submit/approve/reject/cancel/read、DAG 与 stats 的独立动作枚举和 viewer/operator/admin 映射（2026-12-21） |
 | [治理 drill：可复现离线验收](./audits/governance-drill.md) | 一条命令复核 7 个治理场景；确定性 stub，**不是**外部 CLI 真实 dogfood（2026-12-21） |
 | [真实 dogfood 样本 2026-12-21](./audits/real-dogfood-2026-12-21.md) | 独立 ledger 的 1 笔真实 opencode 只读 completed（14s，artifact 与 token 一致）；不是多场景覆盖 |
-| [真实治理分支 2026-12-21](./audits/real-branches-2026-12-21.md) | 真实路由/ledger 的 rejected、self_approval_denied、manual_cancel、crash_recovery；预算/租户仍未真实覆盖 |
+| [真实治理分支 2026-12-21](./audits/real-branches-2026-12-21.md) | 真实路由/状态机 6 分支，含 tenant（内存 registry fixture）与 budget（真实 CostTracker SQLite + Dispatcher 门）；非生产负载证据 |
 | [OS 沙箱原生 CLI 启动探测 2026-12-21](./audits/os-sandbox-2026-12-21.md) | 原生 Linux opencode 在 sealed_scope 下 `--version` 成功；完整模型任务仍未通过，默认仍 shadow |
 | [治理 v1 导航收敛 profile](./governance-v1-product-profile.md) | 默认 governance 侧栏、可逆 full 档位；只隐藏旧导航，不删除路由/API（2026-12-21） |
 | [RBAC 有效角色](./rbac-effective-roles.md) | 有效角色 = 凭证基础角色 ∪ RBAC grants；撤 grant 不收回基础角色（2026-12-20） |

@@ -36,11 +36,12 @@
   `74441b9ad3ef20dec9a913d208230c9abb49ffa8320e53424376a671af003568`。
 - 只在个人版/单租户/无审批分支；不是多场景真实通过。详见
   [real-dogfood-2026-12-21.md](./real-dogfood-2026-12-21.md)。
-- 同日另有 4 个真实路由/ledger 非 CLI 分支（rejected、self_approval_denied、
-  manual_cancel、crash_recovery），独立 ledger SHA-256
-  `4cfe798a1fa3588f153977cc84c7c076060e21d1949f3f2181e3679c21fa332c`；详见
-  [real-branches-2026-12-21.md](./real-branches-2026-12-21.md)。预算拒绝/租户停用
-  仍为确定性 drill。
+- 同日另有 6 个真实路由/状态机非 CLI 分支（rejected、self_approval_denied、
+  manual_cancel、crash_recovery、tenant_blocked、budget_denied），独立 ledger
+  SHA-256 `eec74e637c2fc3ee933749539c4ad40d01010a208701dc30d1bc3b0f16d4841e`；
+  详见 [real-branches-2026-12-21.md](./real-branches-2026-12-21.md)。tenant 为内存
+  registry fixture；budget 为真实 CostTracker SQLite（seed cost）+ Dispatcher 门，
+  driver 未执行；不是生产负载证据。
 
 ## 第四轮：记分牌生成器首跑 + 3 笔真实委托（2026-12-18）
 
