@@ -25,9 +25,10 @@ def test_real_branch_runner_records_four_branches_and_ledger_hash(tmp_path: Path
     report = json.loads((out / "real-branches.json").read_text(encoding="utf-8"))
     assert report["all_passed"] is True
     assert report["external_cli_executed"] is False
-    assert report["scenario_count"] == 4
+    assert report["scenario_count"] == 6
     assert [s["id"] for s in report["scenarios"]] == [
         "rejected", "self_approval_denied", "manual_cancel", "crash_recovery",
+        "tenant_blocked", "budget_denied",
     ]
     ledger_bytes = (out / report["ledger"]["file"]).read_bytes()
     assert len(ledger_bytes) == report["ledger"]["bytes"]

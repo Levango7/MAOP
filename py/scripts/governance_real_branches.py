@@ -16,6 +16,7 @@ Run:
 from __future__ import annotations
 
 import argparse
+import asyncio
 import hashlib
 import json
 import os
@@ -27,7 +28,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 
@@ -45,7 +46,7 @@ def _app() -> Any:
             if part.strip()
         ]
         request.state.auth_identity = request.headers.get("X-Branch-Actor", "")
-        request.state.tenant_id = ""
+        request.state.tenant_id = request.headers.get("X-Branch-Tenant", "")
         return await call_next(request)
 
     app.include_router(engine_router.router)
@@ -181,9 +182,120 @@ def run_branches(output_dir: Path) -> dict[str, Any]:
                 },
             })
 
+            # 5) real tenant lifecycle gate through the real API and
+            # execution_block_reason; the enterprise registry is an in-memory fixture.
+            from types import SimpleNamespace
+
+            from maop.dashboard.services import tenant_service
+
+            class _SuspendedRegistry:
+                def list_tenants(self) -> list[Any]:
+                    return [SimpleNamespace(tenant_id="suspended-co")]
+
+                def get_tenant(self, tenant_id: str) -> Any:
+                    if tenant_id != "suspended-co":
+                        return None
+                    return SimpleNamespace(
+                        tenant_id="suspended-co",
+                        status=SimpleNamespace(value="suspended"),
+                    )
+
+            before_rows = len(ledger.list_recent(limit=500))
+            with patch.object(tenant_service, "try_get_manager", lambda: _SuspendedRegistry()):
+                resp = client.post(
+                    "/api/engine/delegate",
+                    headers={
+                        "X-Branch-Roles": "operator", "X-Branch-Actor": "alice",
+                        "X-Branch-Tenant": "suspended-co",
+                    },
+                    json={
+                        "delegator": "branch-drill", "delegatee_app": "kilo",
+                        "task": "real branch tenant blocked", "scopes": ["write"],
+                    },
+                )
+            after_rows = len(ledger.list_recent(limit=500))
+            if resp.status_code != 403 or "suspended" not in resp.text or after_rows != before_rows:
+                raise AssertionError(
+                    f"tenant branch failed: {resp.status_code} {resp.text} "
+                    f"rows={before_rows}->{after_rows}"
+                )
+            scenarios.append({
+                "id": "tenant_blocked", "passed": True,
+                "observed": {
+                    "http_status": resp.status_code,
+                    "registry_fixture": True,
+                    "ledger_rows_before": before_rows, "ledger_rows_after": after_rows,
+                    "error": resp.json().get("error", ""),
+                },
+            })
+
+        # 6) real Dispatcher budget gate reading a real over-budget cost_entries row.
+        from maop.config.settings import MAOPSettings
+        from maop.core.cost_tracker import CostTracker
+        from maop.delegate import dispatch_core as dc
+        from maop.delegate.dispatcher import Dispatcher
+        from maop.model.schema import BudgetConfig
+
+        tracker = CostTracker(root_dir=Path(tmp), daily_limit_usd=5.0, monthly_limit_usd=100.0)
+        tracker.record(
+            session_id="branch-budget-seed", agent="seed", model="gpt-4o",
+            prompt_tokens=100, completion_tokens=100, cost_usd=6.0,
+        )
+        budget_agent = MagicMock()
+        for attr, value in {
+            "name": "claude", "cli": "echo", "driver": "cli", "cli_args": "",
+            "capabilities": [], "timeout_s": 10, "model": "claude-3",
+            "wrapper": "", "command": "", "provider": "",
+        }.items():
+            setattr(budget_agent, attr, value)
+        budget_config = MagicMock()
+        budget_config.agents = [budget_agent]
+        budget_config.workflows = []
+        budget_config.budget = BudgetConfig(hard_stop=True)
+
+        async def _never_run_driver(*args: Any, **kwargs: Any) -> Any:
+            raise AssertionError("budget gate allowed a driver call")
+
+        budget_settings = MAOPSettings(
+            budget_daily_limit_usd=5.0, budget_monthly_limit_usd=100.0,
+            budget_unpriced_policy="allow", budget_daily_call_limit=0,
+            budget_daily_wall_seconds=0.0,
+        )
+        with patch("maop.config.settings.get_settings", return_value=budget_settings), \
+             patch.dict(dc._DRIVERS, {"cli": _never_run_driver}):
+            dispatch_result = asyncio.run(Dispatcher(MAOP_config=budget_config).dispatch(
+                agent="claude", task="real branch budget deny", trace_id=uuid4().hex,
+            ))
+        if dispatch_result.result.exit_code != -6 or "Budget EXCEEDED" not in (dispatch_result.result.error or ""):
+            raise AssertionError(
+                f"budget branch failed: {dispatch_result.result.exit_code} "
+                f"{dispatch_result.result.error}"
+            )
+        scenarios.append({
+            "id": "budget_denied", "passed": True,
+            "observed": {
+                "exit_code": dispatch_result.result.exit_code,
+                "error": dispatch_result.result.error,
+                "seeded_cost_usd": 6.0, "daily_limit_usd": 5.0,
+                "tracker_db_sha256": hashlib.sha256(
+                    Path(tracker.db_path).read_bytes()
+                ).hexdigest(),
+            },
+        })
+
         target_db = output_dir / "real-branches-ledger.db"
         shutil.copyfile(ledger_path, target_db)
         db_bytes = target_db.read_bytes()
+        cost_db = Path(tmp) / "maop.db"
+        cost_db_info: dict[str, Any] = {}
+        if cost_db.exists():
+            target_cost_db = output_dir / "real-branches-cost.db"
+            shutil.copyfile(cost_db, target_cost_db)
+            cost_bytes = target_cost_db.read_bytes()
+            cost_db_info = {
+                "file": target_cost_db.name, "bytes": len(cost_bytes),
+                "sha256": hashlib.sha256(cost_bytes).hexdigest(), "synthetic": False,
+            }
         report: dict[str, Any] = {
             "schema_version": 1,
             "kind": "real_governance_branch_evidence",
@@ -201,10 +313,11 @@ def run_branches(output_dir: Path) -> dict[str, Any]:
                 "file": target_db.name, "bytes": len(db_bytes),
                 "sha256": hashlib.sha256(db_bytes).hexdigest(), "synthetic": False,
             },
+            "cost_db": cost_db_info,
             "not_attested_here": [
                 "completed (separate real opencode sample)",
-                "budget_denied (deterministic drill only)",
-                "tenant_blocked (deterministic drill only; no enterprise tenant registry configured)",
+                "real multi-tenant/quota traffic",
+                "multiple external CLI adapters (only one completed sample in real-dogfood)",
             ],
             "reproduce": (
                 "cd py && PYTHONPATH=. python3 scripts/governance_real_branches.py "
