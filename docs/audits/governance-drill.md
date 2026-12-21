@@ -52,9 +52,11 @@ PYTHONPATH=. python3 scripts/governance_drill.py \
   2026-12-21 另有 **1 笔真实 opencode completed 样本**（独立 ledger，见
   [real-dogfood-2026-12-21.md](./real-dogfood-2026-12-21.md)），它不改变本 drill 的
   合成性质，也不构成多场景真实通过。
-- 真实多场景仍缺：rejected / budget-deny / tenant-blocked / cancel / crash-recovery
-  的真实流量与脱敏证据，以及多租户/配额场景；拿到后仍不能把本节的确定性验收
-  冒充为真实 dogfood。
+- 同日 `governance_real_branches.py` 已记录 rejected / self_approval_denied /
+  manual_cancel / crash_recovery 四个**真实路由/ledger 非 CLI 分支**（见
+  [real-branches-2026-12-21.md](./real-branches-2026-12-21.md)）；预算拒绝、
+  租户停用、多租户/配额仍是本节的确定性验收（预算门真实但状态为注入），不能
+  把它们冒充为真实流量。
 - 产品面已新增治理聚焦导航默认档位（见
   [governance-v1-product-profile.md](../governance-v1-product-profile.md)），但旧
   memory/chat/evolution 等非主链页面/API 的冻结或下线仍未执行，不能从导航隐藏

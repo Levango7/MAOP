@@ -103,6 +103,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@opencode/cli-linux-x64@2.6.6`，经真实 `_run_cli` + `sealed_scope` 执行
   `--version` → exit 0（`opencode v2.6.6`）。完整模型任务仍无法在无外网/空 HOME
   凭据的沙箱中验收，6 个配置 adapter 保持 shadow；不将启动探测冒称端到端通过。
+- 2026-12-21 十一批：新增 `scripts/governance_real_branches.py` 真实路由/ledger
+  非 CLI 分支证据：rejected、self_approval_denied、manual_cancel、crash_recovery；
+  4/4 passed，独立 ledger SHA-256 `4cfe798a…fa332c`，新增回归测试。预算拒绝/
+  租户停用仍只由确定性 drill 覆盖，不冒充真实流量。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

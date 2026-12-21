@@ -1,8 +1,10 @@
 # 真实 opencode dogfood 样本：2026-12-21
 
 > **样本范围有限**：这是 1 笔真实通过治理路由执行的 `opencode` 只读委托，不是
-> 完整多场景 dogfood。拒绝/自批拒绝/租户拦截/取消/崩溃对账/预算拒绝仍由
-> [governance-drill.md](./governance-drill.md) 的确定性离线 drill 覆盖。
+> 完整多场景 dogfood。同日另有真实路由/ledger 的 rejected、self_approval_denied、
+> manual_cancel、crash_recovery 四分支（见
+> [real-branches-2026-12-21.md](./real-branches-2026-12-21.md)）；预算拒绝、租户
+> 停用仍由 [governance-drill.md](./governance-drill.md) 的确定性离线 drill 覆盖。
 
 ## 执行方式
 
@@ -67,7 +69,8 @@ PYTHONPATH=. python3 scripts/governance_real_dogfood.py \
 
 - 能证明：治理路由 + 只读影子 + 真实外部 CLI 在当前环境完成过一次真实只读任务，
   产物与输入 token 一致；ledger 进入 `completed`，并记录 actor 与产物 id。
-- **不能**证明：多场景全部真实通过；审批拒绝、预算拒绝、租户停用、取消、崩溃
-  对账的真实流量；多租户/配额；真实 USD 成本（usage 缺失，未计价）。
+- 本样本本身不能证明审批拒绝、预算拒绝、租户停用、取消、崩溃对账；其中四个
+  非 CLI 分支另有真实路由/ledger 证据（见上），预算拒绝/租户停用仍只有确定性
+  drill。多租户/配额、真实 USD 成本（usage 缺失，未计价）同样未被本样本覆盖。
 - 本次未计入旧 scorecard 的 12 笔累计（独立 ledger、独立运行日期）；详细滚动
   快照见 [dogfood-scorecard.md](./dogfood-scorecard.md)。
