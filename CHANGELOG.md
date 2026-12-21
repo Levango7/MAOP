@@ -109,6 +109,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   budget_denied（真实 CostTracker SQLite seed + 真实 Dispatcher 预算门，driver
   被替换）；6/6 passed，独立 ledger SHA-256 `eec74e63…d4841e`，cost DB SHA-256
   `e3ba0653…b970aa`，新增回归测试。
+- 2026-12-21 十二批：治理聚焦面可逆冻结（ADR-032）。默认 governance 档位下，
+  `/memory*`、`/search`、`/vector`、`/knowledge-graph`、`/capability/market`、
+  `/skill-market`、`/capability/evolve`、`/evolve`、`/evolution-history` 深链经
+  路由守卫回到首页并显示 `legacy_surface_frozen` 提示；`VITE_MAOP_NAV_PROFILE=full`
+  同时恢复侧栏与这些页面。组件、后端 API、数据保留，Chat 仍在 `/run`。OS 沙箱
+  维持严格离线 opt-in，不向 unshare 注入网络/凭据；未来联网验收走容器后端。
 
 ### DAG 逐节点 usage / 成本（2026-12-18）
 

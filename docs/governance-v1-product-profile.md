@@ -1,4 +1,4 @@
-# 治理 v1 导航收敛 profile（2026-12-21）
+# 治理 v1 聚焦 profile 与旧 UI 冻结（2026-12-21）
 
 ## 做了什么
 
@@ -6,8 +6,13 @@ Web 侧栏现在默认使用 **governance** 导航档位（`dashboard-enterprise
 
 - 只显示治理主线：首页、执行、治理、能力、运维、系统，以及企业版的「管理」组；
 - 隐藏旧折叠组：能力扩展、记忆与检索、运维扩展、其他、系统与文档扩展；
-- 治理组的第一个入口仍是 Delegations；所有旧路由、`matchPaths` 重定向和深链保持
-  可用，页面没有删除，后端端点也没有关闭。
+- 治理组的第一个入口仍是 Delegations；
+- 在默认档位下，旧记忆检索页（`/memory` 及子路径、`/search`、`/vector`、
+  `/knowledge-graph`）、技能市场（`/capability/market`、`/skill-market`）和自演化页
+  （`/capability/evolve`、`/evolve`、`/evolution-history`）的**深链也被路由守卫
+  冻结**：回到首页并显示一次性提示。`VITE_MAOP_NAV_PROFILE=full` 同时恢复旧侧栏
+  与这些页面的访问。页面组件、后端 API 与数据均保留，详见
+  [ADR-032](./adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)。
 
 实现：`filterNavByEdition(navList, edition, capabilities, profile='governance')`；
 `App.vue` 读取构建期变量 `VITE_MAOP_NAV_PROFILE`，未设置时默认 `governance`。
@@ -23,14 +28,17 @@ VITE_MAOP_NAV_PROFILE=full npm run build
 
 ## 边界
 
-- 这是**导航收敛**，不是功能删除或 API 下线。旧页面仍可通过 URL 访问；后端
-  memory/chat/evolution/market 等能力没有变更。这也意味着“冻结/下线”仍需单独
-  产品决策与迁移计划，不能把本 profile 当成后端能力已移除。
+- 默认档位是**可逆的 UI 冻结**，不是 API 下线或数据删除：只要设置 full，旧页面
+  路由与侧栏即恢复；后端 memory/chat/evolution/market 等端点没有关闭，Chat 仍
+  嵌入执行页 `/run`。没有使用量证据前不删除组件/数据；真正 API 下线仍需单独的
+  使用证据、迁移说明与确认。
 - `filterNavByEdition` 未传 profile 时保持 `full`，避免直接调用该工具的既有
   测试/调用方行为变化；只有真实 `App.vue` 默认切到 `governance`。
-- 测试：`src/__tests__/nav-narrowing.test.js` 新档位守卫（个人版/企业版分组、
-  Delegations 首位、旧路由仍在 raw nav），`nav-coverage.test.js` 继续保证所有
-  路由在导航单源中有可达记录；生产构建通过。
+- 测试：`src/__tests__/nav-narrowing.test.js` 新档位守卫与冻结路径判定
+  （个人版/企业版分组、Delegations 首位、旧路由仍在 raw nav），
+  `src/__tests__/router.test.js` 验证 governance 深链回首页、full 恢复，
+  `src/__tests__/Overview.test.js` 验证冻结提示；`nav-coverage.test.js` 继续保证
+  所有路由在导航单源中有可达记录；生产构建通过。
 
 ## 为什么是这一步
 
