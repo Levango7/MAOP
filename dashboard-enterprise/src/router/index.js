@@ -215,7 +215,7 @@ function hydrateEditionFromConfig() {
 
 router.beforeEach((to) => {
   // 产品面冻结：默认 governance 档位下旧记忆/市场/演化深链不再渲染，回到首页
-  // 并给出一次性提示；full 档位（VITE_MAOP_NAV_PROFILE=full）恢复全量访问。
+  // 并给出一次性提示；full 档位恢复路由，API 还需 MAOP_LEGACY_SURFACES_ENABLED=1。
   if (isFrozenSurfacePath(to.path, import.meta.env.VITE_MAOP_NAV_PROFILE || 'governance')) {
     return { path: '/home', query: { notice: 'legacy_surface_frozen' } };
   }

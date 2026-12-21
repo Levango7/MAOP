@@ -39,8 +39,9 @@ export const GOVERNANCE_NAV_SECTIONS = new Set([
 /**
  * 2026-12-21 产品面冻结（可逆）：默认 governance 档位下，旧记忆检索页、
  * 技能市场、自演化页的深链也回到首页并提示，不再只靠隐藏侧栏。
- * 后端 API、组件和持久数据全部保留；`VITE_MAOP_NAV_PROFILE=full` 恢复
- * 全量导航与这些页面的访问，用于评估与回滚。
+ * 组件、路由定义与持久数据保留；后端 API 默认 410（见 ADR-032）。
+ * `VITE_MAOP_NAV_PROFILE=full` 恢复全量导航与页面路由，同时设置
+ * `MAOP_LEGACY_SURFACES_ENABLED=1` 才恢复 API。
  */
 export const FROZEN_SURFACE_PATHS = [
   '/memory',

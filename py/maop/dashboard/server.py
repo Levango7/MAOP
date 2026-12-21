@@ -34,7 +34,9 @@ import threading
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
+
+from maop.dashboard._legacy_surfaces import reject_retired_legacy_surface
 
 logger = logging.getLogger(__name__)
 
@@ -547,6 +549,7 @@ app = FastAPI(
     redoc_url="/api/redoc" if _docs_enabled else None,
     openapi_url="/api/openapi.json" if _docs_enabled else None,
     lifespan=lifespan,
+    dependencies=[Depends(reject_retired_legacy_surface)],
 )
 
 # ── Middleware stack (extracted to _middleware_stack) ──────────────
