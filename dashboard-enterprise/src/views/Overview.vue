@@ -23,6 +23,10 @@
       <AppIcon name="info" :size="14" />
       <span>{{ t('view.overview.enterpriseRequiredNotice') }}</span>
     </div>
+    <div v-if="showFrozenNotice" class="ov-notice" role="note">
+      <AppIcon name="info" :size="14" />
+      <span>{{ t('view.overview.legacySurfaceFrozenNotice') }}</span>
+    </div>
 
     <!-- Error state -->
     <Card v-if="error" icon="alert-triangle" :title="t('view.overview.loadError')">
@@ -227,10 +231,14 @@ const router = useRouter();
 // immediate 覆盖冷首载；清 query 后 watch 再触发（notice=undefined）不会重置
 // 已显示的提示；reload 后无 query 则不显示（一次性语义）。
 const showEnterpriseNotice = ref(false);
+const showFrozenNotice = ref(false);
 watch(() => route.query.notice, (notice) => {
   if (notice === 'enterprise_required') {
     showEnterpriseNotice.value = true;
     // 清掉 query，避免刷新/分享时残留提示
+    router.replace({ query: {} });
+  } else if (notice === 'legacy_surface_frozen') {
+    showFrozenNotice.value = true;
     router.replace({ query: {} });
   }
 }, { immediate: true });

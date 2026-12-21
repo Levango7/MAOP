@@ -36,6 +36,32 @@ export const GOVERNANCE_NAV_SECTIONS = new Set([
   'nav.group.system',
 ]);
 
+/**
+ * 2026-12-21 产品面冻结（可逆）：默认 governance 档位下，旧记忆检索页、
+ * 技能市场、自演化页的深链也回到首页并提示，不再只靠隐藏侧栏。
+ * 后端 API、组件和持久数据全部保留；`VITE_MAOP_NAV_PROFILE=full` 恢复
+ * 全量导航与这些页面的访问，用于评估与回滚。
+ */
+export const FROZEN_SURFACE_PATHS = [
+  '/memory',
+  '/search',
+  '/vector',
+  '/knowledge-graph',
+  '/capability/market',
+  '/skill-market',
+  '/capability/evolve',
+  '/evolve',
+  '/evolution-history',
+];
+
+export function isFrozenSurfacePath(path, profile = 'governance') {
+  if (profile === 'full') return false;
+  const normalized = String(path || '').replace(/\/+$/, '') || '/';
+  return FROZEN_SURFACE_PATHS.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`),
+  );
+}
+
 export const nav = [
   // ── 首页 ─────────────────────────────────────────────────────
   { section: 'nav.group.home' },

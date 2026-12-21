@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   GOVERNANCE_NAV_SECTIONS, nav, filterNavByEdition, groupNav, itemMatchesPath, groupHasActive,
+  FROZEN_SURFACE_PATHS, isFrozenSurfacePath,
 } from '../nav.js';
 
 /**
@@ -125,5 +126,27 @@ describe('nav governance profile: 产品面收敛', () => {
     const gov = groups.find((g) => g.section === 'nav.group.governance');
     expect(gov.items[0].to).toBe('/run/delegations');
     expect(nav.some((item) => item.to === '/memory')).toBe(true);
+  });
+});
+
+describe('nav governance profile: 旧 surface 冻结（可逆）', () => {
+  it('默认冻结记忆/市场/演化深链，且前缀不误伤其他路由', () => {
+    for (const path of [
+      '/memory', '/memory/search', '/search', '/vector', '/knowledge-graph',
+      '/capability/market', '/skill-market', '/capability/evolve', '/evolve', '/evolution-history',
+    ]) {
+      expect(isFrozenSurfacePath(path)).toBe(true);
+    }
+    expect(isFrozenSurfacePath('/run/delegations')).toBe(false);
+    expect(isFrozenSurfacePath('/capability/agents')).toBe(false);
+    expect(isFrozenSurfacePath('/memoryx')).toBe(false);
+    expect(isFrozenSurfacePath('/capability/evolvex')).toBe(false);
+  });
+
+  it('full profile 恢复全部旧 surface', () => {
+    for (const path of FROZEN_SURFACE_PATHS) {
+      expect(isFrozenSurfacePath(path, 'full')).toBe(false);
+      expect(isFrozenSurfacePath(path, 'governance')).toBe(true);
+    }
   });
 });

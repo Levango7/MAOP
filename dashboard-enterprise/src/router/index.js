@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useEditionStore } from '../stores/edition.js';
 import { fetchWithTimeout } from '../stores/api.js';
+import { isFrozenSurfacePath } from '../nav.js';
 
 // 能力名 → edition store 里的探针状态字段 / 补探 action。
 // 未登记的能力名按"未知"放行：宁可多一次 404 体验，也不凭猜测改用户能走的路。
@@ -213,6 +214,12 @@ function hydrateEditionFromConfig() {
 }
 
 router.beforeEach((to) => {
+  // 产品面冻结：默认 governance 档位下旧记忆/市场/演化深链不再渲染，回到首页
+  // 并给出一次性提示；full 档位（VITE_MAOP_NAV_PROFILE=full）恢复全量访问。
+  if (isFrozenSurfacePath(to.path, import.meta.env.VITE_MAOP_NAV_PROFILE || 'governance')) {
+    return { path: '/home', query: { notice: 'legacy_surface_frozen' } };
+  }
+
   // ── 登录认证守卫 ──
   // 本项目无独立登录页（/login 路由），登录通过 App.vue 中的 auth overlay
   // （模态对话框）实现。因此不在此处做路由级 requiresAuth 重定向——

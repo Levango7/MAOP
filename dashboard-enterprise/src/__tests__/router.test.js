@@ -157,4 +157,19 @@ describe('Router', () => {
     expect(router.currentRoute.value.path).toBe('/home');
     expect(router.currentRoute.value.query.notice).toBe('enterprise_required');
   });
+
+  it('governance profile freezes legacy deep-links; full profile restores them', async () => {
+    await router.push('/memory');
+    expect(router.currentRoute.value.path).toBe('/home');
+    expect(router.currentRoute.value.query.notice).toBe('legacy_surface_frozen');
+
+    vi.stubEnv('VITE_MAOP_NAV_PROFILE', 'full');
+    try {
+      await router.push('/memory');
+      expect(router.currentRoute.value.path).toBe('/memory');
+    } finally {
+      vi.unstubAllEnvs();
+      await router.push('/home');
+    }
+  });
 });
