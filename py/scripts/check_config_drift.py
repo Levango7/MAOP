@@ -62,7 +62,16 @@ import yaml
 # 实例化之前、且必须读"当前进程"的现值（与同文件既有 MAOP_EDITION / MAOP_ENV /
 # MAOP_LICENSE_KEY 同口径），走 settings 会引入循环依赖与缓存语义 —— 属有意
 # 配置读取，非 drift。
-BASELINE = 241
+# 241→246（2026-12-21，治理加固/ADR-032）：+5 均为运行期必须读取的显式边界：
+#   core/security/scope_sandbox.py +2：WSL_DISTRO_NAME / WSL_INTEROP——platform
+#     选择必须在 spawn 前读当前进程环境；用 settings 缓存会误判当前是否 WSL。
+#   dashboard/_legacy_surfaces.py +1：MAOP_LEGACY_SURFACES_ENABLED——API 下线
+#     的回滚开关必须每个请求读现值（tests 用 monkeypatch 切换，不能固化）。
+#   dashboard/services/tenant_service.py +1：MAOP_TENANT_RELOAD_TTL_S——租户
+#     SQLite fallback 的跨 worker TTL 刷新参数，现有 service 层按请求读取。
+#   delegate/process_tree.py +1：os.environ.copy()——Windows taskkill 子进程
+#     继承当前环境（OS 级 spawn 操作，不是配置项）。
+BASELINE = 246
 
 
 def count_getenv_calls(root: pathlib.Path) -> int:
