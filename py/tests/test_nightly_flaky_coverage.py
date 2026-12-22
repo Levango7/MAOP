@@ -44,7 +44,9 @@ REQUIRED_LEGS = {
     # 2026-10-09：Linux 基线腿随 ci.yml 由 `ubuntu-latest` 改为显式 `ubuntu-26.04`。
     # 两者都必须在 ci.yml 的矩阵里（见 test_every_leg_is_a_real_ci_leg）。
     ("ubuntu-26.04", "3.13"),
-    ("macos-latest", "3.13"),
+    # 2026-12-22：CI 的 macOS 腿改用 macOS 15 Intel x64，nightly 必须跟随；
+    # 历史证据仍是原 macos-latest/3.13 的 flake。
+    ("macos-15-intel", "3.13"),
     ("windows-latest", "3.12"),
 }
 
