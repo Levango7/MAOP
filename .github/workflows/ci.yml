@@ -228,18 +228,23 @@ jobs:
         # `ubuntu26-canary` 连续实测为绿（4m50s，口径与本腿对齐），故按实测迁移。
         # 其余 `runs-on: ubuntu-latest` 的作业（lint/coverage/e2e/docker 等）按既定方案
         # 不在此批改动，仍随 10-19 窗口走 —— 这是**已知并接受的残留**，不是遗漏。
-        os: [ubuntu-26.04, windows-latest, macos-latest]
+        # 2026-12-22: macos-latest 当前映射到 macOS arm64；GitHub 连续两次因
+        # arm64 hosted runner 容量不足未分配 runner（check annotation:
+        # "The job was not acquired by Runner of type hosted even after multiple
+        # attempts"）而把 macOS pytest 腿标记为 cancelled。改钉 macOS 15 x64
+        # 标签 macos-15-intel 保留 macOS 平台覆盖，避免 arm64 容量排队。
+        os: [ubuntu-26.04, windows-latest, macos-15-intel]
         # 与 pyproject.toml 的 requires-python = ">=3.10" 保持一致
         python-version: ["3.10", "3.11", "3.12", "3.13"]
         # P3-C-01 fix: macOS 仅跑最新 Python（3.13）以节省 CI 资源。
         # 项目是 Python 后端 + Vue 前端，macOS 矩阵主要验证平台兼容性，
         # 4 个 Python 版本全跑 macOS 价值有限（12 矩阵 → 9 矩阵）。
         exclude:
-          - os: macos-latest
+          - os: macos-15-intel
             python-version: "3.10"
-          - os: macos-latest
+          - os: macos-15-intel
             python-version: "3.11"
-          - os: macos-latest
+          - os: macos-15-intel
             python-version: "3.12"
 
     steps:
