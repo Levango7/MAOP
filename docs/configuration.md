@@ -239,6 +239,7 @@
 | `MAOP_DELEGATION_SWEEP_GRACE_S` | `60` | 否 | 清扫宽限（秒）：`updated + timeout + grace` 已过仍 dispatched 即判执行器已死，收敛为 failed 并释放幂等键 |
 | `MAOP_EXPOSE_DOCS` | （空） | 否 | 强制暴露 API 文档端点（`/api/docs`）。生产环境默认禁用 |
 | `MAOP_AUTO_SCHED` | `0` | 否 | 自动调度开关 |
+| `MAOP_LEGACY_SURFACES_ENABLED` | `0` | 否 | 旧记忆/检索、自演化、技能市场 API 的**回滚开关**（ADR-032）。默认 `0` 时这些 API 返回 410；`1` 恢复。同时需 `VITE_MAOP_NAV_PROFILE=full` 重建前端才恢复默认 UI |
 
 ## 15. Worker 与调度
 
@@ -270,7 +271,8 @@
 > 未计价调用不会进 USD 成本合计的真实花费；成本 API 的 `BudgetStatus.daily_calls_unpriced` 与
 > 成本页预算卡会显示该缺口与今日 call/wall 用量（上限字段分别为 `daily_call_limit` /
 > `daily_wall_limit_seconds`）。`daily_calls_priced` 是同日 priced=true 的条目数。
-> 企业租户缓存重载：`MAOP_TENANT_RELOAD_TTL_S`（默认 30 秒，仅对带 PG 的 TenantManager 生效）。
+> 企业租户缓存重载：`MAOP_TENANT_RELOAD_TTL_S`（默认 30 秒；对 PG 后端与
+> SQLite fallback 的 TenantManager 都生效，用于同机多 worker 的跨进程可见性）。
 
 ## 17. 熔断器
 

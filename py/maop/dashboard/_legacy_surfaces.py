@@ -18,7 +18,6 @@ import re
 from fastapi import HTTPException
 from starlette.requests import HTTPConnection
 
-LEGACY_SURFACES_ENV = "MAOP_LEGACY_SURFACES_ENABLED"
 _RETIRED_DETAIL = (
     "This legacy MAOP surface has been retired. Set MAOP_LEGACY_SURFACES_ENABLED=1 "
     "to temporarily restore it."
@@ -58,7 +57,10 @@ def is_legacy_surface_api(path: str) -> bool:
 
 def legacy_surfaces_enabled() -> bool:
     """Read the rollback switch at request time (no import-time freezing)."""
-    return os.environ.get(LEGACY_SURFACES_ENV, "").strip().lower() in {"1", "true", "yes", "on"}
+    # Literal name (not the constant) so the env-drift gate can see this read.
+    return os.getenv("MAOP_LEGACY_SURFACES_ENABLED", "").strip().lower() in {
+        "1", "true", "yes", "on",
+    }
 
 
 def reject_retired_legacy_surface(connection: HTTPConnection) -> None:

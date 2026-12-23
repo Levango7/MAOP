@@ -33,7 +33,9 @@ PKG = ROOT / "py" / "maop"
 SETTINGS = ROOT / "py" / "maop" / "config" / "settings.py"
 ENV_EXAMPLE = ROOT / ".env.example"
 
-_NAME_RE = re.compile(r"MAOP_[A-Z0-9_]+")
+# VITE_MAOP_* 是前端构建期变量，不是后端 MAOP_* 环境变量（.env.example 会引用它
+# 说明回滚步骤）；负向后瞻避免把 VITE_ 前缀错误截成后端变量。
+_NAME_RE = re.compile(r"(?<![A-Za-z0-9_])MAOP_[A-Z0-9_]+")
 
 # `.env.example` 里这些变量在本仓**确实没有读者** —— 消费方在私有仓 MAOS 的
 # `maop.enterprise` 包里（ADR-017 起企业代码移出本仓）。它们必须留在这里：
