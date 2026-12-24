@@ -172,6 +172,7 @@ class CSPMiddleware(BaseHTTPMiddleware):
         directives = [
             "default-src 'self'",
             "script-src 'self'",
+            "worker-src 'self'",
             "style-src 'self' " + _CSP_STYLE_SHA256,
             "img-src 'self' data:",
             "font-src 'self'",
