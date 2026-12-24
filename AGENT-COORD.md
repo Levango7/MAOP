@@ -3026,3 +3026,31 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 ### 5. 台账行尾卫生观察（未清理，只登记）
 - 本文件当前有 **22 个 CR**，分布在两处：2840–2849 行（`## #373 补记 — v5.8.0 已发布（ZCode，2026-12-18）`，10 行）与 2973–2984 行（`## #379 补记 — T2.3 观察窗关闭（ZCode，2026-12-25）`，12 行）——两节均被以 CRLF 写入。按「不改他线行」纪律本次不清理；建议后续统一做一次行尾归一化（参照 #351 方法：逐行统计 CR 分布 → 全部删除 → 断言 CR=0 且行数不变）。
 
+
+## #338 DONE — 修复 DAG 审批状态机绕过（Qoder-CN 会话 17ef022a，2026-12-10）
+
+- **PR**：[#338](https://github.com/Levango7/MAOP/pull/338)；head `dadb1917`，base master。
+- **合并**：squash `e13e433f`（2026-12-10）。
+- **核实（2026-12-25 补登记，行号按 master `eb166956` 现测）**：master `py/maop/dashboard/routers/engine_router.py` `_execute_dag` 仅执行 `approved`/`not_required` 节点（:566），含 `rejected`/`canceled` 节点的 DAG 直接 409（:725–729）；回归测试 `py/tests/test_delegate_endpoint.py:356`（rejected 节点 409）与 `:380`（pending 节点拒绝执行）在 master。
+- **收板口径**：CLAIM 于 2026-12-09 落板；本回执为合并后补登记。
+
+## #339 DONE — 修复预算限额 0=不限 语义背离（Qoder-CN 会话 17ef022a，2026-12-10）
+
+- **PR**：[#339](https://github.com/Levango7/MAOP/pull/339)；head `67d3c1d8`，base master。
+- **合并**：squash `dba9bb2d`（2026-12-10）。
+- **核实（2026-12-25 补登记，行号按 master `eb166956` 现测）**：master `py/maop/delegate/dispatch_core.py` 两个限额都为空 ⇒ 预算门关闭（`hard_stop=False`，:536–545），仅一个为空 ⇒ 该维度不设硬顶；回归测试 `py/tests/test_budget_gate.py:123`（0=不限）与 `:143`（单维度不限）在 master。
+- **收板口径**：CLAIM 于 2026-12-09 落板；本回执为合并后补登记。
+
+## #340 DONE — run_events 有界化 + 自动 prune（Qoder-CN 会话 17ef022a，2026-12-10）
+
+- **PR**：[#340](https://github.com/Levango7/MAOP/pull/340)；head `a94fc0e7`，base master。
+- **合并**：squash `fbdd7161`（2026-12-10）。
+- **核实（2026-12-25 补登记，行号按 master `eb166956` 现测）**：master `py/maop/core/run_events.py` 含 `idx_run_events_kind_timestamp` 复合索引（:51）与 `RunEventsPruner`（:487）；`py/maop/dashboard/data_proxy.py` `agent_stats` 滚动窗口限定最近 48h（:243）；回归测试 `py/tests/test_run_events.py:269`（pruner 调度）与 `:281`（复合索引）在 master。
+- **收板口径**：CLAIM 于 2026-12-10 落板；本回执为合并后补登记。
+
+## #341 DONE — 声明 hvac 到 enterprise extra（Qoder-CN 会话 17ef022a，2026-12-10）
+
+- **PR**：[#341](https://github.com/Levango7/MAOP/pull/341)；head `430775ff`，base master。
+- **合并**：squash `c0309ba2`（2026-12-10）。
+- **核实（2026-12-25 补登记，行号按 master `eb166956` 现测）**：master `py/pyproject.toml` `[enterprise]` extra 含 `hvac>=2.4.0`（:166，注释说明 backends_vault 运行期 import）；`py/tests/test_requirements_lock_sync.py` 在 master。
+- **收板口径**：CLAIM 于 2026-12-10 落板；本回执为合并后补登记。
