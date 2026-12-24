@@ -27,7 +27,7 @@ import asyncio
 import re
 from collections.abc import Callable
 from datetime import timedelta
-from typing import Any
+from typing import Any, cast
 
 from maop.config.loader import WorkflowDef
 from maop.orchestration.base import (
@@ -223,7 +223,12 @@ class TemporalAdapter:
                 id=f"{compiled.name}-{id(compiled) & 0xFFFFFF:06x}",
                 task_queue=self.task_queue,
             )
-            return await asyncio.wait_for(handle.result(), timeout=timeout_s)
+            # temporalio 是可选依赖：CI 未安装时 handle.result() 解析为 Any，
+            # mypy 2.5.0 的 no-any-return 会拦截；此处显式收窄为声明返回类型。
+            return cast(
+                "dict[str, Any]",
+                await asyncio.wait_for(handle.result(), timeout=timeout_s),
+            )
 
 
 #: 节点执行体注入点（worker 侧在启动前赋值；None → 活动返回占位）。
