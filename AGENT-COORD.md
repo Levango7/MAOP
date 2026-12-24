@@ -2970,3 +2970,15 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：必检 4/4 pass（CI scope / Secret Scan / Docs consistency gate / CI merge gate）+ canary success；pytest 9 矩阵全绿（含 windows 4 腿 27–37 min）。
 - **合并**：squash `154a347f`（2026-12-20）。
 - **收板口径**：本线动工时未推 CLAIM（隔离施工），此条为合并后补登记，不覆盖历史行。
+
+
+## #379 补记 — T2.3 观察窗关闭（ZCode，2026-12-25）
+
+- 按 2026-12-18 修订口径「连续 7 天 Nightly verdict 非 FAIL」：2026-12-18 ~ 12-24
+  共 7 个 UTC 日的 nightly 全部 **run success 且 `Nightly verdict (infra vs test)`
+  作业 success**（无 FAIL / 无 INFRA-PARTIAL）：
+  - 12-18 `50403763642`（workflow_dispatch，验证新作业当日）
+  - 12-19 `50459800189` / 12-20 `50597175169` / 12-21 `50759482464` /
+    12-22 `51010751436` / 12-23 `51285021834` / 12-24 `51543870507`（schedule）
+- `ROADMAP.md` T2.3 复选框已勾选并附 7 个 run 证据；P3 裁决段同步注明关闭。
+- 收板口径：T2.3 CLOSED（观察窗关闭，无遗留红点）。
