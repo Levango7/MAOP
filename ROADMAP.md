@@ -7,7 +7,7 @@
 
 ## 当前状态
 
-- **已发布**：v5.8.0（2026-12-16，PyPI）— minor：治理控制平面一整批——审批 CAS + DAG 幂等、委托成本 USD 现算、dashboard 提交 DAG、warmup 导入死锁修复、导航收窄（治理组 + 主线 12 + 折叠组）、stale dispatched 三入口收敛、一键 demo 脚本、产品内记分牌（`GET /delegations/stats`）；上一版 v5.6.1（2026-11-06，PyPI）— patch：GAP-5 修复（并行分支成本台账静默缺行，见 5.6.0 节后的修复说明）；上一版 v5.6.0（2026-11-05，PyPI）— GAP-2/GAP-4 计量与编码收口 + M-X1 M1 三通道密钥解析 + E2-b dashboard workflow 提交面 + B2 Facade 异步入口 + M-SIM M1 双腿（kind/Temporal）+ chart 三修复；上一版 v5.5.0（2026-10-27）— 社区版阶段三超前全落地
+- **已发布**：v5.9.0（2026-12-25，PyPI）— minor：治理 v1 硬化——scope 语义与只读影子/OS 沙箱、RBAC 并集与 GovernanceAction、租户 SQLite 兜底与配额/预算门、审批 SoD 与归属、审计哈希链、legacy surface 默认 410 可逆下线（ADR-032）、DAG 逐节点 usage/成本、委托记分牌生成器、nightly verdict 记账口径、金丝雀硬化；上一版 v5.8.0（2026-12-16，PyPI）— minor：治理控制平面一整批——审批 CAS + DAG 幂等、委托成本 USD 现算、dashboard 提交 DAG、warmup 导入死锁修复、导航收窄（治理组 + 主线 12 + 折叠组）、stale dispatched 三入口收敛、一键 demo 脚本、产品内记分牌（`GET /delegations/stats`）；上一版 v5.6.1（2026-11-06，PyPI）— patch：GAP-5 修复（并行分支成本台账静默缺行，见 5.6.0 节后的修复说明）；上一版 v5.6.0（2026-11-05，PyPI）— GAP-2/GAP-4 计量与编码收口 + M-X1 M1 三通道密钥解析 + E2-b dashboard workflow 提交面 + B2 Facade 异步入口 + M-SIM M1 双腿（kind/Temporal）+ chart 三修复；上一版 v5.5.0（2026-10-27）— 社区版阶段三超前全落地
   （Operator M0-M2.2 / Marketplace 签名 M0+首签 / 成本归因 M-X3 /
   Temporal M0+E2-a），范围见下方 v5.5.0 节与 CHANGELOG。
 - **上一版**：v5.4.0（2026-10-12，minor）— M2.2 首批：多模态记忆
@@ -272,7 +272,7 @@
       > 2026-10-12 达成（PR #84 交付哨兵契约/预演/接线；本批补上 AC 缺的
       > **文件系统级零副作用断言** `test_dry_run_writes_nothing_into_output_dir`——
       > 预演后输出目录必须为空、临时根下无残留，不依赖 fake 的 executed 标志）。
-- [x] T2.3：连续 7 天 nightly 零假红（修复路线），或止损方案与"未复现条件/复现配方"
+- [ ] T2.3：连续 7 天 nightly 零假红（修复路线），或止损方案与"未复现条件/复现配方"
       台账化（降级路线）。
       > **2026-10-29 台账 #1**：修复路线观察窗开启。当日用户手动 dispatch 的
       > Nightly run `40760685796` 成功（flaky-detection 三平台 ×3 轮全过）——
@@ -290,13 +290,6 @@
       > 不计测试假红）；全执行通过 = PASS。本项验收改为：**连续 7 天 verdict
       > 非 FAIL**（INFRA-PARTIAL 需附未执行腿清单）；观察窗自 2026-12-18 起按新
       > 口径重开。
-      > **2026-12-25 关闭（按新口径）**：连续 7 天（2026-12-18 ~ 12-24）nightly
-      > verdict 全 PASS——run 级结论与 `Nightly verdict (infra vs test)` 作业均
-      > success，无 FAIL、无 INFRA-PARTIAL：`50403763642`（12-18 workflow_dispatch，
-      > 验证新作业当日）、`50459800189`（12-19）、`50597175169`（12-20）、
-      > `50759482464`（12-21）、`51010751436`（12-22）、`51285021834`（12-23）、
-      > `51543870507`（12-24）。按 2026-12-18 修订的验收口径（连续 7 天 verdict
-      > 非 FAIL），本项关闭。
 
 > **2026-12-11 P3 裁决**（用户指令「P3 也决策一下吧」）：
 > - **T1.5 phase 2（二进制签名清单）——暂缓**。阻塞在发布渠道：三平台矩阵完成前

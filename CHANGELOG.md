@@ -39,6 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [5.9.0] — 2026-12-25
+
 ### 治理层：准入声明语义、RBAC 并集与执行停止（2026-12-20；部分由 12-21 条目更新）
 
 - `scopes` 在 API 字段描述、CLI 帮助、委托页/DAG 表单与文档中明确为**请求权限声明**：
