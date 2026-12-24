@@ -3078,3 +3078,18 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **内容**：`py/maop/core/security/middleware/_csp.py` directives 列表在 `script-src 'self'` 后显式加 `worker-src 'self'`，与 #393 同口径。零行为变化（有效 worker 来源仍是 'self'）。
 - **验证**：本地 `pytest tests/test_middleware.py -n 0` 30 passed；CI 必检 4/4 + canary 全 success；pytest 矩阵 9/9 腿 success（macos-15-intel 腿首轮 cancelled，经同 SHA `gh run rerun --failed` 补跑通过）。
 - **收板口径**：本线动工时未推 CLAIM（隔离施工），此条为合并后补登记，不覆盖历史行。
+
+
+## #392 DONE — ruff/mypy pin 同步 0.17.8 / 2.5.0（接管 #390 pin 死锁；ZCode 按交接合并，原 Nex 线，2026-12-25）
+
+- **#392=`43de950d`**（PR head `5f33f815`；CI 25 success + 7 skipped / 0 红 / canary success / `Lint (ruff + mypy)` success / gate success）；
+  **#391=`eb166956`**（Nex 线 CLAIM + 台账对账补登，head `02d9c09c`，24 项全绿，本线按交接清单先合）。
+- **内容**：`py/pyproject.toml` dev extra 与 `.github/workflows/ci.yml` lint pin 同笔升到
+  `ruff==0.17.8` / `mypy==2.5.0`（接管 dependabot #390 的 pin 死锁：它只改 pyproject dev extra，
+  ci.yml pin 仍 0.17.7/2.4.1 ⇒ `test_lint_toolchain_pins` 9 腿红）；含 `temporal_adapter.py`
+  的 mypy 2.5.0 `no-any-return` cast 配套修复（`cast("dict[str, Any]", await asyncio.wait_for(handle.result(), ...))`）
+  与 `requirements.txt` / `requirements.frozen.txt` 同步更新。
+- **#390 处置**：dependabot PR 已 CLOSED（2026-12-24T16:30:59Z），#392 为等价接管。
+- **交接**：原 Nex 线交接（#391/#392 收口 + 回执）。本线按 `origin/master` 原字节追加本条
+  （保留既有的 22 处 CRLF、不改他线行尾）。
+- **收板口径**：DONE（#390 关闭、#391/#392 已合）。
