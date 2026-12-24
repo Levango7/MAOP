@@ -3054,3 +3054,27 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **合并**：squash `c0309ba2`（2026-12-10）。
 - **核实（2026-12-25 补登记，行号按 master `eb166956` 现测）**：master `py/pyproject.toml` `[enterprise]` extra 含 `hvac>=2.4.0`（:166，注释说明 backends_vault 运行期 import）；`py/tests/test_requirements_lock_sync.py` 在 master。
 - **收板口径**：CLAIM 于 2026-12-10 落板；本回执为合并后补登记。
+
+## #393 DONE — dashboard-enterprise CSP 显式 worker-src 'self'（Qoder-CN 会话，2026-12-25 补登记）
+
+- **PR**：[#393](https://github.com/Levango7/MAOP/pull/393)；head `cac490d6`，base master。
+- **合并**：squash `48ae8823`（2026-12-24）。
+- **内容**：`dashboard-enterprise/index.html:4` meta CSP 在 `script-src 'self'` 后显式加 `worker-src 'self'`。运行时原已回落到 `default-src 'self'`，故零行为变化；blob:/data: worker 仍被阻止。
+- **验证**：CI 必检 4/4 + canary 全 success；Playwright E2E / Frontend Build / Wheel install / import smoke 全 pass。
+- **收板口径**：本线动工时未推 CLAIM（隔离施工），此条为合并后补登记，不覆盖历史行。
+
+## #394 DONE — #338-#341 DONE 回执补登（Qoder-CN 会话，2026-12-25 补登记）
+
+- **PR**：[#394](https://github.com/Levango7/MAOP/pull/394)；head `1a2024a5`，base master。
+- **合并**：squash `d8554429`（2026-12-24）。
+- **内容**：纯文档，向 `AGENT-COORD.md` EOF 追加 #338/#339/#340/#341 四条 DONE 回执（各含 PR、squash merge commit、master 树现测行号）。
+- **验证**：CI 必检 4/4 + canary 全 success；4 个回执标记齐全、BOM 完好、0 CRLF。
+- **收板口径**：合并后补登记，不覆盖历史行。
+
+## #396 DONE — CSPMiddleware 显式 worker-src 'self'（Qoder-CN 会话，2026-12-25 补登记）
+
+- **PR**：[#396](https://github.com/Levango7/MAOP/pull/396)；head `e9b7e9c7`，base master。
+- **合并**：squash `289ad8a5`（2026-12-24）。
+- **内容**：`py/maop/core/security/middleware/_csp.py` directives 列表在 `script-src 'self'` 后显式加 `worker-src 'self'`，与 #393 同口径。零行为变化（有效 worker 来源仍是 'self'）。
+- **验证**：本地 `pytest tests/test_middleware.py -n 0` 30 passed；CI 必检 4/4 + canary 全 success；pytest 矩阵 9/9 腿 success（macos-15-intel 腿首轮 cancelled，经同 SHA `gh run rerun --failed` 补跑通过）。
+- **收板口径**：本线动工时未推 CLAIM（隔离施工），此条为合并后补登记，不覆盖历史行。
