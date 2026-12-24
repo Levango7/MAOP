@@ -2982,3 +2982,47 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
     12-22 `51010751436` / 12-23 `51285021834` / 12-24 `51543870507`（schedule）
 - `ROADMAP.md` T2.3 复选框已勾选并附 7 个 run 证据；P3 裁决段同步注明关闭。
 - 收板口径：T2.3 CLOSED（观察窗关闭，无遗留红点）。
+
+## Nex 线 CLAIM（2026-12-25）—— #390 pin 同步 + 台账对账补登
+
+- **授权**：用户 2026-12-25 00:14「可以」（授权执行 ①修 #390 pin 死锁 + ②台账对账补登）。
+- **落板前核对**：`origin/master` = `b6a7c98f`；本地 master 与远端 0/0、status 净；开放 PR 仅 3 个 dependabot（#388/#389/#390），无他线在飞 PR；开放 issue 0。
+- **分工确认（避免撞车）**：①只动 `py/pyproject.toml`、`py/requirements.txt`、`py/requirements.frozen.txt`（沿用 #390 的 7 行改动）与 `.github/workflows/ci.yml` 的 lint pin 行；不碰前端/企业版/治理主链；②只追加本台账 EOF，不覆盖他线行。
+- **#390 死锁**：#390（dependabot pip python-minor，6 包）9 个 pytest 腿失败去重后只有一条 `tests/test_lint_toolchain_pins.py::test_dev_extra_and_ci_pin_the_same_versions` —— dev extra 已升 `ruff==0.17.8` / `mypy==2.5.0`，`.github/workflows/ci.yml:130` 仍 `0.17.7` / `2.4.1`。按 #295/#296 先例：关 #390 + 开等价 PR（同笔改 pyproject 与 ci.yml pin），本地以 ruff 0.17.8 / mypy 2.5.0 全量验证。
+- **收板口径**：本 CLAIM 随对账补登 docs-only PR 落地；#390 等价 PR 合并后另笔追加 DONE 回执。
+
+## 台账对账补登（Nex 线，2026-12-25）—— 事实核对，不替原线宣称验证过程
+
+### 1. 本线 #351 合并回执（补登，2026-12-11）
+- PR #351 `chore(docs): AGENT-COORD.md 行尾归一化为 LF（清除 7691 个多余 CR）` → squash 合并 **`8593c4cd`**（2026-12-11T16:39:47Z）。
+- 合并后实测：`git show HEAD:AGENT-COORD.md` → `CR_count=0`、行数 2588 不变、字节 307592 → 299901（减 7691，与删除 CR 数吻合）。
+- 本回执为补登：合并当时未落本线 DONE 条目（仅他线条目中顺带引用）。
+
+### 2. 本线 `__closure__` 认领销账（11-24 认领 → 观察销账，不宣称已修复）
+- 11-24 CLAIM 曾认领 nightly `__closure__` 项；同日已主动更正：初判 `error_handler.py:173` 为误读（`gh run view --log-failed` 混入日志），真因指向 `fakeredis/_clients/_setup.py` 的 `_get_args_to_warn()` 递归遍历闭包遇 C 实现 `method_descriptor` 访问 `__closure__` 抛 AttributeError；钉 `fakeredis==2.36.2` 方案在 py3.13 全量复现未能证明有效，已撤回，标「根因待验证，不以推测交付」。
+- 现状【事实】：nightly 近 10 次连续 success（2026-12-16 ~ 12-24，含 ubuntu-26.04 py3.13 / macos-15-intel py3.13 / windows-latest py3.12 三腿 Flaky Test Detection）；2026-12-25 本地系统 Python 3.14.3 实跑 `py/tests/test_distributed_execution.py` → **63 passed**（81.12s）。
+- 现状【事实】：代码未改（`py/maop/dashboard/error_handler.py:176` 仍 `closure=wrapper.__closure__`）；依赖约束未收紧（`py/pyproject.toml:116` 仍 `fakeredis>=2.23` 浮动）。
+- 【判断】当前依赖解析组合下不再触发，**不是根因修复**；浮动约束仍在，未来依赖变化可能复发。本项按「观察销账」关闭（不再作为在飞认领）；若 nightly 再现同类失败，按 fakeredis `_get_args_to_warn` 方向取证。
+
+### 3. 有 CLAIM 无 DONE 的已合并 PR 对账（Qoder-CN 线，客观核对）
+以下 5 个编号在台账有 CLAIM 条目但无对应 DONE 条目；经 `gh pr view` 实测均为 MERGED（本对账只陈述合并事实，不替原线宣称验证过程）：
+- #318 `fix(deps): use vue-chartjs 5.3.7 with runtime files` — MERGED 2026-12-05T14:29:25Z（CLAIM 标题为「#294/#318 CLAIM」）
+- #338 `fix(governance): refuse DAG execution of non-approved nodes` — MERGED 2026-12-10T01:20:43Z
+- #339 `fix(governance): budget limit 0 means unlimited` — MERGED 2026-12-10T04:36:46Z
+- #340 `perf(run_events): bound agent rollup window + auto-prune + composite index` — MERGED 2026-12-10T11:04:43Z
+- #341 `fix(deps): declare hvac in [enterprise] extra` — MERGED 2026-12-10T13:38:42Z
+
+### 4. 12-20 ~ 12-23 直推 master 批次登记（台账空白补记）
+- 【事实】`8232828d..b6a7c98f` 共 **31 笔**提交，作者与提交者均为 `DeepSeek Harness`（12-20 18:50 ~ 12-23 09:36），未走 PR（同期 `gh pr list --state merged` 仅 #386/#387 两笔）、台账零登记。关键节点：
+  - `275e9905` / `f880189e`（12-21）：ADR-032 治理聚焦面可逆下线 —— UI 默认 `governance` 导航档位、旧深链回 `/home` 并提示。
+  - `b312b5b4` / `625f8a18`（12-21）：旧 API 默认 HTTP 410（`_legacy_surfaces.py` app 级门禁），两段式回滚（`MAOP_LEGACY_SURFACES_ENABLED=1` + `VITE_MAOP_NAV_PROFILE=full`）。
+  - `a3613ace` / `853971af` / `d41edbdc` / `ffd57535` / `a57dec61` / `f889c252` / `8f070722` 等：治理加固（action RBAC、delegation ownership + SoD、tenant sqlite fallback、HTTP 写哈希链、fail-closed scopes、跨 worker/audit/crash/budget 缺口）。
+  - `c28cee56`（12-21）：merge: governance hardening, evidence and legacy surface retirement。
+  - `c8e0041f` / `ce5cc589`（12-22）：CI pytest macOS 腿改用 `macos-15-intel`（nightly 同步）；`a10c4696` / `b67d7c50` / `a88d42f8`（12-22）：治理回归测试与门禁修复。
+  - `ce9ae3a0` / `b6a7c98f`（12-23）：legacy API 回滚开关文档 + 前端 env 示例。
+- 【影响提示】默认 UI 已隐藏 `/memory` `/search` `/vector` `/knowledge-graph` `/capability/market` `/skill-market` `/capability/evolve` `/evolve` `/evolution-history` 深链，对应旧 API 默认 410。后续线改这些路径前先读 `docs/adr/032-governance-surface-freeze-and-os-sandbox-boundary.md` 与 `docs/governance-v1-product-profile.md`，勿按旧认知恢复入口或加新功能。
+- 本项为对账登记，不改变上述提交已生效的事实。
+
+### 5. 台账行尾卫生观察（未清理，只登记）
+- 本文件当前有 **22 个 CR**，分布在两处：2840–2849 行（`## #373 补记 — v5.8.0 已发布（ZCode，2026-12-18）`，10 行）与 2973–2984 行（`## #379 补记 — T2.3 观察窗关闭（ZCode，2026-12-25）`，12 行）——两节均被以 CRLF 写入。按「不改他线行」纪律本次不清理；建议后续统一做一次行尾归一化（参照 #351 方法：逐行统计 CR 分布 → 全部删除 → 断言 CR=0 且行数不变）。
+
