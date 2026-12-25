@@ -3110,3 +3110,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   nightly verdict 记账口径、canary 硬化、#380/#381/#386 等）；README/user-guide 版本引用；ROADMAP 当前状态行。
 - 本地门禁：`test_version_sync_guard` 13 passed；`check_docs_consistency --gate` passed。
 - 收板口径：DONE（v5.9.0 已发布，PyPI + GitHub Release 双通道验证）。
+
+
+## CLAIM — SQLite tenant fallback 跨进程串行化（MAOP 治理线，2026-12-25）
+
+- **授权**：用户 2026-12-25 09:49「可以的话，继续做可以吗？」授权继续推进本线遗留边界项。
+- **落板前核对**：`origin/master` = `35257346`（v5.9.0 已发布）；本地 master 已快进至同 SHA、status 净；开放 PR 仅 1 个 dependabot、开放 issue 0。
+- **范围**：`py/maop/dashboard/services/tenant_sqlite.py`、`py/tests/test_tenant_sqlite_fallback.py`（或同主题新测试文件）、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md` 的 Unreleased 段，以及本 CLAIM/DONE 回执（AGENT-COORD.md EOF 追加，不改他线行）。不碰 MAOS signed 文件，不碰其他治理路径。
+- **目标**：修掉矩阵「仍缺」中的 `SQLite fallback 的并发写锁`——将 fallback 的 load→mutate→write 串行化，补跨进程并发回归；同步更新矩阵与 changelog。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-lock` / `fix/tenant-sqlite-cross-process-lock`。
