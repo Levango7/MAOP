@@ -202,7 +202,7 @@ def _wrap_mutation(manager: Any, store: TenantSqliteStore, method_name: str) -> 
                         tenant_id = getattr(result, "tenant_id", None) or (args[0] if args else "")
                         if tenant_id:
                             _save_current(manager, store, str(tenant_id), conn=conn)
-            except Exception:
+            except (sqlite3.Error, OSError):
                 # The transaction has rolled back. Reload the last committed
                 # snapshot so the failed mutation is not left visible in this
                 # worker's in-memory manager either (best effort on a dead DB).

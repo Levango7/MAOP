@@ -35,13 +35,10 @@ def main() -> int:
     if mode == "init":
         _marker(root, f"ready-{worker}")
         _wait_for_file(root / "go")
-        try:
-            from maop.dashboard.services.tenant_sqlite import TenantSqliteStore
+        from maop.dashboard.services.tenant_sqlite import TenantSqliteStore
 
-            TenantSqliteStore()
-            outcome = "ok"
-        except Exception as exc:
-            outcome = type(exc).__name__ + ":" + str(exc)[:160]
+        TenantSqliteStore()
+        outcome = "ok"
     elif mode == "create":
         from maop.enterprise.tenant import TenantManager, TenantQuota
 
@@ -61,8 +58,6 @@ def main() -> int:
                 outcome = "ok"
             except ValueError:
                 outcome = "exists"
-            except Exception as exc:
-                outcome = type(exc).__name__ + ":" + str(exc)[:160]
     else:
         raise SystemExit(f"unknown mode: {mode}")
 
