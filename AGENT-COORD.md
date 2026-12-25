@@ -3093,3 +3093,20 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **交接**：原 Nex 线交接（#391/#392 收口 + 回执）。本线按 `origin/master` 原字节追加本条
   （保留既有的 22 处 CRLF、不改他线行尾）。
 - **收板口径**：DONE（#390 关闭、#391/#392 已合）。
+
+
+## #395 DONE — v5.9.0 发布（治理 v1 硬化 + legacy 面可逆下线 + DAG 逐节点成本）（ZCode，2026-12-25）
+
+- **#395=`91148204`**（release PR；32 项 = 25 success + 7 skipped，0 红 / 0 cancelled）；
+  **tag `v5.9.0`**（注解 tag `69829396` → 提交 `91148204`）→ tag 全量 CI run `51687804099`
+  **success**（31 jobs：26 success + 5 skipped，0 红 / 0 cancelled；`Publish to PyPI` success，
+  `Release Assets` success）。
+- **PyPI `maop-orchestrator` 5.9.0 已上架**（wheel + sdist，2026-12-25，已是 latest）；
+  GitHub Release「MAOP v5.9.0」已建（非 draft/prerelease，published 2026-12-25T00:33:16Z），
+  附件 wheel 3.96MB + sdist 5.13MB。
+- **内容**：版本 4 站点 5.8.0 → 5.9.0；CHANGELOG `## [5.9.0] — 2026-12-25`（Unreleased 全量归入：
+  治理 v1 硬化——scope 语义/只读影子/OS 沙箱、RBAC 并集与 GovernanceAction、配额/预算门、审批 SoD、
+  审计哈希链、legacy surface 默认 410 可逆下线（ADR-032）、DAG 逐节点 usage/成本、记分牌生成器、
+  nightly verdict 记账口径、canary 硬化、#380/#381/#386 等）；README/user-guide 版本引用；ROADMAP 当前状态行。
+- 本地门禁：`test_version_sync_guard` 13 passed；`check_docs_consistency --gate` passed。
+- 收板口径：DONE（v5.9.0 已发布，PyPI + GitHub Release 双通道验证）。
