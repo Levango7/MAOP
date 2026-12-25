@@ -3119,3 +3119,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **范围**：`py/maop/dashboard/services/tenant_sqlite.py`、`py/tests/test_tenant_sqlite_fallback.py`（或同主题新测试文件）、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md` 的 Unreleased 段，以及本 CLAIM/DONE 回执（AGENT-COORD.md EOF 追加，不改他线行）。不碰 MAOS signed 文件，不碰其他治理路径。
 - **目标**：修掉矩阵「仍缺」中的 `SQLite fallback 的并发写锁`——将 fallback 的 load→mutate→write 串行化，补跨进程并发回归；同步更新矩阵与 changelog。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-lock` / `fix/tenant-sqlite-cross-process-lock`。
+
+
+## #399 DONE — Tenant SQLite fallback 跨进程写锁（MAOP 治理线，2026-12-25）
+
+- **PR**：[#399](https://github.com/Levango7/MAOP/pull/399)；head `888b0da7`；squash 合并 **`81f35bf7`**（2026-12-25T04:35:41Z）。CLAIM 见本台账上一段（`7452c21c`，已随 PR 合并）。
+- **CI**：run `51717445182` 全绿 — **25 success + 7 skipped，0 红 0 cancelled**（9 腿 pytest 矩阵含 macOS-15-Intel、Lint、Docs gate、Frontend、Playwright E2E、Wheel/Personal install、Docker/Compose、Scan、SBOM；`CI merge gate` success）。首轮 run `51709792453` 的 Docs gate 红：宽口径 `except Exception` 计数 1076 > 基线 1075（本线 helper 2 处 + tenant_sqlite 1 处）；改为具体异常（helper 不 catch、`tenant_sqlite` 只 catch `sqlite3.Error, OSError`）后全绿。
+- **内容**：`TenantSqliteStore._write_transaction` 用 `BEGIN IMMEDIATE` 把 reload→内存 mutation→write-through 放进同一事务，同机跨进程写者串行；`load_rows`/`save_tenant`/`delete_tenant`/`load_into_manager` 增可选 keyword-only `conn`；`_init_schema` 对 WAL 切换瞬时 `locked`/`busy` 以 2s/次、总 15s 上限重试；写失败回滚 SQLite 并重载最后已提交快照后抛错（不再把未落盘变更当成功）。
+- **回归**：`tests/test_tenant_sqlite_fallback.py` **8 passed**（新增 `_tenant_sqlite_worker.py` 4 进程屏障用例：并发冷启动全 ok、并发创建同名租户恰 1 ok + 3 exists、写失败回滚内存到 committed status）；租户治理相关子集 **50 passed**；`test_quality_gates.py` **31 passed**；`check_docs_consistency --gate` OK；`check_silent_exceptions.py` broad except=1075 基线不变；`ruff check` / mypy 通过。修复前同脚本 4 并发 create 得 `['ok','ok','ok','exists']`；修复后 `['ok','exists','exists','exists']`。
+- **文档**：`docs/governance-enforcement-matrix.md` 移除“SQLite fallback 的并发写锁”并补 BEGIN IMMEDIATE/首次建库重试说明；`CHANGELOG.md` `[Unreleased]` 记录。
+- **边界**：同机文件锁串行化，不是跨主机租约；不做跨主机租约/分布式锁。MAOS signed 文件未改。
+- **收板口径**：DONE（#399 已 squash 合并进 master；本地 master 已对齐 `81f35bf7`）。
