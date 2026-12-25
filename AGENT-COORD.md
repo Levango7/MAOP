@@ -3130,3 +3130,17 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`docs/governance-enforcement-matrix.md` 移除“SQLite fallback 的并发写锁”并补 BEGIN IMMEDIATE/首次建库重试说明；`CHANGELOG.md` `[Unreleased]` 记录。
 - **边界**：同机文件锁串行化，不是跨主机租约；不做跨主机租约/分布式锁。MAOS signed 文件未改。
 - **收板口径**：DONE（#399 已 squash 合并进 master；本地 master 已对齐 `81f35bf7`）。
+
+
+## #398 DONE — TypeScript 7 双装迁移（@typescript/native 7.1.2 + typescript→@typescript/typescript6 + vue-tsc 3.4.4）（ZCode，2026-12-26）
+
+- **#398=`21b98737`**（trunk 验：32 success + 4 skipped / 0 红 / 0 cancelled，gate success；PR head 32 项 = 25 success + 7 skipped，`Frontend Build` success / canary success / gate success）。
+- **背景**：dependabot #389（typescript 5.9.3→7.1.2）Frontend Build 红——`ERR_PACKAGE_PATH_NOT_EXPORTED: './lib/tsc'`：TS 7 原生编译器 exports 不再暴露 `./lib/tsc`，vue-tsc 3.4.1 `resolveTscPath` 默认 `require.resolve('typescript/lib/tsc')` 直接崩（dependabot.yml 9-26 人工规则已预警）。#389 已关闭并由本 PR 取代。
+- **修法（TS 官方 dual-install，vuejs/language-tools #6123 口径）**：
+  - `@typescript/native`: `npm:typescript@^7.1.2`（原生 tsc）
+  - `typescript`: `npm:@typescript/typescript6@^6.0.2`（JS API 线；vue-tsc 3.4.4 识别别名并解析到 `@typescript/old/lib/tsc`）
+  - `vue-tsc`: `^3.4.1` → `^3.4.4`
+  - `tsconfig.json`: 去 deprecated `baseUrl`（TS5101）+ `paths` 改 `./src/*`（TS5090）
+  - `package-lock.json` 重生成（registry.npmjs.org，无镜像 URL）；`dependabot.yml` 注释登记
+- **本地验证**（复刻 Frontend Build）：typecheck exit 0；lint 0 errors（16 warnings 既有）；design:contrast 164 pairs ALL PASS（系统 python）；vitest 761 passed；vite build 成功。
+- **收板口径**：DONE（#389 关闭、#398 已合，trunk 全绿）。
