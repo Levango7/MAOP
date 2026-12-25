@@ -21,13 +21,13 @@
   },
   "dependencies": {
     "chart.js": "^4.6.3",
-    "dompurify": "^3.5.1",
+    "dompurify": "^3.5.2",
     "pinia": "^4.1.0",
     "vis-data": "^8.0.6",
-    "vis-network": "^10.1.7",
-    "vue": "^3.5.47",
+    "vis-network": "^10.3.1",
+    "vue": "^3.5.48",
     "vue-chartjs": "^5.3.7",
-    "vue-router": "^5.7.0"
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -38,12 +38,12 @@
     "@vue/test-utils": "^2.6.0",
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.2.0",
-    "eslint-plugin-vue": "^10.13.0",
-    "globals": "^17.15.0",
+    "eslint-plugin-vue": "^10.14.0",
+    "globals": "^17.15.1",
     "jsdom": "^31.2.0",
     "prettier": "^3.10.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "vite": "^8.4.2",
+    "vite": "^8.4.5",
     "vitest": "^5.0.1",
     "vue-tsc": "^3.4.4"
   }
