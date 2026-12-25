@@ -8,6 +8,9 @@
 # 2) major 一律单独评估、不并进分组：必须看它是否触及"CI 根本没有验证"的表面。
 #    例：typescript 5→7 在补 vue-tsc 门禁前是"永远绿"的假绿 —— 门禁上线后立刻暴露
 #        vue-tsc 3.3.11 依赖 TS 内部 `typescript/lib/tsc`，TS7 直接崩。
+#    2026-12-25 已按 TS 官方双装方案迁移（#389 的等价 PR）：`typescript` 别名到
+#    `@typescript/typescript6`（vue-tsc 3.4.4 的 JS API 线）+ `@typescript/native`
+#    指向 `typescript@^7.1.2`（原生 tsc）；tsconfig 同时去掉 deprecated 的 `baseUrl`。
 version: 2
 updates:
   - package-ecosystem: "pip"
