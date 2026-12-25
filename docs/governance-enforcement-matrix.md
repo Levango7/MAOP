@@ -1,4 +1,4 @@
-# 治理执行面矩阵（2026-12-21 快照）
+# 治理执行面矩阵（2026-12-21 快照；2026-12-25 更新 SQLite fallback 写锁）
 
 图例：`enforced` 表示代码拦截且本次有回归测试；`recorded` 表示只留痕不保证拦得住；
 `partial` / `missing` 表示边界未全接或未实现。**不是法律合规认证**。
@@ -59,7 +59,9 @@
   TenantManager 30s TTL 从 PG 重载（`MAOP_TENANT_RELOAD_TTL_S`）；**无 PG 时**在
   MAOP 侧自动挂 SQLite write-through fallback（`tenant_registry` 表，见
   `test_tenant_sqlite_fallback.py`），新 worker/重启后恢复租户状态，TTL 可见其它
-  worker 的写入。SQLite fallback 不做跨进程读改写锁，仍可能并发竞态。
+  worker 的写入。SQLite fallback 用 `BEGIN IMMEDIATE` 包住整个 load→mutate→write，
+  同机跨进程写者串行化（4 进程并发同名 create 只有 1 个成功）；仍是单机文件，
+  不是跨主机租约；并发首次打开时 WAL 切换的瞬时 `SQLITE_BUSY` 有界重试。
 - **配额**：`py/tests/test_tenant_governance_hardening.py`。企业 QuotaMiddleware 的
   `path_patterns` 增加 `^/api/engine/` → `api_calls`；只在企业开关开启且中间件
   初始化成功时强制，**不是新独立 quota 资源**。
@@ -81,6 +83,5 @@
   上面的 hash chain。**内部非 HTTP DB 写**不在链内。
 - **仍缺**：所有端点的 tenant isolation、云厂商价格/未计价覆盖、旧 DAG/bridge
   **省略 scopes 的兼容路径仍不限制**、旧 DAG 无审批、非 HTTP 内部写操作的 hash chain、
-  OS 沙箱的默认启用与真实 CLI dogfood、SQLite fallback 的并发写锁、更细粒度
-  DAG 对象可见性。
+  OS 沙箱的默认启用与真实 CLI dogfood、更细粒度 DAG 对象可见性。
   不要把矩阵外的格子当成有保证。
