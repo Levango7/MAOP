@@ -39,6 +39,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `tenant_sqlite` 租户 fallback：跨进程写事务用 `BEGIN IMMEDIATE` 包住整个
+  load→mutate→write，修复同机多 worker 并发 create/suspend 的读改写竞态；
+  并发首次打开时 WAL 切换的瞬时 `SQLITE_BUSY` 做有界重试；持久化写失败会回滚
+  SQLite 事务、重载最后已提交快照并向上抛错（不再把未落盘的变更当成功）。
+  新增 4 进程并发创建同名租户只有 1 个成功、并发首次建库全部成功、写失败
+  回滚内存快照的回归测试；治理执行面矩阵同步移除“SQLite fallback 无并发写锁”。
+
 ## [5.9.0] — 2026-12-25
 
 ### 治理层：准入声明语义、RBAC 并集与执行停止（2026-12-20；部分由 12-21 条目更新）
