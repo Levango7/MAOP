@@ -3144,3 +3144,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   - `package-lock.json` 重生成（registry.npmjs.org，无镜像 URL）；`dependabot.yml` 注释登记
 - **本地验证**（复刻 Frontend Build）：typecheck exit 0；lint 0 errors（16 warnings 既有）；design:contrast 164 pairs ALL PASS（系统 python）；vitest 761 passed；vite build 成功。
 - **收板口径**：DONE（#389 关闭、#398 已合，trunk 全绿）。
+
+## CLAIM — chat / `maop run` 租户入口生命周期门（MAOP 治理层，2026-12-26）
+
+- **授权**：用户 2026-12-26 要求接手旧 session `session-21f7fbc7-aac9-44ef-9768-b980ad307f10`，明确本线认领事项、各线分工与进度，先定契约后再实施。
+- **落板前核对**：`origin/master` = 本地 master = `48adfd4d`，0/0，status 净；开放 PR 0、开放 issue 0；master CI run `51832775980` success。
+- **范围**：`py/maop/dashboard/routers/chat.py`、`py/maop/dashboard/services/chat_service.py`、`py/maop/core/agent/llm_chat/chat_engine.py`、`py/maop/cli.py`、`py/maop/cli_run.py`、`py/maop/operator/spec.py`、对应测试、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`AGENT-COORD.md` EOF；不碰 MAOS 签名文件与其它路由。
+- **目标 / 契约**：只补两条尚未接门的真实派发入口的**租户生命周期门**：`POST /api/chat`（JSON / `stream=true`）、`POST /api/chat/stream`、CLI `maop run --tenant-id` 及 operator `spec.tenant` 透传。判定统一复用 `tenant_service.execution_block_reason`（已开启租户隔离时：空身份 / 空登记表 / 未知 / suspended / terminated 拒绝；未启用或企业包不可用则放行）。HTTP 身份只取 `request.state.tenant_id`，绝不接受请求体声明；CLI 只取显式 `--tenant-id`。拒绝发生在 engine / LLM / MaopLoop / dispatcher 之前；放行时以 `tenant_context` 传播并在结束后恢复。**不做**所有端点隔离、per-agent/model ACL、quota、旧 DAG/bridge 兼容路径、DAG 可见性或其它历史边界项。
+- **验收**：新增回归覆盖 403 不触达 engine、body 伪造无效、非流式/流式 current_tenant 透传与恢复、CLI 拒绝早退与放行上下文、operator 命令透传；跑局部 pytest + ruff + mypy + docs 门禁；PR CI 绿后另笔 DONE 回执。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-entry-gates` / `fix/tenant-entry-lifecycle-gates`。

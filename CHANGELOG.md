@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Dashboard chat（`/api/chat`、`/api/chat/stream`）与 CLI `maop run`
+  补齐租户生命周期门：企业租户隔离开启时统一复用
+  `tenant_service.execution_block_reason`（空身份/空登记表/未登记/停用拒绝），
+  HTTP 身份只从认证态读取，CLI 由显式 `--tenant-id`（operator 从
+  `MaopTaskSpec.tenant` 透传）提供；放行后通过 `tenant_context` 覆盖
+  `ChatEngine.chat` / `chat_stream` 与 `MaopLoop.run`。被拒发生在 LLM /
+  engine / agent 调用之前。新增入口契约回归测试；不等于全端点租户隔离。
 - `tenant_sqlite` 租户 fallback：跨进程写事务用 `BEGIN IMMEDIATE` 包住整个
   load→mutate→write，修复同机多 worker 并发 create/suspend 的读改写竞态；
   并发首次打开时 WAL 切换的瞬时 `SQLITE_BUSY` 做有界重试；持久化写失败会回滚

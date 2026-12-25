@@ -31,6 +31,7 @@ if TYPE_CHECKING:
 
 from pydantic import BaseModel, Field
 
+from maop.core.tenant.context import tenant_context
 from maop.memory.facade import MemoryFacade
 from maop.memory.manager import MemoryManagerConfig
 
@@ -64,6 +65,10 @@ class ChatRequest(BaseModel):
     # so /api/stream/agent/{execution_id} SSE subscribers receive the
     # real-time token flow. Empty string disables emission (default).
     execution_id: str = ""
+    # Server-derived tenant scope for the internal chat path. HTTP callers must
+    # never populate this from the request body; the router sources it only
+    # from authenticated ``request.state.tenant_id``.
+    tenant_id: str = ""
 
 
 class ChatResponse(BaseModel):
@@ -120,6 +125,11 @@ class ChatEngine:
 
     async def chat(self, request: ChatRequest) -> ChatResponse:
         """Non-streaming chat: send message, get full response."""
+        with tenant_context(request.tenant_id):
+            return await self._chat(request)
+
+    async def _chat(self, request: ChatRequest) -> ChatResponse:
+        """Run one chat round inside the caller-provided tenant scope."""
         session_id = request.session_id or f"chat-{uuid.uuid4().hex[:8]}"
         agent = request.agent or self._default_agent
         start = time.perf_counter()
@@ -175,6 +185,12 @@ class ChatEngine:
 
     async def chat_stream(self, request: ChatRequest) -> AsyncGenerator[str, None]:
         """Streaming chat: yield SSE-formatted tokens."""
+        with tenant_context(request.tenant_id):
+            async for chunk in self._chat_stream(request):
+                yield chunk
+
+    async def _chat_stream(self, request: ChatRequest) -> AsyncGenerator[str, None]:
+        """Stream one chat round inside the caller-provided tenant scope."""
         session_id = request.session_id or f"chat-{uuid.uuid4().hex[:8]}"
         agent = request.agent or self._default_agent
         # P1-13: when execution_id is set, emit token events to EventBus.

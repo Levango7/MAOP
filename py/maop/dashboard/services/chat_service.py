@@ -64,6 +64,7 @@ def build_chat_request(
     stream: bool,
     max_tokens: int,
     temperature: float,
+    tenant_id: str = "",
 ) -> Any:
     """Build a :class:`ChatRequest` from parsed HTTP body fields."""
     from maop.core.agent.llm_chat.chat_engine import ChatRequest
@@ -78,6 +79,7 @@ def build_chat_request(
         stream=stream,
         max_tokens=max_tokens,
         temperature=temperature,
+        tenant_id=tenant_id,
     )
 
 

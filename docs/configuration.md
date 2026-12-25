@@ -580,6 +580,27 @@ agent_versions 等）据此过滤查询结果；`TenantManager` 另提供 `Tenan
 而不只是断言"当前传进去不生效"—— 后者是零射程的，因为 pydantic 默认丢弃 extras
 时那条 mutation 本来就是惰性的。
 
+### 2026-12-26：chat 与 `maop run` 入口补上租户生命周期门
+
+> 口径更正：本节 2026-10-27 记载的「无身份 / 空登记表放行」是当时版本；后续
+> `a57dec61` 已把企业 `TENANT_ISOLATION` 开启时的语义改为 **fail-closed**
+> （空身份、空登记表、未登记、`suspended`/`terminated` 均拒绝），个人版 /
+> 租户能力不可用仍放行。当前判定以 `tenant_service.execution_block_reason` 与
+> [治理执行面矩阵](governance-enforcement-matrix.md) 为准。
+
+本次只给两条此前没有接门的真实派发入口补 **租户生命周期门 + `tenant_context` 透传**：
+
+- **Dashboard chat**：`POST /api/chat`（JSON 与 `stream=true`）和 `POST /api/chat/stream`
+  在构造 ChatEngine / 读取记忆 / 调 LLM 之前调用 `execution_block_reason`；被拒返回
+  HTTP 403。身份只从 `request.state.tenant_id` 经 `tenant_id_from_request` 读取，
+  `ChatRequestBody` 不增加租户字段，请求体伪造不生效。
+- **CLI `maop run`**：新增 `--tenant-id <id>` 显式输入，在 `MaopLoop` 构造 / run 前
+  执行同一判定；被拒打印 `[BLOCK] tenant gate: ...` 并退出 1。放行时以
+  `tenant_context(tenant_id)` 包住 loop 执行。operator 在 `spec.tenant` 非空时把
+  它作为 `--tenant-id` 传给 `maop run`；为空保持旧命令形状。
+- **边界**：仍不做 per-agent/model ACL、资源配额、按租户隔离的负载均衡 / 路由评分 /
+  熔断器 / 数据文件，也不等于“所有端点 tenant isolation”。本批只钉生命周期门。
+
 ---
 
 ## 验证门（`plan.gates`）
