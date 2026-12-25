@@ -3153,3 +3153,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **目标 / 契约**：只补两条尚未接门的真实派发入口的**租户生命周期门**：`POST /api/chat`（JSON / `stream=true`）、`POST /api/chat/stream`、CLI `maop run --tenant-id` 及 operator `spec.tenant` 透传。判定统一复用 `tenant_service.execution_block_reason`（已开启租户隔离时：空身份 / 空登记表 / 未知 / suspended / terminated 拒绝；未启用或企业包不可用则放行）。HTTP 身份只取 `request.state.tenant_id`，绝不接受请求体声明；CLI 只取显式 `--tenant-id`。拒绝发生在 engine / LLM / MaopLoop / dispatcher 之前；放行时以 `tenant_context` 传播并在结束后恢复。**不做**所有端点隔离、per-agent/model ACL、quota、旧 DAG/bridge 兼容路径、DAG 可见性或其它历史边界项。
 - **验收**：新增回归覆盖 403 不触达 engine、body 伪造无效、非流式/流式 current_tenant 透传与恢复、CLI 拒绝早退与放行上下文、operator 命令透传；跑局部 pytest + ruff + mypy + docs 门禁；PR CI 绿后另笔 DONE 回执。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-entry-gates` / `fix/tenant-entry-lifecycle-gates`。
+
+## #402 DONE — chat / `maop run` 租户入口生命周期门（MAOP 治理层，2026-12-26）
+
+- **PR**：[#402](https://github.com/Levango7/MAOP/pull/402)；head `f7fe1935`；squash 合并 **`afc444cd`**（2026-12-25T23:47:19Z）。CLAIM 见本台账上一段（`e471d8cb`，已随 PR 合并）。
+- **CI**：run `51857333352` 全绿 — **25 success + 7 skipped，0 红 0 cancelled**（9 腿 pytest 矩阵覆盖 Linux 3.10–3.13 / Windows 3.10–3.13 / macOS 3.13，另有 Lint、Docs gate、Frontend、Playwright E2E、Wheel/Personal install、Alembic、SAST、Secret Scan、Perf Smoke 等；`CI merge gate` 与 `Required checks satisfiability canary` success）。
+- **内容**：Dashboard chat（`POST /api/chat` 含 `stream=true`、`/api/chat/stream`）与 CLI `maop run --tenant-id` 统一复用 `tenant_service.execution_block_reason` 做生命周期门；被拒发生在 ChatEngine / 记忆 / LLM / `MaopLoop` / dispatcher 之前（HTTP 403、CLI `[BLOCK]` + 退出 1）。HTTP 身份只读认证态 `request.state.tenant_id`，`ChatRequestBody` 不带租户字段；CLI 身份只来自显式 `--tenant-id`，operator 从 `MaopTaskSpec.tenant` 非空时透传。放行时 `tenant_context` 覆盖 `ChatEngine.chat` / `chat_stream` 与 `MaopLoop.run`，结束后恢复（含异常/流关闭）。
+- **回归**：新增 `py/tests/test_tenant_entry_lifecycle_gates.py`（403 不触达 engine、body 伪造无效、非流式/流式 tenant_context 透传与恢复、CLI 拒绝早退与放行上下文、operator 命令透传）；相关 15 套件 **216 passed**，另 chat/router 邻近6套件 **540 passed**；`ruff 0.17.8` 改动文件通过，`mypy` 改动模块通过，docs-consistency / silent-exceptions / config-drift / API-contract / doc-reconcile 均 OK。
+- **文档**：`docs/configuration.md` 补 2026-12-26 入口生命周期门与“旧口径已由 a57dec61 置为 fail-closed”的更正；`docs/governance-enforcement-matrix.md` 补入口契约和仍缺边界；`CHANGELOG.md` `[Unreleased]` 记录。
+- **边界**：只补 chat 与 `maop run` 的租户**生命周期门 + 身份作用域透传**，不做全端点 tenant isolation、per-agent/model ACL、quota、路由/熔断/数据文件隔离，也不动旧 DAG/bridge legacy 路径、旧 DAG 审批、DAG 对象级可见性；MAOS signed 文件未改。
+- **收板口径**：DONE（#402 已 squash 合并进 master；本地 master 已对齐 `afc444cd`）。
