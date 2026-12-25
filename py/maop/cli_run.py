@@ -18,6 +18,7 @@ from maop.core.agent.delegation.depth import (
     MAX_SELF_DELEGATION_DEPTH,
     current_depth,
 )
+from maop.core.tenant.context import tenant_context
 
 
 def unknown_agent_warning(agent: str, root: Any) -> str | None:
@@ -107,7 +108,10 @@ def _emit_fail(name: str, exc: BaseException | str) -> None:
     print(f"[FAIL] {name} 失败: {exc}", file=sys.stderr)
 
 
-def cmd_run(task: str, depth: int = 0, agent: str = "", max_turns: int = 0) -> Any:
+def cmd_run(
+    task: str, depth: int = 0, agent: str = "", max_turns: int = 0,
+    tenant_id: str = "",
+) -> Any:
     """Run a task through Python-native MaopLoop.
 
     Depth arrives from ``--depth`` or from the inherited
@@ -125,6 +129,10 @@ def cmd_run(task: str, depth: int = 0, agent: str = "", max_turns: int = 0) -> A
     (dispatch attempts) for this run; ``0`` = unlimited (default —
     previous behaviour). 实际消耗经 ``[USAGE] turns=N`` 行向调用方
     报告（k8s operator 解析该行写回 ``status.turns``）。
+
+    ``tenant_id`` (``--tenant-id``) is an explicit operator-supplied identity.
+    Enterprise tenant isolation uses it for the shared lifecycle gate and the
+    execution context; personal/unconfigured editions keep the old allow path.
     """
     depth = max(depth, current_depth())
     if depth >= MAX_SELF_DELEGATION_DEPTH:
@@ -137,6 +145,13 @@ def cmd_run(task: str, depth: int = 0, agent: str = "", max_turns: int = 0) -> A
     start = time.monotonic()
     try:
         import asyncio
+
+        from maop.dashboard.services import tenant_service
+
+        block_reason = tenant_service.execution_block_reason(tenant_id)
+        if block_reason:
+            print(f"[BLOCK] tenant gate: {block_reason}", file=sys.stderr)
+            sys.exit(1)
 
         # 延迟导入：cli.py 是本模块的门面（re-export），模块级导入会成环；
         # 复用其 _runtime_root 也避免在 config-drift 门禁里重复一次 env 写。
@@ -153,7 +168,8 @@ def cmd_run(task: str, depth: int = 0, agent: str = "", max_turns: int = 0) -> A
             sys.exit(1)
 
         loop = MaopLoop(root_dir=str(_runtime_root()))
-        result = asyncio.run(loop.run(task, agent=agent, max_turns=max_turns or None))
+        with tenant_context(tenant_id):
+            result = asyncio.run(loop.run(task, agent=agent, max_turns=max_turns or None))
         elapsed = (time.monotonic() - start) * 1000
         # 输出执行结果
         if result.trace_id:

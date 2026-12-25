@@ -1,4 +1,4 @@
-# 治理执行面矩阵（2026-12-21 快照；2026-12-25 更新 SQLite fallback 写锁）
+# 治理执行面矩阵（2026-12-21 快照；2026-12-25 更新 SQLite fallback 写锁；2026-12-26 补 chat / maop run 租户入口门）
 
 图例：`enforced` 表示代码拦截且本次有回归测试；`recorded` 表示只留痕不保证拦得住；
 `partial` / `missing` 表示边界未全接或未实现。**不是法律合规认证**。
@@ -54,8 +54,18 @@
   也过 tenant lifecycle 与 `tenant_context`。两者修改类配额 pattern 已加入；
   旧 DAG 仍无审批机制。
 - **租户**：`py/tests/test_tenant_governance_hardening.py`、`test_dag_tenant_attribution.py`。
-  企业 `TENANT_ISOLATION` 开启时空 tenant / 空登记表 fail-closed；只覆盖
-  `/api/engine` 的提交/批准与旧 DAG 的既有 gate，**不是所有端点**。
+  企业 `TENANT_ISOLATION` 开启时空 tenant / 空登记表 fail-closed；原先只覆盖
+  `/api/engine` 的提交/批准与旧 DAG/bridge 的既有 gate，**不是所有端点**。
+  **2026-12-26 补门**：`POST /api/chat`（含 `stream=true`）与 `POST /api/chat/stream`
+  进入 ChatEngine / 记忆 / LLM / Dispatcher 前，以及 `maop run --tenant-id`
+  进入 `MaopLoop` 前，统一复用 `tenant_service.execution_block_reason`。
+  HTTP 身份只取认证态 `request.state.tenant_id`（`ChatRequestBody` 无租户字段，
+  请求体伪造无效）；CLI 只接受显式 `--tenant-id`，operator 从
+  `MaopTaskSpec.tenant` 透传。拒绝发生在任何 engine / agent / LLM 调用之前
+  （chat 403，CLI `[BLOCK]` + 退出 1）；放行时 `tenant_context` 覆盖
+  `ChatEngine.chat` / `chat_stream` 与 `MaopLoop.run`，结束后恢复。
+  回归见 `test_tenant_entry_lifecycle_gates.py`。覆盖范围仍仅为这两条入口的
+  **生命周期门与身份传播**，不包含 per-agent/model ACL、quota 或状态隔离。
   TenantManager 30s TTL 从 PG 重载（`MAOP_TENANT_RELOAD_TTL_S`）；**无 PG 时**在
   MAOP 侧自动挂 SQLite write-through fallback（`tenant_registry` 表，见
   `test_tenant_sqlite_fallback.py`），新 worker/重启后恢复租户状态，TTL 可见其它
@@ -81,7 +91,8 @@
   `setup_security_middleware` 明确 `add_middleware(AuditMiddleware, enabled=True)`；
   所有请求写 `maop.audit` 结构化日志（含身份/角色/租户/状态/延迟）；HTTP 写请求另进
   上面的 hash chain。**内部非 HTTP DB 写**不在链内。
-- **仍缺**：所有端点的 tenant isolation、云厂商价格/未计价覆盖、旧 DAG/bridge
+- **仍缺**：除上述租户生命周期门之外的所有端点 tenant isolation / 对象级权限与资源隔离、
+  云厂商价格/未计价覆盖、旧 DAG/bridge
   **省略 scopes 的兼容路径仍不限制**、旧 DAG 无审批、非 HTTP 内部写操作的 hash chain、
   OS 沙箱的默认启用与真实 CLI dogfood、更细粒度 DAG 对象可见性。
   不要把矩阵外的格子当成有保证。

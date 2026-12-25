@@ -104,12 +104,16 @@ def command_for(
     任务级 turn 上限（一个 turn = 一次 dispatch 尝试）；operator 总是透传。
     实际消耗经 ``[USAGE] turns=N`` 行回写 ``status.turns``。
 
-    诚实边界：``tenant`` 仍只校验与透传记录；tokensUsed/配额是后续里程碑。
+    ``spec.tenant`` 非空时插入 ``--tenant-id <spec.tenant>``，让 CLI 的租户
+    生命周期门与 ``tenant_context`` 使用同一身份；为空时保持旧命令形状。
+    tokensUsed/配额仍是后续里程碑。
     """
     command = ["maop", "run"]
     if pin_agent:
         command += ["--agent", spec.agent]
     if apply_turn_budget:
         command += ["--max-turns", str(spec.max_turns)]
+    if spec.tenant:
+        command += ["--tenant-id", spec.tenant]
     command += ["--task", spec.prompt]
     return command

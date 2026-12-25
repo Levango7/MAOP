@@ -651,6 +651,8 @@ def main() -> Any:
                         help="Pin the executing agent (MaopLoop forced_agent)")
     parser.add_argument("--max-turns", type=int, default=0, dest="max_turns",
                         help="Cap orchestration turns for run (0 = unlimited)")
+    parser.add_argument("--tenant-id", default="", dest="tenant_id",
+                        help="Tenant scope for enterprise lifecycle gate and attribution (run)")
     parser.add_argument("--port", "-p", type=int, default=9079, help="Dashboard port (default: 9079)")
     parser.add_argument("--host", default="127.0.0.1", help="Dashboard host (default: 127.0.0.1)")
     args = parser.parse_args()
@@ -666,7 +668,8 @@ def main() -> Any:
     elif args.action == "run":
         if not args.task:
             sys.exit(1)
-        cmd_run(args.task, depth=args.depth, agent=args.agent, max_turns=args.max_turns)
+        cmd_run(args.task, depth=args.depth, agent=args.agent, max_turns=args.max_turns,
+                tenant_id=args.tenant_id)
     elif args.action == "validate":
         cmd_validate()
     elif args.action == "health":
