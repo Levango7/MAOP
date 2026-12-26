@@ -3163,3 +3163,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`docs/configuration.md` 补 2026-12-26 入口生命周期门与“旧口径已由 a57dec61 置为 fail-closed”的更正；`docs/governance-enforcement-matrix.md` 补入口契约和仍缺边界；`CHANGELOG.md` `[Unreleased]` 记录。
 - **边界**：只补 chat 与 `maop run` 的租户**生命周期门 + 身份作用域透传**，不做全端点 tenant isolation、per-agent/model ACL、quota、路由/熔断/数据文件隔离，也不动旧 DAG/bridge legacy 路径、旧 DAG 审批、DAG 对象级可见性；MAOS signed 文件未改。
 - **收板口径**：DONE（#402 已 squash 合并进 master；本地 master 已对齐 `afc444cd`）。
+
+## CLAIM — 旧 DAG / bridge scopes 严格模式（MAOP 治理层，2026-12-27）
+
+- **授权**：用户 2026-12-27 03:40 确认按上一轮风险清单开始解决未关闭项；先做低风险、默认兼容的第一批。
+- **落板前核对**：`origin/master` = 本地 master = `ab7e8d10`；status 净；无开放 PR（#402/#403 已合）；最近 trunk CI success。
+- **范围**：`py/maop/config/settings.py`、`py/maop/dashboard/services/delegation_governance.py`、`py/maop/dashboard/services/execution_service.py`、`py/maop/dashboard/routers/dag.py`、`py/maop/dashboard/routers/agent_proxy.py`、对应新测试、`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`AGENT-COORD.md` EOF。
+- **目标 / 契约**：新增 `MAOP_LEGACY_SCOPES_REQUIRED`（默认 0）。关闭时保持当前 `legacy_unscoped` 兼容路径；设为 1 时 `/api/dag/execute` 与 `/api/bridge/call` 省略 `scopes` 在 Engine/Dispatcher 之前返回 HTTP 400，不再记 `legacy_unscoped` 后执行。显式 `scopes` 的 AgentCard 准入/空数组 400/read-only 影子语义不变。
+- **明确不做**：不默认开启、不改 `scopes` 仍是 admission-only 的语义、不补旧 DAG 审批、不改 ACL/quota/租户状态隔离、不碰 MAOS 签名文件。
+- **验收**：新 strict/default 对照回归 + 既存旧入口测试；ruff 0.17.8、mypy 改动模块、docs/config/API/env drift、silent-exception 门禁；PR CI 绿后合入并补 DONE。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-legacy-scope-strict` / `feat/legacy-scope-strict-mode`。
