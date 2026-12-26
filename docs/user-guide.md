@@ -9,13 +9,16 @@
 MAOP（Multi Agents Orchestration Platform）是一个企业级多智能体编排平台，提供：
 
 - 多 LLM 后端统一接入与路由
-- MCP（Model Context Protocol）工具市场
+- MCP（Model Context Protocol）工具接入（工具市场面已按 ADR-032 默认下线）
 - 多租户隔离与 RBAC 权限
 - GDPR 合规与数据主体权利
 - LDAP/Active Directory 集成
 - 组织层级树与权限继承
 - Agent 生命周期管理与自愈
-- 三层记忆系统（短期 / 长期 / 向量）
+- 委托治理：scopes 权限声明、人工审批、委托账本、DAG 幂等、审计哈希链（对外产品面）
+- ~~三层记忆系统（短期 / 长期 / 向量）~~（ADR-032 已默认下线）
+
+> **治理聚焦面（ADR-032，2026-12-21）**：旧记忆 / 向量检索 / 知识图谱 / 自我演化 / 工具市场的 API 与界面已**默认下线**（API 返回 HTTP 410）；代码与数据保留，回滚开关见 [ADR-032](adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)。
 
 ### 1.2 系统要求
 
@@ -28,7 +31,7 @@ MAOP（Multi Agents Orchestration Platform）是一个企业级多智能体编�
 
 ### 1.3 版本说明
 
-MAOP 个人版（v5.9.0）为单机/小团队设计，包含完整的 Agent 编排、记忆系统、工具集成能力。
+MAOP 个人版（v5.9.0）为单机/小团队设计，包含 Agent 编排、委托治理与工具集成能力（旧记忆/演化/市场面已按 ADR-032 默认下线）。
 
 **企业版功能**（RBAC、多租户、SSO、配额管理、审计日志、分布式执行等）由独立的商业包 **MAOS**（`maop-enterprise`）提供，需商业授权。个人版不包含这些功能。
 
@@ -63,7 +66,7 @@ cd dashboard-enterprise && npm install && npm run build
 |--------|------|
 | `[dev]` | pytest / ruff / mypy 等开发工具 |
 | `[ml]` | sentence-transformers / hnswlib |
-| `[multimodal]` | CLIP 图像嵌入（torch + transformers） |
+| `[multimodal]` | CLIP 图像嵌入（torch + transformers；对应能力已按 ADR-032 默认下线） |
 | `[otel]` | OpenTelemetry |
 | `[postgresql]` | PostgreSQL + pgvector |
 | `[enterprise]` | 企业模块所需第三方依赖（企业代码本身在私有仓 MAOS） |

@@ -8,6 +8,8 @@
 > **定位的决策记录**：[ADR-031](docs/adr/031-governance-layer-positioning.md)（2026-12-01，取代 ADR-013 的"LLM 直连主路径"决策）。该 ADR 同时确立了治理默认生效的原则（权限门默认开、无规则放行并记账、每次派发留 `run.policy` 审计）。
 >
 > **适配器计数口径**（2026-12-21 用脚本核对 `config/agents.yaml`）：顶层共 **15** 个条目 = **13 个第三方 CLI 条目**（其中 `omniroute` 虽 `enabled: true` 但 `cli: ''`，派发时返回 `exit_code=-1`，不算开箱可用；实际可用第三方 CLI 为 12 个）+ **1 个自研适配器**（`doc-pipeline`，`driver: python`，不是第三方 CLI）+ **1 个 MAOP 自引用**（`max_self_ref_depth=3` 防递归）。能力矩阵/超时/SLA 见该文件。
+>
+> **治理聚焦面（ADR-032，2026-12-21）**：对外产品面已收敛为「外部 CLI agent 的委托与治理」。旧**记忆 / 向量检索 / 知识图谱 / 自我演化 / 工具市场**的 UI 与 API 已**默认下线**（API 返回 HTTP 410）；代码与数据保留，需要临时回滚时设 `MAOP_LEGACY_SURFACES_ENABLED=1`（API）与 `VITE_MAOP_NAV_PROFILE=full`（前端）。本 README 中涉及这些旧面的段落（能力表、Use Case 3、Dashboard、Core Modules）是**历史描述**，现状以 [ADR-032](docs/adr/032-governance-surface-freeze-and-os-sandbox-boundary.md) 为准。
 
 ## Architecture
 
@@ -49,8 +51,8 @@ MAOP 自 2026-07-20 起采用 **单一代码库 + 运行时 Edition 检测** 的
 |------|----------|------------|
 | 多代理编排 (Multi-Agent Orchestration) | ✓ | ✓ |
 | MCP Hub | ✓ | ✓ |
-| 三层记忆 (Three-Layer Memory) | ✓ | ✓ |
-| 向量检索 (Vector Search) | ✓ | ✓ |
+| 三层记忆 (Three-Layer Memory) | 已下线（ADR-032） | 已下线（ADR-032） |
+| 向量检索 (Vector Search) | 已下线（ADR-032） | 已下线（ADR-032） |
 | 预算守卫 (Budget Guard) | ✓ | ✓ |
 | 熔断器 (Circuit Breaker) | ✓ | ✓ |
 | 热重载 (Hot Reload) | ✓ | ✓ |
@@ -293,7 +295,7 @@ maop run --task "refactor auth module to use JWT"
 **Key features used:**
 - Dynamic routing: agent selected by capability match + regex scoring
 - Circuit breaker: auto-failover if an agent fails repeatedly
-- Three-layer memory: context preserved across agent handoffs
+- Three-layer memory: context preserved across agent handoffs（ADR-032 已默认下线）
 - Plan-Execute-Verify loop: auto-validation after each step
 
 ### 2. Enterprise Deployment — RBAC + Multi-Tenant
@@ -346,6 +348,8 @@ maop start --port 9079
 
 ### 3. Tool Calling + Memory-Augmented Chat
 
+> **注（ADR-032）**：三层记忆 / 知识图谱 / 多模态记忆的 API 与界面已默认 410 下线；本节当前仍有效的是 Chat + MCP 工具调用。
+
 Build a knowledge-augmented assistant:
 
 ```bash
@@ -368,11 +372,11 @@ curl -X POST http://localhost:9079/api/chat `
 
 **Key features used:**
 - MCP integration: Stdio/WebSocket/HTTP SSE transports (SSE active at /api/chat/stream; ADR-006 superseded)
-- Three-layer memory: Working (current turn) -> Episodic (conversation) -> Semantic (knowledge graph)
+- Three-layer memory: Working (current turn) -> Episodic (conversation) -> Semantic (knowledge graph)（ADR-032 已默认下线）
 - Tool lifecycle: register -> enable -> call -> disable
 - Streaming: WebSocket for bidirectional + HTTP SSE for unidirectional real-time output (SSE at /api/chat/stream; ADR-006 superseded)
 
-**Multimodal memory (personal edition, CLIP):** with the `[multimodal]` extra
+**Multimodal memory（已按 ADR-032 默认下线；以下为历史说明）(personal edition, CLIP):** with the `[multimodal]` extra
 installed (`pip install maop-orchestrator[multimodal]`), images uploaded in chat
 are embedded into the same 512-dim CLIP space as text and become searchable
 across modalities ("find the screenshot with the red error banner"). Uploads
@@ -459,8 +463,8 @@ Web dashboard at `http://localhost:9079` with:
 - Performance metrics with latency distribution & radar charts
 - Cost tracking with trend analysis & agent cost breakdown
 - Real-time streaming for task execution (WebSocket + HTTP SSE)
-- Memory search & knowledge graph visualization
-- Self-evolution suggestions & analysis
+- ~~Memory search & knowledge graph visualization~~（ADR-032 默认 410 下线）
+- ~~Self-evolution suggestions & analysis~~（ADR-032 默认 410 下线）
 - Multi-tenant support with per-tenant quotas (enforced on covered API paths; see the governance matrix)
 
 前端源码位于 `dashboard-enterprise/`（Vue 3 + Vite），构建产物输出到 `dashboard/dist-enterprise/`。原生 JS 版本已于 v4 移除（git history 留存）。
@@ -476,13 +480,13 @@ Web dashboard at `http://localhost:9079` with:
 | `core/agent/evolution/phases.py` | Phase context & result models |
 | `core/monitoring/otel.py` | OpenTelemetry native tracing integration |
 | `core/agent/delegation/a2a.py` | Agent-to-Agent (A2A) protocol implementation |
-| `core/evolution/regression.py` | CI/CD regression testing & persona simulation |
+| `core/evolution/regression.py` | CI/CD regression testing & persona simulation（ADR-032 已默认下线） |
 | `core/security/byok.py` | Bring-Your-Own-Key gateway |
-| `core/evolution/skill_version.py` | Skill Git-based version management |
+| `core/evolution/skill_version.py` | Skill Git-based version management（ADR-032 已默认下线） |
 | `core/tenant/manager.py` | Multi-tenant isolation & quota management（RLS/配额/审计子模块见 `core/tenant/`） |
 | `core/reliability/event_bus.py` | Async event bus |
 | `core/reliability/circuit_breaker.py` | Circuit breaker pattern |
-| `core/memory/vector.py` | Vector store for semantic search |
+| `core/memory/vector.py` | Vector store for semantic search（ADR-032 已默认下线） |
 | `core/reliability/streaming.py` | Streaming infrastructure (WebSocket + HTTP SSE at /api/chat/stream；ADR-006 的"SSE 删除"决定已于 2026-07-21 被 Python 重写取代，SSE 回归) |
 | `core/security/` | 安全子包：认证、授权、加密、密钥管理等安全相关能力（2026-07 新增；core/ 现有 17 个子包，见架构表） |
 | `config/edition.py` | Dual-edition 注册表与 FeatureFlag gate（[ADR-016](docs/adr/016-dual-edition-architecture.md)） |
@@ -527,7 +531,7 @@ Key architectural decisions in [docs/adr/](docs/adr/README.md):
 
 ## 版本说明
 
-MAOP 个人版（v5.9.0）为单机/小团队设计，包含完整的 Agent 编排、记忆系统、工具集成能力。
+MAOP 个人版（v5.9.0）为单机/小团队设计，包含 Agent 编排、委托治理与工具集成能力（旧记忆/演化/市场面已按 ADR-032 默认下线）。
 
 **企业版功能**（RBAC、多租户、SSO、配额管理、审计日志、分布式执行等）由独立的商业包 **MAOS**（`maop-enterprise`）提供，需商业授权。个人版不包含这些功能。
 

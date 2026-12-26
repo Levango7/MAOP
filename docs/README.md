@@ -41,7 +41,7 @@
 | [RBAC 有效角色](./rbac-effective-roles.md) | 有效角色 = 凭证基础角色 ∪ RBAC grants；撤 grant 不收回基础角色（2026-12-20） |
 | [产品设计 RFC-001](./product-design-rfc-001.md) | MAOP 控制台从"功能仓库"到"工作台"的产品设计演进方案（A/B/C 三迭代已实施，见文末实施结果） |
 | [接口盘点报告](./_盘点_MAOP_OpsMesh_Interaction.md) | MAOP × OpsMesh × Interaction 三项目接口盘点，含 API 端点/鉴权/事件总线 |
-| [架构决策记录](./adr/README.md) | ADR 001–021，含双版架构、HA 设计、Python 主引擎、安全加固等关键决策 |
+| [架构决策记录](./adr/README.md) | ADR 001–032，含双版架构、HA 设计、Python 主引擎、安全加固、治理层定位（ADR-031）与治理聚焦冻结（ADR-032）等关键决策 |
 
 ### 战略文档的权威顺序（2026-12-12 落文）
 

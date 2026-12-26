@@ -36,6 +36,17 @@ publish（仅 tag push `v*`；2026-10-06 才补上 tag 触发，见 §3 第 3 �
   - `py/scripts/check_file_size.py`：单文件 800 行上限，`migrations/` 整体豁免，
     存量 7 个文件 allowlist 带拆分排期、双向一致（拆完必须移除条目）。
   两侧的守卫在 `py/tests/test_quality_gates.py`（变异自证 + 双向一致性 + ci.yml 接线断言）。
+- 同一 job 另跑两条 2026-12-27 新增门禁（同样纯 stdlib、不新增 job 名）：
+  - `py/scripts/check_adr_index.py`：`docs/adr` 文件 ↔ `docs/adr/README.md` 索引表
+    **双向一致**（每个 ADR 文件必须被索引精确链到；索引行必须指向存在的文件）；
+    编号唯一且文件名必须是「三位编号-短横-名称.md」形状；min..max 之间的缺号必须在
+    README 正文里说明（如 `024–028`）；`docs/README.md` 的「ADR 001–032」范围须等于
+    实际最小/最大编号。
+    守卫在 `py/tests/test_adr_index_gate.py`（每条判据一个合成违规 + 真实树 + ci.yml 接线）。
+  - `py/scripts/check_frontend_size.py`：前端 `dashboard-enterprise/src` 下
+    Vue/TS/JS 文件的 800 行上限，存量 16 个视图（最大 `views/Agents.vue` 1614 行）
+    进 allowlist、**双向一致**（拆到阈值以下必须删条目；新超标必须当场拆分）。
+    守卫在 `py/tests/test_frontend_size_gate.py`。
 
 - `scope` 把变更集交给 `py/scripts/ci_path_scope.py` 分类，输出 `code=true|false`。
 - `code=false`（docs-only）时，`lint` 与 `frontend` 及它们的下游作业被**跳过**（skipped）。
@@ -151,6 +162,8 @@ functions 55.5 / lines 63.5），**只许往上抬**；要降必须连带改
 | `py/tests/test_requirements_lock_sync.py` | `requirements.lock` 的直依赖段必须逐条镜像 `pyproject.toml` |
 | `py/tests/test_docs_consistency_gate.py` | 文档一致性门禁：范围只来自索引当前章节、豁免必须写理由、注入死路径必须判红、`docs-gate` 作业不许挂 `if` |
 | `py/tests/test_script_modes.py` | **shebang ⇒ git 索引必须 100755**。为什么要独立一条：ruff 的 `EXE001` 在 **Windows 上不报告**（可执行位是 POSIX 概念），于是"本机 lint 全绿"与"CI Linux 上 11 条红"可以同时成立 —— 2026-11-17 把 `scripts/` 纳入 lint 范围时正是这样炸的。本用例只读 `git ls-files -s` 的模式位，不依赖平台、也不依赖 ruff 是否启用该规则 |
+| `py/tests/test_adr_index_gate.py` | ADR 索引完整性（`check_adr_index.py`）：文件↔索引双向、编号唯一、缺号须在 README 说明、`docs/README.md` 范围须等于实际 min–max；每条判据都有合成违规自证 + 真实树断言 + `docs-gate` 接线断言 |
+| `py/tests/test_frontend_size_gate.py` | 前端 800 行硬闸（`check_frontend_size.py`）：Vue/TS/JS 超限检测、allowlist 双向（新增红/失效红）、真实树 16 个存量全在册、`docs-gate` 接线断言 |
 | `py/tests/test_ci_required_checks.py` | required 清单（`.github/ci-required-checks.json`）↔ `ci.yml` 作业形状 ↔ §7.2 散文 三方一致：不许改名/删作业导致上下文永不上报，不许 required 作业在 PR 上恒不产出（沿 needs 链递归查），不许矩阵名当 required |
 | `py/tests/test_ci_merge_gate.py` | 聚合守卫的两面：判定脚本的策略单测（白名单式 + fail closed + docs-only 的 skipped 必须放行），以及 ci.yml 里 gate 的形状（name 稳定、`if: always()` 不许掉、needs 盖住全部重活、不许纳 push-only 作业） |
 | `py/tests/test_delegations_table_readers.py` | `delegations` 表**无写入方**（`insert_delegation` 只有测试调用），所以读它的地方一律报 0。本门禁按 AST 数产品码里"`FROM/INTO/UPDATE/JOIN delegations`"的字符串字面量（**剥掉 docstring 与裸字符串语句**，避免把散文当命中），只准减不准加：① 出现未登记的文件即红；② 总数超基线即红；③ 登记表里某条已不存在也必须同步删（防台账虚账）；④ 自检喂一份合成文件证明探针活着、并断言真树数到的就是基线（防"0 命中"冒充通过） |

@@ -39,6 +39,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- 两道新 CI 门禁（2026-12-27，落在 `docs-gate` 作业，纯 stdlib、不新增 job 名）：
+  - `py/scripts/check_adr_index.py`：ADR 索引完整性——`docs/adr` 文件 ↔
+    `docs/adr/README.md` 索引表双向一致、编号唯一、缺号须在索引正文说明、
+    `docs/README.md` 的 ADR 范围须等于实际最小/最大编号；补收 029/030，
+    022 前缀冲突消除（实施方案移至 `docs/multimodal-batch1-plan.md`）。
+  - `py/scripts/check_frontend_size.py`：前端 800 行文件规模棘轮（存量 16 个视图
+    进 allowlist、双向一致，新超标必须拆分）。
+- 文档对齐 ADR-032 治理聚焦面：README / `docs/user-guide.md` / ROADMAP 标注
+  旧记忆/向量/知识图谱/自我演化/工具市场面默认 410 下线；ROADMAP「阶段二·智能增强」
+  里程碑标注冻结。
+
 ### Fixed
 
 - 新增默认关闭的旧入口 scopes 严格模式 `MAOP_LEGACY_SCOPES_REQUIRED=1`：
@@ -46,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   在 Engine / Dispatcher 之前返回 HTTP 400，不再记录 `legacy_unscoped` 后执行；
   显式 `scopes` 的 AgentCard 校验与 read-only 影子语义不变。默认仍兼容旧调用方，
   只要求必须声明 scopes，不是完整运行时沙箱或旧 DAG 审批。
+- ROADMAP T2.3 关闭记录被 v5.9.0 发布 PR #395 以旧版文件覆盖回退（`[x]` 变回 `[ ]`、
+  7 个 nightly run 的关闭证据消失）；本次恢复 `[x]` 与证据并注明原因。
 - Dashboard chat（`/api/chat`、`/api/chat/stream`）与 CLI `maop run`
   补齐租户生命周期门：企业租户隔离开启时统一复用
   `tenant_service.execution_block_reason`（空身份/空登记表/未登记/停用拒绝），
