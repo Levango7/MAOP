@@ -3173,3 +3173,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **明确不做**：不默认开启、不改 `scopes` 仍是 admission-only 的语义、不补旧 DAG 审批、不改 ACL/quota/租户状态隔离、不碰 MAOS 签名文件。
 - **验收**：新 strict/default 对照回归 + 既存旧入口测试；ruff 0.17.8、mypy 改动模块、docs/config/API/env drift、silent-exception 门禁；PR CI 绿后合入并补 DONE。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-legacy-scope-strict` / `feat/legacy-scope-strict-mode`。
+
+## #404 DONE — 旧 DAG / bridge scopes 严格模式（MAOP 治理层，2026-12-27）
+
+- **PR**：[#404](https://github.com/Levango7/MAOP/pull/404)；head `e7c778de`；squash 合并 **`fe7eb5d1`**（2026-12-26T20:40:32Z）。CLAIM 见本台账上一段（`f962c6f0`，已随 PR 合并）。
+- **CI**：run `52000771631` 全绿 — **25 success + 7 skipped，0 红 0 cancelled**（9 腿 pytest 矩阵 Ubuntu 3.10–3.13 / Windows 3.10–3.13 / macOS 3.13、Lint（ruff 0.17.8 + mypy）、Docs gate、Frontend、Playwright E2E、Wheel/Personal install、Alembic、SAST、Secret Scan、Perf Smoke 等；`CI merge gate` 与 `Required checks satisfiability canary` success）。
+- **内容**：新增 `MAOP_LEGACY_SCOPES_REQUIRED`（默认 `0`）→ `MAOPSettings.legacy_scopes_required`。关闭时旧 DAG/`/api/bridge/call` 省略 `scopes` 仍走 `legacy_unscoped` 兼容路径；开启后两入口省略 `scopes` 在 Engine / Dispatcher 之前直接 HTTP 400，不再记 `legacy_unscoped` 后执行。显式 `scopes` 的 AgentCard 准入、空数组 400、read-only 影子语义不变。服务层 `execute_dag` 与 router 均检查，避免绕过；错误文案/判定共用 `delegation_governance.legacy_scope_required_reason()`。
+- **回归**：新增 `py/tests/test_legacy_scope_strict_mode.py` **7 passed**（设置默认/env 映射；两入口 strict 下 400 且 Dispatcher 未调用；默认 off 仍 200 且记录 `legacy_unscoped`；显式 read scopes 仍走影子）；定向设置/env drift/质量门/旧入口/tenant **80 passed**；扩展 bridge/DAG/router coverage **319 passed**；ruff 0.17.8 改动文件、mypy 改动模块、docs consistency、silent exceptions、config drift、API contract、doc reconcile 均通过。
+- **文档**：`.env.example` / `docs/configuration.md` 配置说明；`docs/governance-enforcement-matrix.md` 两行入口口径与说明；`CHANGELOG.md` `[Unreleased]`。
+- **边界**：默认关闭保持兼容；开启仅要求显式声明 `scopes`，不改变 `scopes` 为 admission-only、read 为 cooperative shadow 的事实，不补旧 DAG 审批，不做 per-tenant ACL/quota/状态隔离；MAOS signed 文件未改。
+- **收板口径**：DONE（#404 已 squash 合并进 master；本地 master 已对齐 `fe7eb5d1`）。
