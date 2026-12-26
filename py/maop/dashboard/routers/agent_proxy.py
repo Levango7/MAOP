@@ -86,13 +86,20 @@ async def api_bridge_call(body: BridgeCallRequest, request: Request) -> dict[str
 
     from maop.core.tenant.context import tenant_context, tenant_id_from_request
     from maop.dashboard.services import tenant_service
-    from maop.dashboard.services.delegation_governance import validate_agent_scopes
+    from maop.dashboard.services.delegation_governance import (
+        legacy_scope_required_reason,
+        validate_agent_scopes,
+    )
 
     tenant_id = tenant_id_from_request(request)
     block_reason = tenant_service.execution_block_reason(tenant_id)
     if block_reason:
         raise HTTPException(403, block_reason)
-    if body.scopes is not None:
+    if body.scopes is None:
+        scope_reason = legacy_scope_required_reason()
+        if scope_reason:
+            raise HTTPException(400, scope_reason)
+    else:
         if not body.scopes:
             raise HTTPException(400, "scopes must be non-empty when provided")
         validate_agent_scopes(adapter_name, list(body.scopes))

@@ -25,7 +25,10 @@ from maop.core.security.middleware import require_admin
 from maop.core.tenant.context import tenant_id_from_request
 from maop.dashboard.error_handler import handle_api_errors
 from maop.dashboard.services import execution_service, tenant_service
-from maop.dashboard.services.delegation_governance import validate_agent_scopes
+from maop.dashboard.services.delegation_governance import (
+    legacy_scope_required_reason,
+    validate_agent_scopes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -112,7 +115,11 @@ async def execute_dag(
     block_reason = tenant_service.execution_block_reason(tenant_id)
     if block_reason:
         raise HTTPException(status_code=403, detail=block_reason)
-    if body.scopes is not None:
+    if body.scopes is None:
+        scope_reason = legacy_scope_required_reason()
+        if scope_reason:
+            raise HTTPException(status_code=400, detail=scope_reason)
+    else:
         if not body.scopes:
             raise HTTPException(status_code=400, detail="scopes must be non-empty when provided")
         for node in body.nodes:

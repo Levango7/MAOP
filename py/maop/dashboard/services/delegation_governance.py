@@ -12,6 +12,20 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+
+LEGACY_SCOPES_REQUIRED_DETAIL = (
+    "scopes is required when legacy scope enforcement is enabled "
+    "(MAOP_LEGACY_SCOPES_REQUIRED=1)"
+)
+
+
+def legacy_scope_required_reason() -> str | None:
+    """Return the 400 detail when legacy scope strict mode is enabled."""
+    from maop.config.settings import get_settings
+
+    return LEGACY_SCOPES_REQUIRED_DETAIL if get_settings().legacy_scopes_required else None
+
+
 def request_actor(request: Any) -> str:
     """Return the authenticated principal for a FastAPI request.
 

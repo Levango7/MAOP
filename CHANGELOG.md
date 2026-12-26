@@ -41,6 +41,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- 新增默认关闭的旧入口 scopes 严格模式 `MAOP_LEGACY_SCOPES_REQUIRED=1`：
+  开启后 `POST /api/dag/execute` 与 `POST /api/bridge/call` 省略 `scopes`
+  在 Engine / Dispatcher 之前返回 HTTP 400，不再记录 `legacy_unscoped` 后执行；
+  显式 `scopes` 的 AgentCard 校验与 read-only 影子语义不变。默认仍兼容旧调用方，
+  只要求必须声明 scopes，不是完整运行时沙箱或旧 DAG 审批。
 - Dashboard chat（`/api/chat`、`/api/chat/stream`）与 CLI `maop run`
   补齐租户生命周期门：企业租户隔离开启时统一复用
   `tenant_service.execution_block_reason`（空身份/空登记表/未登记/停用拒绝），

@@ -156,6 +156,12 @@ async def execute_dag(
     """
     if not nodes:
         raise ValueError("DAG 无节点，无法执行")
+    if scopes is None:
+        from maop.dashboard.services.delegation_governance import legacy_scope_required_reason
+
+        reason = legacy_scope_required_reason()
+        if reason:
+            raise ValueError(reason)
 
     from maop.engine import Engine, StepType, WorkflowStep
 

@@ -489,6 +489,7 @@
 - [ ] `MAOP_TRUST_PROXY=1` — 反代后端须设置
 - [ ] `MAOP_TLS_ALLOW_DEPRECATED=0` — 禁止不安全 TLS（默认已启用）
 - [ ] `MAOP_AUTH_DISABLED_ADMIN=0` — 禁止匿名 admin（默认已启用）
+- [ ] `MAOP_LEGACY_SCOPES_REQUIRED=1` — 可选严格模式：旧 DAG / bridge 必须显式提供 `scopes`（默认 `0` 保持兼容；开启后省略直接 400，不执行）
 
 ### 推荐配置
 
