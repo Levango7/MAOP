@@ -114,6 +114,12 @@ async def api_bridge_call(body: BridgeCallRequest, request: Request) -> dict[str
         if body.scopes is None:
             from maop.core.run_events import record_run_event
 
+            logger.warning(
+                "[governance.scope] legacy_unscoped: route=%s adapter=%s tenant=%r — "
+                "scopes 省略，旧入口按兼容路径不受限执行"
+                "（设 MAOP_LEGACY_SCOPES_REQUIRED=1 可拒绝）",
+                "/api/bridge/call", adapter_name, tenant_id,
+            )
             record_run_event(
                 trace_id, "run.policy", status="legacy_unscoped",
                 payload={"gate": "scope", "decision": "legacy_unscoped",

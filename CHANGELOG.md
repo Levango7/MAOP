@@ -52,6 +52,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   旧记忆/向量/知识图谱/自我演化/工具市场面默认 410 下线；ROADMAP「阶段二·智能增强」
   里程碑标注冻结。
 
+### Changed
+
+- 旧入口 `legacy_unscoped` 可观测（2026-12-28）：`/api/dag/execute` 与
+  `/api/bridge/call` 省略 `scopes` 走兼容路径时，除写
+  `run.policy(decision=legacy_unscoped)` 事件外，另记一条
+  `[governance.scope] legacy_unscoped` WARNING 日志；`delegation_scorecard.py`
+  新增 `legacy_unscoped` 计数（`run_events` 中该事件的窗口内计数，全局口径；
+  读不到 `run_events` 表时输出 n/a 而非 0）。为下一步把
+  `MAOP_LEGACY_SCOPES_REQUIRED` 默认翻 1 提供事实依据（ROADMAP 已记 v5.10.0 候选）。
+
 ### Fixed
 
 - 新增默认关闭的旧入口 scopes 严格模式 `MAOP_LEGACY_SCOPES_REQUIRED=1`：

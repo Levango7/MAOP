@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -145,3 +145,66 @@ def test_main_json_and_markdown_output(tmp_path: Path, capsys: pytest.CaptureFix
 def test_days_argument_rejects_out_of_range() -> None:
     with pytest.raises(SystemExit):
         ds.main(["--days", "0"])
+
+
+def _seed_run_events(db_path: Path, rows: list[tuple[str, str, str]]) -> None:
+    """建 run_events 表并插入 (kind, status, timestamp) 行。"""
+    from maop.core.backends.db_utils import sqlite_connect
+
+    with sqlite_connect(db_path) as conn:
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS run_events ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, trace_id TEXT NOT NULL,"
+            " seq INTEGER NOT NULL, kind TEXT NOT NULL, agent TEXT DEFAULT '',"
+            " step INTEGER DEFAULT 0, status TEXT DEFAULT '',"
+            " duration_ms INTEGER DEFAULT 0, payload TEXT DEFAULT '{}',"
+            " timestamp TEXT NOT NULL)"
+        )
+        for i, (kind, status, ts) in enumerate(rows):
+            conn.execute(
+                "INSERT INTO run_events (trace_id, seq, kind, status, timestamp)"
+                " VALUES (?,?,?,?,?)",
+                (f"trace-{i}", 1, kind, status, ts),
+            )
+
+
+def _iso(dt: datetime) -> str:
+    return dt.isoformat(timespec="seconds")
+
+
+def test_legacy_unscoped_count_counts_only_windowed_policy_events(tmp_path: Path) -> None:
+    db = tmp_path / "maop.db"
+    _ledger(tmp_path)  # 先建 ledger 表（同一 maop.db）
+    now = datetime.now(timezone.utc)
+    _seed_run_events(
+        db,
+        [
+            ("run.policy", "legacy_unscoped", _iso(now)),
+            ("run.policy", "legacy_unscoped", _iso(now - timedelta(days=3))),
+            ("run.policy", "enforced", _iso(now)),  # 不同 status 不算
+            ("run.step", "legacy_unscoped", _iso(now)),  # 不同 kind 不算
+            ("run.policy", "legacy_unscoped", _iso(now - timedelta(days=40))),  # 窗口外
+        ],
+    )
+    assert ds.load_legacy_unscoped_count(db, 30) == 2
+    assert ds.load_legacy_unscoped_count(db, 1) == 1
+
+
+def test_legacy_unscoped_count_is_none_when_run_events_table_missing(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path)
+    _record(ledger, scopes=["read"])
+    assert ds.load_legacy_unscoped_count(tmp_path / "maop.db", 30) is None
+
+
+def test_report_includes_legacy_unscoped_and_marks_unknown_as_na(tmp_path: Path) -> None:
+    ledger = _ledger(tmp_path)
+    _record(ledger, scopes=["read"])
+    rows = ds.load_rows(tmp_path / "maop.db", 30)
+
+    unknown = ds.summarize(rows, days=30)
+    assert unknown["legacy_unscoped"] is None
+    assert "n/a（run_events 表不可读）" in ds.render_markdown(unknown)
+
+    known = ds.summarize(rows, days=30, legacy_unscoped=3)
+    assert known["legacy_unscoped"] == 3
+    assert "legacy_unscoped 旧入口调用：**3** 次" in ds.render_markdown(known)

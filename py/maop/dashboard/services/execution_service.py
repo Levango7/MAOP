@@ -206,6 +206,12 @@ async def execute_dag(
                 [list(scopes) for _ in steps], run_trace, tenant_id,
             )
         else:
+            logger.warning(
+                "[governance.scope] legacy_unscoped: route=%s tenant=%r — "
+                "scopes 省略，旧入口按兼容路径不受限执行"
+                "（设 MAOP_LEGACY_SCOPES_REQUIRED=1 可拒绝）",
+                "/api/dag/execute", tenant_id,
+            )
             record_run_event(
                 run_trace, "run.policy", status="legacy_unscoped",
                 payload={"gate": "scope", "decision": "legacy_unscoped",

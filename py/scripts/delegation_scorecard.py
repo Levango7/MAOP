@@ -17,6 +17,11 @@
   usage_missing（无 usage 快照）。未计价不是 $0。
 - **孤儿** = status=dispatched 且 updated 已超过 timeout+grace（与
   ``DelegationLedger.sweep_stale_dispatched`` 同口径；这里只统计不清理）。
+- **legacy_unscoped 旧入口调用**：``run_events`` 里 ``kind='run.policy' AND
+  status='legacy_unscoped'`` 的窗口内计数（旧 DAG / bridge 省略 ``scopes`` 走兼容
+  路径的次数；达到阈值前用于决定何时把 ``MAOP_LEGACY_SCOPES_REQUIRED`` 默认翻 1）。
+  读不到 ``run_events`` 表时输出 n/a（不是 0）；该表没有租户列，所以这项是
+  **全局口径**（不受 ``--tenant`` 过滤）。
 
 窗口：``created >= now - days``（UTC）。``--tenant`` 非空时只统计该租户。
 
@@ -87,6 +92,27 @@ def load_rows(db_path: str | Path, days: int, tenant_id: str = "") -> list[dict[
     return [dict(row) for row in rows]
 
 
+def load_legacy_unscoped_count(db_path: str | Path, days: int) -> int | None:
+    """Count ``run.policy/legacy_unscoped`` events in the window (``None`` = unreadable).
+
+    旧入口（``/api/dag/execute``、``/api/bridge/call``）省略 ``scopes`` 时写这个事件。
+    读不到 ``run_events`` 表（表不存在 / per-module DB 指向了 ledger 库）返回 ``None``，
+    与 0 区分——读不到不是「没有调用」。表没有租户列，因此是全局口径。
+    """
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=int(days))).isoformat(timespec="seconds")
+    try:
+        with sqlite_connect(db_path) as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM run_events "
+                "WHERE kind = 'run.policy' AND status = 'legacy_unscoped' "
+                "AND timestamp >= ?",
+                (cutoff,),
+            ).fetchone()
+    except sqlite3.Error:
+        return None
+    return int(row[0]) if row is not None else 0
+
+
 def _parse_utc(value: str) -> datetime | None:
     try:
         return datetime.strptime(value, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
@@ -115,6 +141,7 @@ def summarize(
     days: int,
     grace_seconds: int = 60,
     now: datetime | None = None,
+    legacy_unscoped: int | None = None,
 ) -> dict[str, Any]:
     """把账本行折成报告字典（纯函数，便于逐条钉口径）。"""
     now = now or datetime.now(timezone.utc)
@@ -191,6 +218,7 @@ def summarize(
             "usage_invalid": cost["invalid"],
         },
         "orphans": orphans,
+        "legacy_unscoped": legacy_unscoped,
         "dag": {"delegations": dag_nodes, "dags": len(dag_ids)},
         "by_app": sorted(by_app.values(), key=lambda item: (-item["total"], item["app"])),
     }
@@ -203,6 +231,14 @@ def _fmt_rate(value: float | None) -> str:
 def render_markdown(report: dict[str, Any]) -> str:
     approval = report["approval"]
     cost = report["cost"]
+    legacy = report.get("legacy_unscoped")
+    if legacy is None:
+        legacy_line = "- legacy_unscoped 旧入口调用：n/a（run_events 表不可读）"
+    else:
+        legacy_line = (
+            f"- legacy_unscoped 旧入口调用：**{legacy}** 次"
+            "（全局口径；run_events 无租户列，不受 --tenant 过滤）"
+        )
     lines = [
         "# 委托治理记分牌（自动生成）",
         "",
@@ -231,6 +267,7 @@ def render_markdown(report: dict[str, Any]) -> str:
             f"- 孤儿 dispatched：**{report['orphans']}**"
             "（updated 超过 timeout+grace，只统计不清理）"
         ),
+        legacy_line,
         f"- DAG：{report['dag']['delegations']} 个节点 / {report['dag']['dags']} 个 DAG",
         "",
         "## 按应用",
@@ -261,7 +298,13 @@ def main(argv: list[str] | None = None) -> int:
 
     db_path = Path(args.db) if args.db else get_db_path(legacy_fallback="maop")
     rows = load_rows(db_path, args.days, args.tenant)
-    report = summarize(rows, days=args.days, grace_seconds=args.grace_seconds)
+    legacy_unscoped = load_legacy_unscoped_count(db_path, args.days)
+    report = summarize(
+        rows,
+        days=args.days,
+        grace_seconds=args.grace_seconds,
+        legacy_unscoped=legacy_unscoped,
+    )
     text = json.dumps(report, ensure_ascii=False, indent=2) if args.json else render_markdown(report)
     if args.out:
         Path(args.out).write_text(text + "\n", encoding="utf-8")
