@@ -3193,3 +3193,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`docs/ci-gates.md`（docs-gate 说明 + 守卫清单两行）、`CHANGELOG.md` Unreleased（Added / Fixed）。
 - **边界**：仅文档 + 门禁脚本 + 测试 + ci.yml docs-gate 两步；未动运行时代码。核实后筛掉：`check_wiring.py` 纳入 CI（脚本自述非门禁，且 CI 已有 `test_dead_wiring_inventory.py` 双向棘轮）、AGENT-COORD CRLF 清理（会改他线行尾，约束禁止）。
 - **收板口径**：DONE（#406 已 squash 合并进 master `02ee59fe`）。
+
+## #407 DONE — legacy_unscoped 旧入口可观测（WARNING + 记分牌计数）（ZCode，2026-12-27）
+
+- **PR**：[#407](https://github.com/Levango7/MAOP/pull/407)；head `9377574e`；squash 合并 **`cc5a0902`**（2026-12-27T18:26:53Z）。无单独 CLAIM（用户 2026-12-28 裁决「做吧」）。
+- **CI**：PR run `52146944311` 全绿 — **25 success + 7 skipped，0 红 0 cancelled**；trunk run `52152324497`（push, cc5a0902）见后验。
+- **内容**：① `/api/dag/execute`（`execution_service.execute_dag`）与 `/api/bridge/call`（`agent_proxy`）省略 `scopes` 走 `legacy_unscoped` 兼容路径时，除 `run.policy` 事件外另记一条 `[governance.scope] legacy_unscoped: route=… tenant=…` WARNING；② `delegation_scorecard.py` 新增 `legacy_unscoped` 字段——`run_events` 中 `kind='run.policy' AND status='legacy_unscoped'` 的窗口计数；读不到 `run_events` 表 → `None` → 报告 n/a（不是 0）；全局口径（无租户列，不受 `--tenant` 过滤，报告写明）；③ ROADMAP 当前状态新增「下一步（v5.10.0 候选）：`MAOP_LEGACY_SCOPES_REQUIRED` 默认 0→1；前置条件=记分牌计数显示旧入口调用为 0 或可接受」；④ `docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md` Unreleased（Changed）。
+- **测试**：新增 5 例——dag/bridge 兼容路径各 1 条 WARNING 日志断言（caplog）、`load_legacy_unscoped_count` 只计窗口内 `run.policy/legacy_unscoped`（不同 kind/status/窗口外不算）、缺 `run_events` 表返回 `None`、报告与 markdown 渲染（n/a 与 **N** 次）；相关 19 passed，`test_legacy_entry_governance.py` 6 passed；ruff 通过；docs-gate/silent-exceptions/file-size/api-contract/config-drift/doc-reconcile/adr-index/frontend-size 全 0；mypy 无新增错误。
+- **边界**：只加可观测面，不改默认行为（`MAOP_LEGACY_SCOPES_REQUIRED` 仍默认 0）、不动 scopes 语义/影子执行/审批/租户隔离。
+- **收板口径**：DONE（#407 已 squash 合并进 master `cc5a0902`）。
