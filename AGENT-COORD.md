@@ -3183,3 +3183,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`.env.example` / `docs/configuration.md` 配置说明；`docs/governance-enforcement-matrix.md` 两行入口口径与说明；`CHANGELOG.md` `[Unreleased]`。
 - **边界**：默认关闭保持兼容；开启仅要求显式声明 `scopes`，不改变 `scopes` 为 admission-only、read 为 cooperative shadow 的事实，不补旧 DAG 审批，不做 per-tenant ACL/quota/状态隔离；MAOS signed 文件未改。
 - **收板口径**：DONE（#404 已 squash 合并进 master；本地 master 已对齐 `fe7eb5d1`）。
+
+## #406 DONE — ADR-032 文档对齐 + ADR 索引 / 前端规模两道门禁（ZCode，2026-12-27）
+
+- **PR**：[#406](https://github.com/Levango7/MAOP/pull/406)；head `89fc2eab`；squash 合并 **`02ee59fe`**（2026-12-27T00:47:12Z）。无单独 CLAIM（用户 2026-12-27 指令：核实他线报告 + 合并重复 + 开始做，范围为文档与门禁脚本）。
+- **CI**：PR run `52027068289` 全绿 — **25 success + 7 skipped，0 红 0 cancelled**（9 腿 pytest 矩阵、Lint、Docs gate、Frontend、Playwright E2E、Wheel/Personal install、Alembic、SAST、Secret Scan、Perf Smoke 等；`CI merge gate` 与 `Required checks satisfiability canary` success）。
+- **内容**：① 文档对齐 ADR-032：README / `docs/user-guide.md` / ROADMAP 标注旧记忆/向量/知识图谱/自演化/工具市场面默认 410 下线；ROADMAP「阶段二后续里程碑」与三阶段表的阶段二标注冻结（ADR-032）；`docs/README.md` ADR 范围 001–021→001–032；② 恢复 T2.3 关闭记录：v5.9.0 发布 PR #395 以旧版 ROADMAP 覆盖回退（`[x]`→`[ ]`、7 个 nightly run 证据消失），本次恢复并在原文补记；③ 新门禁 `py/scripts/check_adr_index.py`：`docs/adr` 文件↔`docs/adr/README.md` 索引表双向一致、编号唯一、文件名 NNN-slug 形状、缺口须在 README 说明、`docs/README.md` 范围=实际 min–max；补收 029/030；022 实施方案（非 ADR、零引用）移至 `docs/multimodal-batch1-plan.md`；④ 新门禁 `py/scripts/check_frontend_size.py`：前端 Vue/TS/JS 800 行硬闸 + 16 个存量视图 allowlist 双向棘轮。两门禁都进 `docs-gate` 作业（不新增 job 名）。
+- **测试**：新增 `py/tests/test_adr_index_gate.py`（10 例）+ `py/tests/test_frontend_size_gate.py`（7 例）共 19 passed；相关既有门禁测试 91 passed；ruff 新文件通过；本地 6 个门禁脚本全 exit 0。
+- **文档**：`docs/ci-gates.md`（docs-gate 说明 + 守卫清单两行）、`CHANGELOG.md` Unreleased（Added / Fixed）。
+- **边界**：仅文档 + 门禁脚本 + 测试 + ci.yml docs-gate 两步；未动运行时代码。核实后筛掉：`check_wiring.py` 纳入 CI（脚本自述非门禁，且 CI 已有 `test_dead_wiring_inventory.py` 双向棘轮）、AGENT-COORD CRLF 清理（会改他线行尾，约束禁止）。
+- **收板口径**：DONE（#406 已 squash 合并进 master `02ee59fe`）。
