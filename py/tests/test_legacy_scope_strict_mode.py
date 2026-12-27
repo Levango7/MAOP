@@ -197,3 +197,36 @@ def test_bridge_strict_mode_still_allows_explicit_read_scope(
 
     assert response.status_code == 200, response.text
     assert recorder.seen and recorder.seen[0]["workdir"] != str(workdir)
+
+
+def test_dag_default_compat_logs_warning(
+    legacy_app: FastAPI,
+    recorder: type[_RecordingDispatcher],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """省略 scopes 走兼容路径时必须留 WARNING（可观测，不用翻事件表找）。"""
+    _set_strict(monkeypatch, False)
+    monkeypatch.setattr("maop.core.run_events.record_run_event", lambda *a, **kw: None)
+    with caplog.at_level("WARNING"):
+        response = TestClient(legacy_app).post("/api/dag/execute", json=_dag_payload())
+    assert response.status_code == 200, response.text
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("legacy_unscoped" in m and "/api/dag/execute" in m for m in messages), messages
+
+
+def test_bridge_default_compat_logs_warning(
+    legacy_app: FastAPI,
+    recorder: type[_RecordingDispatcher],
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _set_strict(monkeypatch, False)
+    monkeypatch.setattr("maop.core.run_events.record_run_event", lambda *a, **kw: None)
+    with caplog.at_level("WARNING"):
+        response = TestClient(legacy_app).post(
+            "/api/bridge/call", json={"adapter": "kilo", "task": "review"}
+        )
+    assert response.status_code == 200, response.text
+    messages = [r.getMessage() for r in caplog.records]
+    assert any("legacy_unscoped" in m and "/api/bridge/call" in m for m in messages), messages

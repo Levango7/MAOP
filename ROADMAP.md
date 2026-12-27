@@ -21,6 +21,7 @@
 - **双版架构**：自 2026-07-20 起采用单代码库 + 运行时 Edition 检测（详见 [ADR-016](docs/adr/016-dual-edition-architecture.md)）。
 - **阶段二**：2026-09-05 起进入阶段二"智能增强"，首版 v5.2.0 = 自演化闭环 MVP。2026-09-15 自演化闭环验收达成（见 git `3747805`）。详见下方 v5.2.0 节与 [PRD](docs/prd-three-phase-roadmap.md) / [HLD](docs/hld-three-phase-roadmap.md)。
 - **治理聚焦（ADR-032，2026-12-21）**：旧记忆 / 向量检索 / 知识图谱 / 自我演化 / 工具市场 UI 与 API **默认 410 可逆下线**；下方「阶段二·智能增强」的多模态记忆、知识图谱推理、Plan 质量学习等里程碑随之**冻结**（不再作为路线图目标；回滚开关保留，见 [ADR-032](docs/adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)）。
+- **下一步（v5.10.0 候选）**：`MAOP_LEGACY_SCOPES_REQUIRED` 默认 `0`→`1`——旧 DAG / bridge 省略 `scopes` 直接 400（显式 scopes 的空数组 / AgentCard 校验 / read-only 影子语义不变）。前置条件=记分牌 `legacy_unscoped` 计数显示旧入口调用为 0 或可接受（2026-12-28 起省略兼容路径另记 WARNING 日志并计入记分牌）。
 
 ## v4.4.2 (patch) — 已发布 2026-08-06
 

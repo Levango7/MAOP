@@ -57,7 +57,11 @@
   开启后这两入口省略 `scopes` 在 Engine / Dispatcher 之前直接 HTTP 400，不再写
   `legacy_unscoped` 后执行；显式 `scopes` 的空数组/AgentCard 校验/read-only 影子
   语义不变。回归见 `test_legacy_scope_strict_mode.py`。**仍只是准入声明的必填要求，
-  不是完整运行时权限/沙箱；默认仍兼容旧调用方**。
+  不是完整运行时权限/沙箱；默认仍兼容旧调用方**。**2026-12-28**：省略 `scopes`
+  走兼容路径时额外记一条 `[governance.scope] legacy_unscoped` WARNING 日志，并被
+  `delegation_scorecard.py` 计为 `legacy_unscoped`（`run_events` 窗口内计数，全局口径；
+  读不到 `run_events` 时输出 n/a）。**计划下一个 minor 把默认翻 1**（前置=记分牌
+  计数显示无调用或可接受）。
 - **租户**：`py/tests/test_tenant_governance_hardening.py`、`test_dag_tenant_attribution.py`。
   企业 `TENANT_ISOLATION` 开启时空 tenant / 空登记表 fail-closed；原先只覆盖
   `/api/engine` 的提交/批准与旧 DAG/bridge 的既有 gate，**不是所有端点**。
