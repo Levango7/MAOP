@@ -25,5 +25,13 @@
 | [021](021-dual-wheel-authorization.md) | 双 Wheel 授权模型（D2 决策） | Accepted (2026-08-27) |
 | [022](022-multimodal-memory-store.md) | 多模态记忆的存储空间与检索架构（F2-02 落地选型） | Accepted (2026-10-12) — 两轮独立审核 |
 | [023](023-quality-gates-silent-exceptions-and-file-size.md) | 静默异常与文件规模的常态化门禁（复评处置） | Accepted (2026-10-12) |
+| [029](029-llm-cost-optimization.md) | LLM 成本优化（F3-05） | Proposed |
+| [030](030-visual-builder-f302.md) | Workflow 可视化构建器（F3-02）骨架 | Proposed |
 | [031](031-governance-layer-positioning.md) | 产品定位 — 外部 CLI agent 的编排与治理层（不提供 agent 运行时） | Accepted (2026-12-01). Supersedes ADR-013（部分保留） |
 | [032](032-governance-surface-freeze-and-os-sandbox-boundary.md) | 治理聚焦面的可逆冻结与 OS 沙箱边界 | Accepted (2026-12-21) |
+
+## 编号说明
+
+- **024–028** 从未落盘：它们只在 [HLD 三阶段](../hld-three-phase-roadmap.md) 的 ADR 规划表里登记为 *Proposed*（Plan 质量评估 / Marketplace 沙箱 / PG RLS / Federation 隐私 / LLM 路由降级）；2026-12-21 治理聚焦（ADR-032）后相关主题已冻结。
+- **022** 目录内曾有两份文件：本表列的 ADR 正文 `022-multimodal-memory-store.md`；另一份同前缀 022 的配套实施方案（非 ADR）已于 2026-12-27 移至 [docs/multimodal-batch1-plan.md](../multimodal-batch1-plan.md)。
+- 本表的完整性由 `py/scripts/check_adr_index.py`（CI `docs-gate`）强制：文件↔索引双向一致、编号唯一、空缺编号须在此说明、`docs/README.md` 的 ADR 范围须与最大编号一致。

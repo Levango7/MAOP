@@ -200,6 +200,13 @@ jobs:
         run: python scripts/check_silent_exceptions.py
       - name: File size gate (ADR-023)
         run: python scripts/check_file_size.py
+      # 2026-12-27 新增（均为纯 stdlib，复用本 job 的 Python 环境，不新增 job 名）：
+      # ADR 索引完整性（文件↔索引双向一致、编号唯一、缺口须说明、范围须同步）；
+      # 前端文件规模棘轮（前端 800 行硬闸 + 存量 allowlist，可拆不可长）。
+      - name: ADR index gate (file↔index integrity)
+        run: python scripts/check_adr_index.py
+      - name: Frontend file size gate (800-line ratchet)
+        run: python scripts/check_frontend_size.py
 
   # ── Test ────────────────────────────────────────────────────────
   test:
