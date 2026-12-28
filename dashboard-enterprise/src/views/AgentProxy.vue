@@ -424,8 +424,7 @@ const callForm = reactive({
   adapter: '',
   task: '',
   kwargs: '{}',
-  // scopes 声明（逗号分隔）。#408 起 /api/bridge/call 默认要求显式 scopes；
-  // 默认给全三样与旧「不受限」行为对齐（read 单独声明会触发只读影子工作区）。
+  // #408 起后端要求显式 scopes；默认全三样与旧「不受限」行为对齐。
   scopes: 'read, write, exec',
 });
 
@@ -455,14 +454,9 @@ async function doCall() {
       return;
     }
   }
-  // #408 起省略 scopes 直接 400——UI 必须显式声明（空声明拒绝发送）。
-  const scopes = callForm.scopes
-    .split(/[\s,]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const scopes = callForm.scopes.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
   if (!scopes.length) {
-    toast.warn(t('view.agentProxy.call.validateScopes'));
-    return;
+    toast.warn(t('view.agentProxy.call.validateScopes')); return; // #408 起省略即 400
   }
   calling.value = true;
   callResult.value = null;
