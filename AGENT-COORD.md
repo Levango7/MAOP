@@ -3223,3 +3223,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`ROADMAP.md` 同步默认值/兼容/证据边界。
 - **边界**：只要求必须声明 scopes，仍是准入声明而非完整沙箱；不补旧 DAG 审批，不做 per-tenant ACL/quota/状态隔离，不发布版本/不改版本号，MAOS signed 文件未改。显式 `MAOP_LEGACY_SCOPES_REQUIRED=0` 仍保留兼容逃生舱（运维选择）。
 - **收板口径**：DONE（#408 已 squash 合并进 master；本地 master 已对齐 `61b65804`）。
+
+## CLAIM — 自动收敛状态迁移写审计链（MAOP 治理层，2026-12-28）
+
+- **授权**：用户 2026-12-28 要求本线规划并开始做下一项；前一条线建议已确认无其他线认领。核对 `origin/master` = `8655aca3`；开放 PR 仅 Dependabot #410/#411；无人工 CLAIM；`AGENT-COORD.md` 最新为 #408 DONE。
+- **范围**：`py/maop/core/agent/delegation/ledger.py`、`py/maop/dashboard/services/delegation_store.py`、`py/maop/dashboard/services/delegation_governance.py`、对应新/调整测试、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`AGENT-COORD.md` EOF。不改状态机/超时/周期/HTTP API。
+- **目标 / 契约**：为 `reconcile_dispatched_on_startup`、`reconcile_ready_on_startup`、`sweep_stale_dispatched`、`sweep_stale_ready` 四个自动收敛方法补 `auto_transition` 治理事件（`trigger=startup_reconcile|stale_sweep`、`from_status`、`to_status`、`actor=system`、`result=failure`，从行取 tenant/delegation 等，不带 task 正文），写 `run_events` 并经现有 `EnterpriseAuditLogger` 镜像进哈希链。用 `UPDATE ... RETURNING *` 只对实际状态迁移的行通知 sink；0 行/重复调用不记；sink 允许异常逐行 warning 且不回滚已提交状态。残留：跨库 committed DB→audit 间崩溃有缺口，不宣称 exactly-once/outbox；不回填历史。
+- **验收**：四方法逐行/仅变更行/租户字段/失败不回滚/重复不重记；真实 run_events 与 enterprise hash chain verify；既有 stale/actor/audit 测试与 gates；PR CI 绿后合并，另笔 DONE 回执。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-auto-transition-audit` / `feat/auto-transition-audit`。
