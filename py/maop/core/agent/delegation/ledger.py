@@ -16,6 +16,7 @@ import json
 import logging
 import sqlite3
 import threading
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -58,13 +59,24 @@ CREATE TABLE IF NOT EXISTS delegation_ledger (
 # 终态不可再迁移（与 a2a 终态守卫同原则）
 _TERMINAL = frozenset({"completed", "failed", "canceled"})
 
+AutoTransitionSink = Callable[[str, str, dict[str, Any]], None]
+
+
+def _returning_rows(conn: Any, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
+    """Run a constant UPDATE ... RETURNING * statement and return changed rows."""
+    return [dict(row) for row in conn.execute(sql + " RETURNING *", params).fetchall()]
+
 
 class DelegationLedger:
     """委托链账本（线程安全，sqlite 后端）。"""
 
-    def __init__(self, db_path: str | Path) -> None:
+    def __init__(
+        self, db_path: str | Path, *,
+        auto_transition_sink: AutoTransitionSink | None = None,
+    ) -> None:
         self._db_path = str(db_path)
         self._lock = threading.RLock()
+        self._auto_transition_sink = auto_transition_sink
         self._init_schema()
 
     def _conn(self) -> Any:
@@ -381,11 +393,15 @@ class DelegationLedger:
         长期态（等审批可能持续数天），不在此收敛。返回收敛行数。
         """
         with self._lock, self._conn() as conn:
-            cur = conn.execute(
+            rows = _returning_rows(
+                conn,
                 "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
                 "updated = datetime('now') WHERE status = 'dispatched'"
             )
-            return int(cur.rowcount)
+        self._notify_auto_transitions(
+            rows, trigger="startup_reconcile", previous_status="dispatched"
+        )
+        return len(rows)
 
     def reconcile_ready_on_startup(self) -> int:
         """启动对账：已批准/无需审批但仍停在 compiled 的委托 ⇒ 未送达执行。
@@ -395,17 +411,25 @@ class DelegationLedger:
         已没有旧执行上下文，这类行收敛为 failed 并清空幂等键以便重试。
         """
         with self._lock, self._conn() as conn:
-            cur = conn.execute(
+            failed = _returning_rows(
+                conn,
                 "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
                 "updated = datetime('now') WHERE status = 'compiled' "
                 "AND approval_state IN ('approved', 'not_required')"
             )
-            rejected = conn.execute(
+            rejected = _returning_rows(
+                conn,
                 "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
                 "updated = datetime('now') WHERE status = 'compiled' "
                 "AND approval_state = 'rejected'"
             )
-            return int(cur.rowcount) + int(rejected.rowcount)
+        self._notify_auto_transitions(
+            failed, trigger="startup_reconcile", previous_status="compiled"
+        )
+        self._notify_auto_transitions(
+            rejected, trigger="startup_reconcile", previous_status="compiled"
+        )
+        return len(failed) + len(rejected)
 
     def sweep_stale_dispatched(self, grace_seconds: int = 60) -> int:
         """周期清扫：``updated + timeout + grace`` 已过仍 dispatched ⇒ 执行器已死。
@@ -415,19 +439,24 @@ class DelegationLedger:
         执行开始时刻。返回收敛行数。
         """
         with self._lock, self._conn() as conn:
-            cur = conn.execute(
+            rows = _returning_rows(
+                conn,
                 "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
                 "updated = datetime('now') WHERE status = 'dispatched' "
                 "AND julianday('now') - julianday(updated) "
                 "> (COALESCE(timeout, 0) + ?) / 86400.0",
                 (int(grace_seconds),),
             )
-            return int(cur.rowcount)
+        self._notify_auto_transitions(
+            rows, trigger="stale_sweep", previous_status="dispatched"
+        )
+        return len(rows)
 
     def sweep_stale_ready(self, grace_seconds: int = 60) -> int:
         """周期清扫：超时仍停在 compiled 的已批准/无需审批委托 ⇒ failed。"""
         with self._lock, self._conn() as conn:
-            cur = conn.execute(
+            failed = _returning_rows(
+                conn,
                 "UPDATE delegation_ledger SET status = 'failed', idempotency_key = '', "
                 "updated = datetime('now') WHERE status = 'compiled' "
                 "AND approval_state IN ('approved', 'not_required') "
@@ -435,7 +464,8 @@ class DelegationLedger:
                 "> (COALESCE(timeout, 0) + ?) / 86400.0",
                 (int(grace_seconds),),
             )
-            rejected = conn.execute(
+            rejected = _returning_rows(
+                conn,
                 "UPDATE delegation_ledger SET status = 'canceled', idempotency_key = '', "
                 "updated = datetime('now') WHERE status = 'compiled' "
                 "AND approval_state = 'rejected' "
@@ -443,7 +473,29 @@ class DelegationLedger:
                 "> (COALESCE(timeout, 0) + ?) / 86400.0",
                 (int(grace_seconds),),
             )
-            return int(cur.rowcount) + int(rejected.rowcount)
+        self._notify_auto_transitions(
+            failed, trigger="stale_sweep", previous_status="compiled"
+        )
+        self._notify_auto_transitions(
+            rejected, trigger="stale_sweep", previous_status="compiled"
+        )
+        return len(failed) + len(rejected)
+
+    def _notify_auto_transitions(
+        self, rows: list[dict[str, Any]], *, trigger: str, previous_status: str,
+    ) -> None:
+        """Best-effort notify the auto-transition audit sink after DB commit."""
+        sink = self._auto_transition_sink
+        if sink is None:
+            return
+        for row in rows:
+            try:
+                sink(trigger, previous_status, row)
+            except (ImportError, OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+                logger.warning(
+                    "[delegation] automatic transition audit failed for %s: %s",
+                    row.get("delegation_id"), exc,
+                )
 
     def get(self, delegation_id: str, tenant_id: str | None = None) -> dict | None:
         """按 id 取一条；``tenant_id`` 非空且不匹配时视为不存在（跨租户 404）。"""

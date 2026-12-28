@@ -95,13 +95,23 @@
   MAOS 5.2.4 的 `EnterpriseAuditLogger.log` 直接把 Enum 传进 `str()` 摘要导致
   `verify_chain` 失败；MAOP 在 store 边界做了运行时枚举值归一化 shim（不改
   integrity-signed 的 MAOS 文件）。这是兼容补丁，MAOS 上游修好后应移除。
+- **自动收敛审计（2026-12-28）**：`py/tests/test_delegation_auto_transition_audit.py`。
+  启动对账 / 超时清扫把 `delegation_ledger` 的 `dispatched` 或
+  `compiled(approved/not_required)` 改为 `failed`、`compiled(rejected)` 改为 `canceled`
+  时，逐条写 `run_events(kind=auto_transition)` 并镜像到企业哈希链：payload 含
+  `actor=system`、`trigger=startup_reconcile|stale_sweep`、`from_status`、`to_status`、
+  `tenant_id`、`delegation_id`、`result=failure`；不写 task 正文。仅对本次
+  `UPDATE ... RETURNING *` 实际改成的行通知（0 行 / 重复调用不重复记）；审计 sink 失败
+  逐行 warning 且不回滚 DB。**仍非跨库事务**：DB commit 后、审计写成功前进程崩溃会
+  留下缺口；不回填历史行，也不覆盖其它非 HTTP DB 写。`cancel_dispatched` 的 HTTP
+  路径已有 HTTP 写审计 + `canceled` 事件，本批不再重复。
 - **HTTP 访问审计**：`test_audit_middleware_wiring.py` 证明生产
   `setup_security_middleware` 明确 `add_middleware(AuditMiddleware, enabled=True)`；
   所有请求写 `maop.audit` 结构化日志（含身份/角色/租户/状态/延迟）；HTTP 写请求另进
   上面的 hash chain。**内部非 HTTP DB 写**不在链内。
 - **仍缺**：除上述租户生命周期门之外的所有端点 tenant isolation / 对象级权限与资源隔离、
-  云厂商价格/未计价覆盖、旧 DAG 无审批、非 HTTP 内部写操作的 hash chain、
-  OS 沙箱的默认启用与真实 CLI dogfood、更细粒度 DAG 对象可见性。
+  云厂商价格/未计价覆盖、旧 DAG 无审批、除 delegation 自动收敛外的非 HTTP 内部写
+  操作的 hash chain、OS 沙箱的默认启用与真实 CLI dogfood、更细粒度 DAG 对象可见性。
   旧入口的显式兼容逃生舱（`MAOP_LEGACY_SCOPES_REQUIRED=0`）仍可按运维选择绕过
   scopes 必填；矩阵的默认口径是 **默认已拒绝省略 scopes**。
   不要把矩阵外的格子当成有保证。
