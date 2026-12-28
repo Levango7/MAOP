@@ -3285,3 +3285,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **明确不做**：不改写接口/审批/取消权限、不默认开启、不改前端（#413 已合）、不做全端点租户隔离/ACL/quota、不改 schema/MAOS signed 文件、不发布版本。
 - **验收**：默认/开启对照、owner list/get/chain/DAG/stats、admin/superadmin 例外、空 actor/owner、跨租户、limit 不被他人挤占；ruff 0.17.8、mypy、docs/config/quality gates、相关 pytest；PR CI 全绿合入并补 DONE。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-owner-visibility` / `feat/governance-owner-visibility`。
+
+## #415 DONE — 委托 / DAG 对象级可见性 owner-only（MAOP 治理层，2026-12-29）
+
+- **PR**：[#415](https://github.com/Levango7/MAOP/pull/415)；head `c9c8fb90`；squash 合并 **`f4f53269`**（2026-12-28T20:37:02Z）。CLAIM 见本台账上一段（`53aad11e`，已随 PR 合并）。
+- **CI**：run `52369195090`（attempt 2）**success** — **25 success + 7 skipped，0 红 0 cancelled**。首轮 macOS pytest 腿被 GitHub hosted runner 容量取消（not acquired after multiple attempts），单独 rerun 后 success；其余 9 腿矩阵、Lint、Docs gate、Frontend、Playwright E2E 等全绿，`CI merge gate` success。
+- **内容**：新增 `MAOP_GOVERNANCE_OWNER_ONLY`（默认 `0`）→ `MAOPSettings.governance_owner_only` 默认 False。开启后 viewer/operator 读委托列表、详情+chain、`/api/engine/delegate-dags/{id}` 与 `/api/engine/delegations/stats` 只返回 `requested_by == 认证 actor` 的记录；admin/superadmin 全量；空 actor/空 owner 对非管理员不可见（详情/DAG 404、列表空、统计 0）；跨租户过滤独立生效；列表先 owner 过滤再 `limit`。默认 off 保持原租户内全可见；不改提交/审批/取消权限与 SoD，不改前端/不发布版本。
+- **实现**：`governance_ownership` 新增 `owner_read_scope` / `can_read_row` / `visible_rows` / `visible_recent` / `visible_stats`；`engine_router` 仅最小替换并保持 800 行（file-size 门）；`delegation_stats` 共用同 helper；`DelegationLedger.list_recent` / `stats` 增可选 `requested_by` 过滤（静态 SQL + 绑定参数，未传时原路径）。
+- **回归**：新增 `test_delegation_owner_visibility.py` **6 passed**（设置默认/环境变量、默认 off 对照、owner-only list/limit/stats、get/chain 隐藏、DAG 全有或全无、admin/superadmin 例外、空 actor/owner、跨租户、ledger 过滤）；相关套件 **116 passed**；ruff 0.17.8、mypy、docs consistency、silent exceptions、config drift、API contract、doc reconcile、ADR index、frontend-size、file-size 全过。
+- **文档**：`docs/configuration.md`、`docs/governance-action-rbac.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`。
+- **边界 / 风险**：开启后非管理员共享看板可见性收紧是显式 opt-in 行为；空 actor 无认证旧部署开启后非管理员看到空列表、管理员仍全量；设 `=0` 或 revert 即回滚。仍不做全端点 tenant isolation / ACL / quota / 状态隔离。
+- **收板口径**：DONE（#415 已 squash 合并进 master；本地 master 已对齐 `f4f53269`）。
