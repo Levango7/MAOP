@@ -149,6 +149,27 @@ def emit_delegation_event(
     _mirror_delegation_audit(spec, kind, payload, tenant_id)
 
 
+def emit_automatic_transition(
+    trigger: str, previous_status: str, row: dict[str, Any],
+) -> None:
+    """Emit one governance event for a row changed by an automatic convergence."""
+    tenant_id = str(row.get("tenant_id") or "")
+    new_status = str(row.get("status") or "")
+    emit_delegation_event(
+        spec_from_row(row),
+        "auto_transition",
+        {
+            "actor": "system",
+            "trigger": trigger,
+            "from_status": previous_status,
+            "to_status": new_status,
+            "result": "failure" if new_status in {"failed", "canceled"} else "success",
+            "tenant_id": tenant_id,
+        },
+        tenant_id=tenant_id,
+    )
+
+
 def _mirror_delegation_audit(
     spec: Any, kind: str, payload: dict[str, Any], tenant_id: str
 ) -> None:
@@ -167,22 +188,26 @@ def _mirror_delegation_audit(
     install_audit_value_normalizer()
     decision = str(payload.get("decision") or "")
     audit = _get_enterprise_logger()
+    result = str(payload.get("result") or ("failure" if decision == "rejected" else "success"))
     audit.log(
         AuditAction.AGENT_EXECUTE,
         actor=str(payload.get("actor") or spec.delegator or ""),
         tenant_id=tenant_id,
         resource=spec.delegation_id,
         detail=kind,
-        result="failure" if decision == "rejected" else "success",
+        result=result,
         severity=AuditSeverity.INFO,
         metadata={**payload, "event_kind": kind, "dag_id": spec.dag_id, "node_id": spec.node_id},
         risk_level=(
             AuditRiskLevel.MEDIUM
-            if kind in {"approval_recorded", "canceled"} else AuditRiskLevel.LOW
+            if kind in {"approval_recorded", "canceled", "auto_transition"} else AuditRiskLevel.LOW
         ),
         category="delegation",
         tags=["delegation", kind],
     )
 
 
-__all__ = ["emit_delegation_event", "request_actor", "spec_from_row", "validate_delegatee"]
+__all__ = [
+    "emit_automatic_transition", "emit_delegation_event", "request_actor",
+    "spec_from_row", "validate_delegatee",
+]

@@ -19,8 +19,12 @@ def get_delegation_ledger() -> Any:
     """构造委托账本实例（默认库路径 ``delegation_ledger``）。"""
     from maop.core.agent.delegation.ledger import DelegationLedger
     from maop.core.backends.db_utils import get_db_path
+    from maop.dashboard.services.delegation_governance import emit_automatic_transition
 
-    return DelegationLedger(get_db_path("delegation_ledger"))
+    return DelegationLedger(
+        get_db_path("delegation_ledger"),
+        auto_transition_sink=emit_automatic_transition,
+    )
 
 
 def request_tenant_id(request: Any) -> str:

@@ -41,6 +41,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 委托自动收敛审计（2026-12-28）：启动对账（`reconcile_dispatched_on_startup` /
+  `reconcile_ready_on_startup`）与超时清扫（`sweep_stale_dispatched` /
+  `sweep_stale_ready`）把委托行自动改为 `failed` / `canceled` 时，逐条写
+  `run_events(kind=auto_transition)` 并经 `EnterpriseAuditLogger` 镜像到哈希链
+  （`actor=system`、`trigger=startup_reconcile|stale_sweep`、`from_status`、`to_status`、
+  `result=failure`；仅实际变更行，0 行/重复不记）。审计 sink 失败不回滚 DB；DB commit 与
+  审计写非同一事务，崩溃窗口仍可能缺失，未回填历史行；不覆盖其它非 HTTP 写。
 - 两道新 CI 门禁（2026-12-27，落在 `docs-gate` 作业，纯 stdlib、不新增 job 名）：
   - `py/scripts/check_adr_index.py`：ADR 索引完整性——`docs/adr` 文件 ↔
     `docs/adr/README.md` 索引表双向一致、编号唯一、缺号须在索引正文说明、
