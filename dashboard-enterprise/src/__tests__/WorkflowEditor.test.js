@@ -182,6 +182,48 @@ describe('WorkflowEditor.vue', () => {
     expect(init.headers['Content-Type']).toBe('application/json');
     const body = JSON.parse(init.body);
     expect(body.nodes).toHaveLength(1);
+    // #408 起后端默认要求显式 scopes——UI 必须带上声明（默认 read/write/exec）
+    expect(body.scopes).toEqual(['read', 'write', 'exec']);
+    wrapper.unmount();
+  });
+
+  // ── 9b. scopes 空声明拒绝发送（#408 默认翻 1 的 UI 迁移）──
+  it('does not POST when scopes declaration is empty', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ run_id: 'run-123' }),
+    }));
+    global.fetch = fetchMock;
+    const wrapper = await mountEditor();
+    const vm = wrapper.vm;
+    vm.addNode('agent', 0, 0);
+    vm.scopesText = '  ';
+    await flushPromises();
+    await vm.onExecuteClick();
+    await flushPromises();
+    expect(fetchMock).not.toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  // ── 9c. scopes 支持逗号/空白混合分隔 ──────────────────────
+  it('parses mixed comma/space scopes into a clean array', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ run_id: 'run-9' }),
+    }));
+    global.fetch = fetchMock;
+    const wrapper = await mountEditor();
+    const vm = wrapper.vm;
+    vm.addNode('agent', 0, 0);
+    vm.scopesText = ' read , ,write  exec ';
+    await flushPromises();
+    await vm.onExecuteClick();
+    await flushPromises();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.scopes).toEqual(['read', 'write', 'exec']);
     wrapper.unmount();
   });
 

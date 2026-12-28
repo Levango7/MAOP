@@ -198,6 +198,15 @@
           <button class="btn btn--sm" data-test="wf-toolbar-export" @click="onExportClick">
             <AppIcon name="external-link" :size="14" /> {{ t('view.workflow.export') }}
           </button>
+          <label class="wf-toolbar__scopes">
+            <span>{{ t('view.workflow.scopes') }}</span>
+            <input
+              v-model="scopesText"
+              class="wf-toolbar__scopes-input mono"
+              data-test="wf-scopes"
+              :placeholder="t('view.workflow.scopesHint')"
+            />
+          </label>
           <button
             class="btn btn--sm btn--primary"
             data-test="wf-toolbar-execute"
@@ -274,6 +283,9 @@ const edges = ref([]);
 const selectedId = ref('');
 const error = ref('');
 const executing = ref(false);
+// scopes 声明（逗号分隔）。#408 起 /api/dag/execute 默认要求显式 scopes；
+// 默认给全三样与旧「不受限」行为对齐（read 单独声明会触发只读影子工作区）。
+const scopesText = ref('read, write, exec');
 const fileInputRef = ref(null);
 
 // 连线模式: 点击 output 端口后, pendingEdgeSource 记录源节点 id
@@ -537,9 +549,18 @@ function onExportClick() {
 
 async function onExecuteClick() {
   if (executing.value || !nodes.value.length) return;
+  // #408 起省略 scopes 直接 400——UI 必须显式声明（空声明拒绝发送）。
+  const scopes = scopesText.value
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!scopes.length) {
+    toast.error(t('view.workflow.scopesRequired'));
+    return;
+  }
   executing.value = true;
   try {
-    const data = await api.post('/api/dag/execute', exportDag());
+    const data = await api.post('/api/dag/execute', { ...exportDag(), scopes });
     toast.success(t('view.workflow.executeOk', { id: data.run_id || data.id || 'n/a' }));
   } catch (e) {
     toast.error(t('view.workflow.executeFailed', { msg: e.message }));
@@ -779,6 +800,19 @@ defineExpose({
   font-size: var(--fs-xs);
   color: var(--text-muted);
   margin-right: auto;
+}
+.wf-toolbar__scopes {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+.wf-toolbar__scopes-input {
+  width: 180px;
+  padding: 4px var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
 }
 
 .wf-file-input { display: none; }

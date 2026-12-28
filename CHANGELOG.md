@@ -77,6 +77,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Dashboard 两处旧入口调用随默认翻 1 迁移（2026-12-28）：`AgentProxy` 代理
+  调用表单与 `WorkflowEditor` 执行各自补 **Scopes 声明输入**（默认
+  `read, write, exec`，与旧「不受限」行为对齐；可编辑），空声明拒绝发送——
+  #408 起省略 `scopes` 在两端点直接 400，此前 UI 无法声明 scopes，两条
+  产品流在严格默认下不可用（前端测试 mock fetch / e2e 不覆盖，CI 未能
+  抓住，见 #408 复审 C1）。i18n en/zh 同步；vitest +4 断言/用例。
 - 旧入口 scopes 严格模式 `MAOP_LEGACY_SCOPES_REQUIRED`（2026-12-27 引入，
   2026-12-28 起默认开启，见 Changed）：`POST /api/dag/execute` 与
   `POST /api/bridge/call` 省略 `scopes`
