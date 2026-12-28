@@ -1,4 +1,4 @@
-# 治理执行面矩阵（2026-12-21 快照；2026-12-25 更新 SQLite fallback 写锁；2026-12-26 补 chat / maop run 租户入口门；2026-12-27 旧入口 scopes 严格模式；2026-12-28 默认严格）
+# 治理执行面矩阵（2026-12-21 快照；2026-12-25 更新 SQLite fallback 写锁；2026-12-26 补 chat / maop run 租户入口门；2026-12-27 旧入口 scopes 严格模式；2026-12-28 默认严格；2026-12-29 owner-only 读可见性）
 
 图例：`enforced` 表示代码拦截且本次有回归测试；`recorded` 表示只留痕不保证拦得住；
 `partial` / `missing` 表示边界未全接或未实现。**不是法律合规认证**。
@@ -11,7 +11,7 @@
 | `POST /api/engine/delegate/{id}/reject` | enforced | n/a | enforced | n/a | n/a | enforced（decided_by + 事件） | enforced | missing（安全动作不强制 gate，管理员可随时拒绝） | enforced |
 | `POST /api/engine/delegate/{id}/cancel` | enforced | n/a | n/a | n/a | n/a | enforced（事件 actor） | enforced | missing（安全动作不强制 gate） | enforced |
 | `POST /api/engine/delegate-dag/{id}/approve` | enforced | partial（执行期全链判定） | enforced（整链 CAS） | enforced | enforced | enforced | enforced | enforced | enforced |
-| `GET /api/engine/delegations*`、`GET /api/engine/delegate-dags/*` | enforced（治理动作 RBAC 的 read actions） | n/a | n/a | n/a | n/a | n/a | read-only | tenant filter on ledger rows（enforced） | n/a |
+| `GET /api/engine/delegations*`、`GET /api/engine/delegate-dags/*` | enforced（治理动作 RBAC 的 read actions） | n/a | n/a | n/a | n/a | n/a | read-only | tenant filter on ledger rows（enforced）；**默认 off，`MAOP_GOVERNANCE_OWNER_ONLY=1` 时非管理员再按 `requested_by=认证 actor`（list/detail+chain/DAG/stats 同口径；空 owner/actor 不可见）** | n/a |
 | `POST /api/dag/execute`（旧 DAG） | enforced（`require_admin`） | partial：顶层 `scopes` + `workdir`；**默认要求显式 `scopes`（省略在 Engine/Dispatcher 前 400）**；提供时逐 agent 节点做 AgentCard 子集校验并走只读影子；仅显式 `MAOP_LEGACY_SCOPES_REQUIRED=0` 才回退 `legacy_unscoped` 兼容路径 | missing（旧 DAG 无委托审批） | enforced（Dispatcher） | enforced | recorded（run_events） | enforced（所有 HTTP 写 → EnterpriseAuditLogger 哈希链） | enforced（`execution_block_reason`） | enforced（`^/api/dag/(execute\|auto-split)$` → `api_calls`） |
 | `POST /api/bridge/call` | enforced（`require_admin`） | partial：**默认要求显式 `scopes`（省略在 Engine/Dispatcher 前 400）**；提供时做 AgentCard 子集校验 + 只读影子；仅显式 `MAOP_LEGACY_SCOPES_REQUIRED=0` 才回退 `legacy_unscoped` 兼容路径 | missing | enforced（第一批已改走 Dispatcher） | enforced（Dispatcher） | recorded（run_events） | enforced（HTTP 写进企业哈希链） | enforced（`execution_block_reason` + `tenant_context`） | enforced（`^/api/bridge/call$` → `api_calls`） |
 
@@ -37,6 +37,12 @@
   approve/reject 仍要 admin/superadmin；`/api/engine/run*` 仍 `require_admin`。
   另加对象级所有权：operator 只能取消自己 `requested_by` 的委托（admin/superadmin
   例外）；提交人不能 approve/reject 自己的委托或整条 DAG（actor 非空时生效）。
+  **2026-12-29 对象级读可见性**：`test_delegation_owner_visibility.py`。
+  `MAOP_GOVERNANCE_OWNER_ONLY=1`（默认 0，`MAOPSettings.governance_owner_only`）开启后，
+  viewer/operator 的委托列表、详情+chain、DAG 查询、stats 只返回 `requested_by==actor`
+  的记录；admin/superadmin 全量；空 actor/owner 对非管理员不可见；不可见详情/DAG 404；
+  列表先过滤再 limit。默认仍租户内全可见；不改提交/审批/取消权限，也不等价于全端点
+  租户隔离。
 - **预算**：`py/tests/test_budget_gate.py`；默认 starter caps `budget_daily_call_limit=500`、
   `budget_daily_wall_seconds=14400`（可用 env / settings 改，0 关闭该维度）。USD 限额
   仍默认 0（不设 USD 上限）；一旦设 USD 限额，未登记价格的模型默认拒绝
@@ -111,7 +117,8 @@
   上面的 hash chain。**内部非 HTTP DB 写**不在链内。
 - **仍缺**：除上述租户生命周期门之外的所有端点 tenant isolation / 对象级权限与资源隔离、
   云厂商价格/未计价覆盖、旧 DAG 无审批、除 delegation 自动收敛外的非 HTTP 内部写
-  操作的 hash chain、OS 沙箱的默认启用与真实 CLI dogfood、更细粒度 DAG 对象可见性。
+  操作的 hash chain、OS 沙箱的默认启用与真实 CLI dogfood；更细粒度 DAG 对象可见性
+  默认未开启（已实现 `MAOP_GOVERNANCE_OWNER_ONLY=1` owner-only opt-in，默认仍租户内全可见）。
   旧入口的显式兼容逃生舱（`MAOP_LEGACY_SCOPES_REQUIRED=0`）仍可按运维选择绕过
   scopes 必填；矩阵的默认口径是 **默认已拒绝省略 scopes**。
   不要把矩阵外的格子当成有保证。

@@ -460,6 +460,15 @@ class MAOPSettings(BaseSettings):
                     "the legacy compatibility path after observing warning/scorecard.",
     )
 
+    # 委托 / DAG 对象级可见性（2026-12-29）。默认 0 = 现有租户内全可见；
+    # 设为 1 时非管理员只读 requested_by=认证 actor 的记录，admin/superadmin 全量。
+    governance_owner_only: bool = Field(
+        default=False,
+        description="Restrict delegation/DAG reads to requested_by == authenticated actor for "
+                    "non-admin governance roles (env: MAOP_GOVERNANCE_OWNER_ONLY). "
+                    "Default off preserves tenant-wide visibility; admin/superadmin see all.",
+    )
+
     # 自研 LLM 子 agent 开关（ADR-031）。默认 0 = 停用 MAOP 自带的 LLM 子 agent 执行路径，
     # 委派一律交给外部 CLI agent。设 1 可临时恢复（该路径已标记废弃）。
     subagent_llm: bool = Field(

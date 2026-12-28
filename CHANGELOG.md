@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 可选委托 / DAG 对象级读可见性（2026-12-29）：新增 `MAOP_GOVERNANCE_OWNER_ONLY`
+  （默认 `0`）。开启后 viewer/operator 调用 `/api/engine/delegations`（list /
+  detail+chain / stats）与 `/api/engine/delegate-dags/{id}` 只读
+  `requested_by == 认证 actor` 的记录；admin/superadmin 全量；空 actor 或空
+  owner 对非管理员不可见（详情/DAG 404、列表空、stats 0）；列表先过滤再 limit。
+  默认 off 仍租户内全可见；不改写权限/SoD，也不等价于全端点租户隔离。
 - 委托自动收敛审计（2026-12-28）：启动对账（`reconcile_dispatched_on_startup` /
   `reconcile_ready_on_startup`）与超时清扫（`sweep_stale_dispatched` /
   `sweep_stale_ready`）把委托行自动改为 `failed` / `canceled` 时，逐条写

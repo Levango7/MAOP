@@ -58,4 +58,59 @@ def cancel_dispatched_if_owner(
     return ledger.cancel_dispatched(delegation_id, tenant_id)
 
 
-__all__ = ["cancel_dispatched_if_owner", "decision_actor"]
+def _is_governance_admin(request: Any) -> bool:
+    roles = getattr(getattr(request, "state", None), "auth_roles", None) or []
+    return has_governance_action(roles, GovernanceAction.DELEGATION_APPROVE)
+
+
+def owner_read_scope(request: Any) -> tuple[bool, str]:
+    """Return ``(restricted, actor)`` for the opt-in owner-only read mode."""
+    from maop.config.settings import get_settings
+
+    if not get_settings().governance_owner_only or _is_governance_admin(request):
+        return False, ""
+    return True, request_actor(request)
+
+
+def can_read_row(request: Any, row: dict[str, Any]) -> bool:
+    """Whether the authenticated caller may read one delegation/DAG row."""
+    restricted, actor = owner_read_scope(request)
+    if not restricted:
+        return True
+    return bool(actor) and str(row.get("requested_by") or "") == actor
+
+
+def visible_rows(request: Any, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    restricted, actor = owner_read_scope(request)
+    if not restricted:
+        return rows
+    if not actor:
+        return []
+    return [row for row in rows if str(row.get("requested_by") or "") == actor]
+
+
+def visible_recent(request: Any, ledger: Any, *, limit: int, tenant_id: str) -> list[dict[str, Any]]:
+    restricted, actor = owner_read_scope(request)
+    if restricted:
+        if not actor:
+            return []
+        return ledger.list_recent(limit=limit, tenant_id=tenant_id, requested_by=actor)
+    return ledger.list_recent(limit=limit, tenant_id=tenant_id)
+
+
+def visible_stats(request: Any, ledger: Any, tenant_id: str) -> dict[str, Any]:
+    restricted, actor = owner_read_scope(request)
+    if restricted:
+        if not actor:
+            return {
+                "total": 0, "by_status": {}, "completed": 0, "failed": 0,
+                "dispatched": 0, "pending_approval": 0,
+            }
+        return ledger.stats(tenant_id, requested_by=actor)
+    return ledger.stats(tenant_id)
+
+
+__all__ = [
+    "can_read_row", "cancel_dispatched_if_owner", "decision_actor",
+    "owner_read_scope", "visible_recent", "visible_rows", "visible_stats",
+]

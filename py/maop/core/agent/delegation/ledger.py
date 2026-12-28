@@ -529,11 +529,43 @@ class DelegationLedger:
         chain.reverse()
         return chain
 
-    def stats(self, tenant_id: str | None = None) -> dict[str, Any]:
+    def stats(
+        self, tenant_id: str | None = None, requested_by: str | None = None,
+    ) -> dict[str, Any]:
         """委托统计（治理记分牌数据源）：总数 / 按状态 / 待审批数。
 
         ``tenant_id`` 非空时只统计该租户（与委托链读口径一致）。
+        ``requested_by`` 非 None 时再按提交人过滤（owner-only 读模式）。
         """
+        if requested_by is not None:
+            with self._lock, self._conn() as conn:
+                if tenant_id:
+                    rows = conn.execute(
+                        "SELECT status, approval_state FROM delegation_ledger "
+                        "WHERE tenant_id = ? AND requested_by = ?",
+                        (tenant_id, requested_by),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT status, approval_state FROM delegation_ledger "
+                        "WHERE requested_by = ?",
+                        (requested_by,),
+                    ).fetchall()
+            by_status: dict[str, int] = {}
+            pending = 0
+            for row in rows:
+                status = str(row[0])
+                by_status[status] = by_status.get(status, 0) + 1
+                if row[1] == "pending":
+                    pending += 1
+            return {
+                "total": sum(by_status.values()),
+                "by_status": by_status,
+                "completed": by_status.get("completed", 0),
+                "failed": by_status.get("failed", 0),
+                "dispatched": by_status.get("dispatched", 0),
+                "pending_approval": pending,
+            }
         with self._lock, self._conn() as conn:
             if tenant_id:
                 rows = conn.execute(
@@ -564,9 +596,26 @@ class DelegationLedger:
             "pending_approval": int(pending),
         }
 
-    def list_recent(self, limit: int = 50, tenant_id: str | None = None) -> list[dict]:
+    def list_recent(
+        self, limit: int = 50, tenant_id: str | None = None,
+        requested_by: str | None = None,
+    ) -> list[dict]:
         with self._lock, self._conn() as conn:
-            if tenant_id:
+            if requested_by is not None:
+                if tenant_id:
+                    rows = conn.execute(
+                        "SELECT * FROM delegation_ledger "
+                        "WHERE tenant_id = ? AND requested_by = ? "
+                        "ORDER BY rowid DESC LIMIT ?",
+                        (tenant_id, requested_by, limit),
+                    ).fetchall()
+                else:
+                    rows = conn.execute(
+                        "SELECT * FROM delegation_ledger WHERE requested_by = ? "
+                        "ORDER BY rowid DESC LIMIT ?",
+                        (requested_by, limit),
+                    ).fetchall()
+            elif tenant_id:
                 rows = conn.execute(
                     "SELECT * FROM delegation_ledger WHERE tenant_id = ? "
                     "ORDER BY rowid DESC LIMIT ?",
