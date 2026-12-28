@@ -3241,3 +3241,24 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **回归**：新增 `py/tests/test_delegation_auto_transition_audit.py`（8 例：四方法逐行/仅变更行/重复不重记、failed+canceled 分支、sink 失败不回滚、真实 run_events 且无 task 正文、工厂注入、enterprise 哈希链 verify_chain）；delegation 全家族+audit bridge+quality gates **130 passed**；router coverage+legacy entry **256 passed**；ruff 0.17.8、mypy、docs consistency、silent exceptions、config drift、API contract、doc reconcile、ADR index、frontend-size 全过。
 - **文档**：`docs/governance-enforcement-matrix.md` 新增自动收敛审计说明并收窄“仍缺”；`CHANGELOG.md` `[Unreleased]` Added。
 - **收板口径**：DONE（#412 已 squash 合并进 master；本地 master 已对齐 `c4bb1e05`）。
+
+## CLAIM — dashboard 旧入口调用迁移（#408 复审 C1 的 UI 补丁，ZCode，2026-12-28）
+
+- **授权**：用户 2026-12-28「那就做吧」的延续。#408 合并前本线已在其 PR 上以
+  独立复审挂出 C1（dashboard 两视图裸调无 scopes、UI 无声明入口、三类门禁
+  均抓不住，结论「C1 封口前不建议合并」）；#408 带着该缺口合并进 master
+  （`61b65804`，HEAD `8655aca3`）后默认已翻 1 ⇒ `AgentProxy` 代理调用与
+  `WorkflowEditor` 执行两条产品流在 master 上即时 400。开放 PR 仅剩两个
+  Dependabot，无人认领 UI 迁移 ⇒ 本线接手补丁。
+- **方案**：两视图各加 **Scopes 声明输入**（默认 `read, write, exec`，与旧
+  「不受限」行为对齐——`read` 单独声明会触发只读影子工作区；输入可见可改）；
+  逗号/空白分隔解析，空声明拒绝发送（后端对省略已是 400）；POST 体带
+  `scopes`。i18n（view-agent-proxy / view-workflow 的 en+zh）同步。
+- **范围**：`dashboard-enterprise/src/views/AgentProxy.vue`、
+  `.../views/WorkflowEditor.vue`、`.../i18n/view-agent-proxy.js`、
+  `.../i18n/view-workflow.js`、两份对应 `__tests__`、`CHANGELOG.md`、
+  `AGENT-COORD.md` EOF。**不碰 py/**（#408 后端语义原样不动）。
+- **测试**：vitest 两文件 **28 passed**（WorkflowEditor 17：原 test 9 加
+  `body.scopes` 断言 + 新增空声明拒绝 / 混合分隔解析两用例；AgentProxy 11：
+  call 表单加 Scopes 标签断言 + 新增「发送显式 scopes + 空声明拒发」用例）。
+- **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/legacy-scopes-frontend`。

@@ -202,6 +202,14 @@
                   :placeholder="t('view.agentProxy.call.fieldKwargsHint')"
                 />
               </label>
+              <label class="field">
+                <span class="field__label">{{ t('view.agentProxy.call.fieldScopes') }}</span>
+                <input
+                  v-model="callForm.scopes"
+                  class="field__input mono"
+                  :placeholder="t('view.agentProxy.call.fieldScopesHint')"
+                />
+              </label>
               <div class="call-form__actions">
                 <button
                   class="btn-primary"
@@ -416,6 +424,8 @@ const callForm = reactive({
   adapter: '',
   task: '',
   kwargs: '{}',
+  // #408 起后端要求显式 scopes；默认全三样与旧「不受限」行为对齐。
+  scopes: 'read, write, exec',
 });
 
 function openCallTab(a) {
@@ -444,10 +454,14 @@ async function doCall() {
       return;
     }
   }
+  const scopes = callForm.scopes.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  if (!scopes.length) {
+    toast.warn(t('view.agentProxy.call.validateScopes')); return; // #408 起省略即 400
+  }
   calling.value = true;
   callResult.value = null;
   try {
-    const data = await api.post('/api/bridge/call', { adapter, task, kwargs });
+    const data = await api.post('/api/bridge/call', { adapter, task, kwargs, scopes });
     callResult.value = data.result ?? data;
     toast.success(t('view.agentProxy.call.success'));
   } catch (err) {

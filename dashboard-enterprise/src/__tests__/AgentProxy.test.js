@@ -205,9 +205,50 @@ describe('AgentProxy.vue', () => {
     expect(wrapper.text()).toContain('Adapter');
     expect(wrapper.text()).toContain('Task');
     expect(wrapper.text()).toContain('Keyword arguments');
+    expect(wrapper.text()).toContain('Scopes');
     // The adapter should appear in the select
     const options = wrapper.findAll('option');
     expect(options.some((o) => o.text() === 'test-adapter')).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('call form sends explicit scopes declaration (#408 migration)', async () => {
+    mockFetch(defaultRoutes({
+      '/api/bridge/adapters': {
+        adapters: [{ name: 'kilo', status: 'healthy' }],
+      },
+      '/api/bridge/call': { result: 'bridge-ok' },
+    }));
+    const wrapper = await mountAgentProxy();
+    const segButtons = wrapper.findAll('.segmented__item');
+    await segButtons[2].trigger('click');
+    await flushPromises();
+    // 填表（scopes 用默认 'read, write, exec'——与旧不受限行为对齐）
+    await wrapper.find('select.field__select').setValue('kilo');
+    const areas = wrapper.findAll('.call-form textarea');
+    await areas[0].setValue('review');
+    await wrapper.find('.call-form .btn-primary').trigger('click');
+    await flushPromises();
+    const call = global.fetch.mock.calls.find((c) =>
+      String(c[0]).includes('/api/bridge/call')
+    );
+    expect(call).toBeTruthy();
+    const body = JSON.parse(call[1].body);
+    expect(body.adapter).toBe('kilo');
+    expect(body.task).toBe('review');
+    expect(body.scopes).toEqual(['read', 'write', 'exec']);
+    // 空 scopes 声明 → 拒绝发送（省略在后端已是 400）
+    const callsBefore = global.fetch.mock.calls.filter((c) =>
+      String(c[0]).includes('/api/bridge/call')
+    ).length;
+    const scopesInput = wrapper.find('.call-form input.mono');
+    await scopesInput.setValue('  ');
+    await wrapper.find('.call-form .btn-primary').trigger('click');
+    await flushPromises();
+    const callsAfter = global.fetch.mock.calls.filter((c) =>
+      String(c[0]).includes('/api/bridge/call')
+    ).length;
+    expect(callsAfter).toBe(callsBefore);
     wrapper.unmount();
   });
 });

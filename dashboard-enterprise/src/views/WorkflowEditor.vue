@@ -198,6 +198,9 @@
           <button class="btn btn--sm" data-test="wf-toolbar-export" @click="onExportClick">
             <AppIcon name="external-link" :size="14" /> {{ t('view.workflow.export') }}
           </button>
+          <span class="wf-toolbar__scopes">{{ t('view.workflow.scopes') }}</span>
+          <input v-model="scopesText" data-test="wf-scopes" class="input wf-field__input mono"
+            :placeholder="t('view.workflow.scopesHint')" :aria-label="t('view.workflow.scopes')" />
           <button
             class="btn btn--sm btn--primary"
             data-test="wf-toolbar-execute"
@@ -274,6 +277,7 @@ const edges = ref([]);
 const selectedId = ref('');
 const error = ref('');
 const executing = ref(false);
+const scopesText = ref('read, write, exec'); // #408 起后端要求显式 scopes；默认与旧「不受限」对齐
 const fileInputRef = ref(null);
 
 // 连线模式: 点击 output 端口后, pendingEdgeSource 记录源节点 id
@@ -537,9 +541,13 @@ function onExportClick() {
 
 async function onExecuteClick() {
   if (executing.value || !nodes.value.length) return;
+  const scopes = scopesText.value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  if (!scopes.length) {
+    toast.error(t('view.workflow.scopesRequired')); return; // #408 起省略即 400
+  }
   executing.value = true;
   try {
-    const data = await api.post('/api/dag/execute', exportDag());
+    const data = await api.post('/api/dag/execute', { ...exportDag(), scopes });
     toast.success(t('view.workflow.executeOk', { id: data.run_id || data.id || 'n/a' }));
   } catch (e) {
     toast.error(t('view.workflow.executeFailed', { msg: e.message }));
