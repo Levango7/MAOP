@@ -3231,3 +3231,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **目标 / 契约**：为 `reconcile_dispatched_on_startup`、`reconcile_ready_on_startup`、`sweep_stale_dispatched`、`sweep_stale_ready` 四个自动收敛方法补 `auto_transition` 治理事件（`trigger=startup_reconcile|stale_sweep`、`from_status`、`to_status`、`actor=system`、`result=failure`，从行取 tenant/delegation 等，不带 task 正文），写 `run_events` 并经现有 `EnterpriseAuditLogger` 镜像进哈希链。用 `UPDATE ... RETURNING *` 只对实际状态迁移的行通知 sink；0 行/重复调用不记；sink 允许异常逐行 warning 且不回滚已提交状态。残留：跨库 committed DB→audit 间崩溃有缺口，不宣称 exactly-once/outbox；不回填历史。
 - **验收**：四方法逐行/仅变更行/租户字段/失败不回滚/重复不重记；真实 run_events 与 enterprise hash chain verify；既有 stale/actor/audit 测试与 gates；PR CI 绿后合并，另笔 DONE 回执。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-auto-transition-audit` / `feat/auto-transition-audit`。
+
+## #412 DONE — 自动收敛状态迁移写审计链（MAOP 治理层，2026-12-28）
+
+- **PR**：[#412](https://github.com/Levango7/MAOP/pull/412)；head `acda0a86`；squash 合并 **`c4bb1e05`**（2026-12-28T15:17:44Z）。CLAIM 见本台账上一段（`8007e398`，已随 PR 合并）。
+- **CI**：run `52306307305`（attempt 2）**success** — **25 success + 7 skipped，0 红 0 cancelled**。首轮 macOS pytest 腿被 GitHub hosted runner 容量取消（annotation: not acquired after multiple attempts），单独 rerun 后 success；其余 9 腿矩阵、Lint、Docs gate、Frontend、Playwright E2E 等全绿，`CI merge gate` success。
+- **内容**：`DelegationLedger` 四个自动收敛方法（`reconcile_dispatched_on_startup`、`reconcile_ready_on_startup`、`sweep_stale_dispatched`、`sweep_stale_ready`）改为 `UPDATE ... RETURNING *` 精确取得本次变更行，事务提交后逐行通知审计 sink。生产工厂 `get_delegation_ledger()` 注入 `emit_automatic_transition`：写 `run_events(kind=auto_transition)` 并镜像至 `EnterpriseAuditLogger` 哈希链（actor=`system`、trigger=`startup_reconcile|stale_sweep`、from_status、to_status、tenant_id、delegation_id、result=`failure`；不带 task 正文）。0 行/重复调用不重复记；审计 sink 允许异常逐行 warning、不回滚 DB、不阻断其它行。
+- **边界 / 残余**：不改状态机/超时/宽限/周期/HTTP API；不重复记 HTTP cancel 路径；不覆盖其它非 HTTP 写、不回填历史。DB commit 与 run_events/EnterpriseAuditLogger 跨库不同事务，存在 DB 已提交但审计写入前崩溃的缺口；本批不实现 outbox/exactly-once。
+- **回归**：新增 `py/tests/test_delegation_auto_transition_audit.py`（8 例：四方法逐行/仅变更行/重复不重记、failed+canceled 分支、sink 失败不回滚、真实 run_events 且无 task 正文、工厂注入、enterprise 哈希链 verify_chain）；delegation 全家族+audit bridge+quality gates **130 passed**；router coverage+legacy entry **256 passed**；ruff 0.17.8、mypy、docs consistency、silent exceptions、config drift、API contract、doc reconcile、ADR index、frontend-size 全过。
+- **文档**：`docs/governance-enforcement-matrix.md` 新增自动收敛审计说明并收窄“仍缺”；`CHANGELOG.md` `[Unreleased]` Added。
+- **收板口径**：DONE（#412 已 squash 合并进 master；本地 master 已对齐 `c4bb1e05`）。
