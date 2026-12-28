@@ -490,6 +490,7 @@
 - [ ] `MAOP_TLS_ALLOW_DEPRECATED=0` — 禁止不安全 TLS（默认已启用）
 - [ ] `MAOP_AUTH_DISABLED_ADMIN=0` — 禁止匿名 admin（默认已启用）
 - [ ] `MAOP_LEGACY_SCOPES_REQUIRED=1` — 旧 DAG / bridge 必须显式提供 `scopes`（**2026-12-28 起默认 `1`**；省略在 Engine / Dispatcher 之前直接 400，不执行）。只有迁移/排障时设 `0` 才恢复兼容路径：省略时记 `run.policy(decision=legacy_unscoped)` + `[governance.scope] legacy_unscoped` WARNING，并计入 `delegation_scorecard.py`（全局口径）。本地可得记分牌在翻转前为 `0`；只要求声明，不是完整运行时沙箱或旧 DAG 审批。
+- [ ] `MAOP_GOVERNANCE_OWNER_ONLY=1` — 可选对象级读可见性（**2026-12-29 默认 `0` 关闭**）：开启后 viewer/operator 对委托列表、详情+chain、DAG 查询与 stats 只读 `requested_by == 认证 actor` 的记录，空 actor/owner 不可见，不可见详情/DAG 返回 404；admin/superadmin 全量。默认 off 仍租户内全可见；不改提交/审批/取消权限，不等价于全端点租户隔离。
 
 ### 推荐配置
 

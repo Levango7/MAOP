@@ -41,8 +41,14 @@
   该规则对 admin/superadmin 同样生效；审批通过后 CAS 仍由 ledger 唯一赢家保证。
   无认证身份的旧模式（actor 为空串）无法区分主体，仍保持既有行为，**不构成身份
   隔离保证**。
-- 这是动作权限 + 有限对象所有权；观看/提交 DAG 的对象级隔离仍按 tenant 过滤，
-  尚未实现“每个请求者仅可提交自己的 DAG”等更细粒度规则。
+- 这是动作权限 + 有限对象所有权；观看 DAG 默认仍按 tenant 过滤。**2026-12-29**
+  新增默认关闭的 owner-only 读可见性 `MAOP_GOVERNANCE_OWNER_ONLY=1`：
+  viewer/operator 读 `/api/engine/delegations`（list / detail+chain / stats）
+  与 `/api/engine/delegate-dags/{id}` 只返回 `requested_by == 认证 actor` 的记录，
+  不可见按 404/空；admin/superadmin 全量；空 actor 或空 owner 不对非管理员放行；
+  列表先 owner 过滤再 `limit`，统计同口径。默认 off 仍租户内全可见。
+  **不改变**提交/审批/取消权限，也没有“每个请求者只能提交自己的 DAG”的提交约束；
+  回归见 `test_delegation_owner_visibility.py`。
 - 现有的 admin/superadmin 所有调用方仍兼容；viewer/operator 在该映射下首次获得
   有限能力。RBAC 页面展示的企业 `Permission` 枚举与治理动作枚举是两个命名空间。
 - 测试：`test_governance_rbac.py`（角色映射、viewer/operator/admin HTTP 边界、

@@ -3276,3 +3276,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **frontend-size 门真阳性**：首轮实现把两视图顶过 800 线（原 784/790，不在 ALLOWED_OVERSIZE 名单）→ `check_frontend_size` 正确拦下；精简（模板压缩/解析单行化/复用 `.input.wf-field__input` 既有类/删新增 CSS）后两文件均 **798** 行。
 - **边界**：不碰 `py/`（#408 后端语义、AgentCard 校验、read-only 影子、`=0` 逃生舱全部原样）；不改版本号。
 - **收板口径**：DONE（#413 已 squash 合并进 master `8fafd3bd`）。
+
+## CLAIM — 委托 / DAG 对象级可见性 owner-only（MAOP 治理层，2026-12-29）
+
+- **授权**：用户 2026-12-29 00:45 同意本线跟踪 ZCode #413 并在其合并后启动下一批“委托/DAG 对象级可见性”；后台监控确认 #413 已于 2026-12-29 合并（`8fafd3bd`，DONE `fc3940e1`），当前 `origin/master` = `fc3940e1`，开放 PR 仅 Dependabot #410/#411，开放 issue 0，无其他人工 CLAIM。
+- **范围**：`py/maop/config/settings.py`、`.env.example`、新增独立可见性 helper 模块、`py/maop/dashboard/routers/engine_router.py`（最小修改）、`py/maop/dashboard/routers/delegation_stats.py`、`py/maop/core/agent/delegation/ledger.py`（`requested_by` 过滤）、对应新测试、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`AGENT-COORD.md` EOF。
+- **目标 / 契约**：新增 `MAOP_GOVERNANCE_OWNER_ONLY` 默认 0。默认行为不变；设为 1 时，非管理员（viewer/operator）读 `/api/engine/delegations`、`/api/engine/delegations/{id}`（含 chain）、`/api/engine/delegate-dags/{id}`、`/api/engine/delegations/stats` 只得到 `requested_by == 认证 actor` 的行/统计；admin/superadmin 全量；空 actor 或空 owner 对非管理员不可见（详情 404、列表空、统计 0）；跨租户原有过滤仍生效。列表先 owner 过滤再 limit。
+- **明确不做**：不改写接口/审批/取消权限、不默认开启、不改前端（#413 已合）、不做全端点租户隔离/ACL/quota、不改 schema/MAOS signed 文件、不发布版本。
+- **验收**：默认/开启对照、owner list/get/chain/DAG/stats、admin/superadmin 例外、空 actor/owner、跨租户、limit 不被他人挤占；ruff 0.17.8、mypy、docs/config/quality gates、相关 pytest；PR CI 全绿合入并补 DONE。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-owner-visibility` / `feat/governance-owner-visibility`。

@@ -748,7 +748,7 @@ async def api_delegate_dag_get(dag_id: str, request: Request) -> dict[str, Any]:
     require_governance_action(request, GovernanceAction.DAG_READ)
     ledger = _get_ledger()
     rows = ledger.list_by_dag(dag_id, _tenant(request))
-    if not rows:
+    if not rows or not all(_own.can_read_row(request, r) for r in rows):
         raise HTTPException(status_code=404, detail="delegation DAG not found")
     return {"status": "ok", "dag_id": dag_id, "nodes": [node_with_cost(r) for r in rows]}
 
@@ -766,7 +766,7 @@ async def api_delegation_list(
     """
     require_governance_action(request, GovernanceAction.DELEGATION_READ)
     ledger = _get_ledger()
-    rows = ledger.list_recent(limit=limit, tenant_id=_tenant(request))
+    rows = _own.visible_recent(request, ledger, limit=limit, tenant_id=_tenant(request))
     return {"status": "ok", "delegations": rows, "count": len(rows)}
 
 
@@ -778,7 +778,7 @@ async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, 
     ledger = _get_ledger()
     tenant = _tenant(request)
     row = ledger.get(delegation_id, tenant)
-    if row is None:
+    if row is None or not _own.can_read_row(request, row):
         raise HTTPException(status_code=404, detail="delegation not found")
     usage: dict[str, Any] = {}
     usage_raw = row.get("usage_json") or ""
@@ -792,7 +792,7 @@ async def api_delegation_get(delegation_id: str, request: Request) -> dict[str, 
 
     return {
         "delegation": row,
-        "chain": ledger.chain(delegation_id, tenant),
+        "chain": _own.visible_rows(request, ledger.chain(delegation_id, tenant)),
         "cost_usd": usage_cost_usd(usage),
     }
 
