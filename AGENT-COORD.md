@@ -3212,3 +3212,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **明确不做**：不把 scopes 变成完整沙箱/旧 DAG 审批/租户 ACL/quota/状态隔离；不发布版本、不改版本号；不碰 MAOS signed 文件。
 - **验收**：默认设置/默认两入口 400 未触达 Dispatcher；=0 兼容 200 + `legacy_unscoped`；显式 read 仍走影子；ruff 0.17.8、mypy、docs/config/API/env drift、silent-exception 与邻近 pytest 通过；PR CI 全绿合入，另笔 DONE 回执。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-legacy-scopes-default` / `feat/legacy-scopes-default-on`。
+
+## #408 DONE — 旧入口 scopes 默认严格模式（MAOP 治理层，2026-12-28）
+
+- **PR**：[#408](https://github.com/Levango7/MAOP/pull/408)；head `6f5f6236`；squash 合并 **`61b65804`**（2026-12-28T01:55:16Z）。CLAIM 见本台账上一段（`13b9992d`，已随 PR 合并）。
+- **CI**：run `52200611095` 全绿 — **25 success + 7 skipped，0 红 0 cancelled**（9 腿 pytest 矩阵、Lint、Docs gate、Frontend、Playwright E2E、Wheel/Personal install、Alembic、SAST、Secret Scan、Perf Smoke 等；`CI merge gate` 与 `Required checks satisfiability canary` success）。
+- **内容**：`MAOP_LEGACY_SCOPES_REQUIRED` 默认由 `0` 翻为 `1`（`MAOPSettings.legacy_scopes_required` 默认 `True`；`.env.example` 同步）。默认 `POST /api/dag/execute` 与 `POST /api/bridge/call` 省略 `scopes` 在 Engine / Dispatcher 之前返回 HTTP 400，不再写 `legacy_unscoped` 后执行；仅显式设 `=0` 才恢复兼容路径（`run.policy(legacy_unscoped)` + `[governance.scope] legacy_unscoped` WARNING + 计分牌计数）。显式 scopes 的空数组 400、AgentCard 子集校验、read-only 影子与 optional OS sandbox 语义不变；400 文案提示可临时设 0。
+- **前置证据**：本地可得记分牌（`data/maop.db`，3650 天）`legacy_unscoped=0`；仅本地库，不宣称覆盖所有外部部署。`ROADMAP`/CHANGELOG 已写明默认翻转是对旧调用方的有意破坏性默认变化与兼容逃生舱。
+- **回归**：调整 `test_legacy_scope_strict_mode.py` 覆盖默认 True、`=0` 可恢复兼容、默认两入口 400 未触达 Dispatcher、`=0` 兼容仍记 WARNING/事件、显式 read 仍走影子；更新 `test_legacy_entry_governance.py`、`test_dag_tenant_attribution.py`、`test_bridge_governed.py` 的旧默认假设。定向 41 passed；扩展 scope/scorecard/router coverage/env drift/settings/quality gates 等 **347 passed**；ruff 0.17.8、mypy、docs consistency、silent exceptions、config drift、API contract、doc reconcile、ADR index、frontend-size 均通过。
+- **文档**：`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`ROADMAP.md` 同步默认值/兼容/证据边界。
+- **边界**：只要求必须声明 scopes，仍是准入声明而非完整沙箱；不补旧 DAG 审批，不做 per-tenant ACL/quota/状态隔离，不发布版本/不改版本号，MAOS signed 文件未改。显式 `MAOP_LEGACY_SCOPES_REQUIRED=0` 仍保留兼容逃生舱（运维选择）。
+- **收板口径**：DONE（#408 已 squash 合并进 master；本地 master 已对齐 `61b65804`）。
