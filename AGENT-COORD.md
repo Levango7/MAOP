@@ -3262,3 +3262,17 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   `body.scopes` 断言 + 新增空声明拒绝 / 混合分隔解析两用例；AgentProxy 11：
   call 表单加 Scopes 标签断言 + 新增「发送显式 scopes + 空声明拒发」用例）。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/legacy-scopes-frontend`。
+
+## #413 DONE — dashboard 旧入口调用迁移（#408 复审 C1 的 UI 补丁）（ZCode，2026-12-29）
+
+- **PR**：[#413](https://github.com/Levango7/MAOP/pull/413)；head `efcfafe2`（rebase 到含 #412 的 `69dacdcf`；两笔提交：实现 `5f69c80e` + frontend-size 行数精简 `efcfafe2`）；squash 合并 **master `8fafd3bd`**（2026-12-29）。
+- **CI**：25 success + 7 skipped（0 红）。首轮 macOS pytest 腿被 GitHub hosted runner 容量取消（runner_name 空，非代码问题，与 #412 同款 flake），单独 rerun 后转绿。
+- **内容**（封 #408 复审 C1——#408 合入后 dashboard 两条产品流在严格默认下即 400，三类门禁全抓不住）：
+  - `AgentProxy.vue` call 表单与 `WorkflowEditor.vue` 工具栏各加 **Scopes 声明输入**（默认 `read, write, exec`，与旧「不受限」行为对齐；`read` 单独声明会触发只读影子工作区）；
+  - 逗号/空白分隔解析、去空去重；**空声明拒绝发送**（后端对省略已是 400）；
+  - `AgentProxy` POST 体带 `scopes`；`WorkflowEditor` 提交 `{...exportDag(), scopes}`（导出文件仍是纯 DAG JSON）；
+  - i18n `view-agent-proxy.js` / `view-workflow.js` en+zh 同步。
+- **测试**：vitest `WorkflowEditor.test.js`（17）+ `AgentProxy.test.js`（11）= **28 passed**——原 test 9 加 `body.scopes` 断言 + 空声明拒发 / 混合分隔解析 2 新例；AgentProxy 加 Scopes 标签断言 + 「发送显式 scopes + 空 scopes 拒发」新例。
+- **frontend-size 门真阳性**：首轮实现把两视图顶过 800 线（原 784/790，不在 ALLOWED_OVERSIZE 名单）→ `check_frontend_size` 正确拦下；精简（模板压缩/解析单行化/复用 `.input.wf-field__input` 既有类/删新增 CSS）后两文件均 **798** 行。
+- **边界**：不碰 `py/`（#408 后端语义、AgentCard 校验、read-only 影子、`=0` 逃生舱全部原样）；不改版本号。
+- **收板口径**：DONE（#413 已 squash 合并进 master `8fafd3bd`）。
