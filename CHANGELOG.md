@@ -54,6 +54,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **默认收紧（2026-12-28）**：`MAOP_LEGACY_SCOPES_REQUIRED` 默认由 `0` 翻为 `1`。
+  `/api/dag/execute` 与 `/api/bridge/call` 默认省略 `scopes` 在 Engine / Dispatcher 之前
+  返回 HTTP 400，不再记 `legacy_unscoped` 后执行；依赖省略 `scopes` 的旧调用方须改为
+  显式提供合法 `scopes`（按 AgentCard），或临时设 `MAOP_LEGACY_SCOPES_REQUIRED=0` 恢复
+  兼容路径。这是下一 minor 的有意破坏性默认变更；显式 `scopes` 的空数组 400、
+  AgentCard 校验与 read-only 影子语义不变，也仍不等于完整沙箱或旧 DAG 审批。
 - 旧入口 `legacy_unscoped` 可观测（2026-12-28）：`/api/dag/execute` 与
   `/api/bridge/call` 省略 `scopes` 走兼容路径时，除写
   `run.policy(decision=legacy_unscoped)` 事件外，另记一条
@@ -64,11 +70,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- 新增默认关闭的旧入口 scopes 严格模式 `MAOP_LEGACY_SCOPES_REQUIRED=1`：
-  开启后 `POST /api/dag/execute` 与 `POST /api/bridge/call` 省略 `scopes`
+- 旧入口 scopes 严格模式 `MAOP_LEGACY_SCOPES_REQUIRED`（2026-12-27 引入，
+  2026-12-28 起默认开启，见 Changed）：`POST /api/dag/execute` 与
+  `POST /api/bridge/call` 省略 `scopes`
   在 Engine / Dispatcher 之前返回 HTTP 400，不再记录 `legacy_unscoped` 后执行；
-  显式 `scopes` 的 AgentCard 校验与 read-only 影子语义不变。默认仍兼容旧调用方，
-  只要求必须声明 scopes，不是完整运行时沙箱或旧 DAG 审批。
+  显式 `scopes` 的 AgentCard 校验与 read-only 影子语义不变。只要求必须声明 scopes，
+  不是完整运行时沙箱或旧 DAG 审批；显式设 0 才恢复兼容路径。
 - ROADMAP T2.3 关闭记录被 v5.9.0 发布 PR #395 以旧版文件覆盖回退（`[x]` 变回 `[ ]`、
   7 个 nightly run 的关闭证据消失）；本次恢复 `[x]` 与证据并注明原因。
 - Dashboard chat（`/api/chat`、`/api/chat/stream`）与 CLI `maop run`

@@ -1,4 +1,4 @@
-"""Opt-in strict scopes mode for legacy DAG and bridge entry points."""
+"""Default-on strict scopes mode for legacy DAG and bridge entry points."""
 
 from __future__ import annotations
 
@@ -72,21 +72,22 @@ def _dag_payload(scopes: list[str] | None = None, **extra: Any) -> dict[str, Any
     return payload
 
 
-def test_setting_defaults_off_and_env_can_enable(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_setting_defaults_on_and_env_zero_restores_compat(monkeypatch: pytest.MonkeyPatch) -> None:
     from maop.config.settings import MAOPSettings
 
     monkeypatch.delenv("MAOP_LEGACY_SCOPES_REQUIRED", raising=False)
+    assert MAOPSettings().legacy_scopes_required is True
+    monkeypatch.setenv("MAOP_LEGACY_SCOPES_REQUIRED", "0")
     assert MAOPSettings().legacy_scopes_required is False
     monkeypatch.setenv("MAOP_LEGACY_SCOPES_REQUIRED", "1")
     assert MAOPSettings().legacy_scopes_required is True
 
 
-def test_dag_strict_mode_rejects_omitted_scopes_before_dispatch(
+def test_dag_default_requires_scopes_before_dispatch(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set_strict(monkeypatch, True)
     events: list[dict[str, Any]] = []
     monkeypatch.setattr(
         "maop.core.run_events.record_run_event",
@@ -103,7 +104,7 @@ def test_dag_strict_mode_rejects_omitted_scopes_before_dispatch(
     )
 
 
-def test_dag_default_compat_still_records_legacy_unscoped(
+def test_dag_opt_out_compat_still_records_legacy_unscoped(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
@@ -124,13 +125,12 @@ def test_dag_default_compat_still_records_legacy_unscoped(
     )
 
 
-def test_dag_strict_mode_still_allows_explicit_scopes(
+def test_dag_default_still_allows_explicit_scopes(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Any,
 ) -> None:
-    _set_strict(monkeypatch, True)
     workdir = tmp_path / "work"
     workdir.mkdir()
     (workdir / "a.txt").write_text("original", encoding="utf-8")
@@ -144,13 +144,11 @@ def test_dag_strict_mode_still_allows_explicit_scopes(
     assert recorder.seen and recorder.seen[0]["workdir"] != str(workdir)
 
 
-def test_bridge_strict_mode_rejects_omitted_scopes_before_dispatch(
+def test_bridge_default_requires_scopes_before_dispatch(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set_strict(monkeypatch, True)
-
     response = TestClient(legacy_app).post(
         "/api/bridge/call", json={"adapter": "kilo", "task": "review"}
     )
@@ -160,7 +158,7 @@ def test_bridge_strict_mode_rejects_omitted_scopes_before_dispatch(
     assert recorder.seen == []
 
 
-def test_bridge_default_compat_still_allows_omitted_scopes(
+def test_bridge_opt_out_compat_still_allows_omitted_scopes(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
@@ -175,13 +173,12 @@ def test_bridge_default_compat_still_allows_omitted_scopes(
     assert recorder.seen
 
 
-def test_bridge_strict_mode_still_allows_explicit_read_scope(
+def test_bridge_default_still_allows_explicit_read_scope(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Any,
 ) -> None:
-    _set_strict(monkeypatch, True)
     workdir = tmp_path / "work"
     workdir.mkdir()
 
@@ -199,7 +196,7 @@ def test_bridge_strict_mode_still_allows_explicit_read_scope(
     assert recorder.seen and recorder.seen[0]["workdir"] != str(workdir)
 
 
-def test_dag_default_compat_logs_warning(
+def test_dag_opt_out_compat_logs_warning(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
@@ -215,7 +212,7 @@ def test_dag_default_compat_logs_warning(
     assert any("legacy_unscoped" in m and "/api/dag/execute" in m for m in messages), messages
 
 
-def test_bridge_default_compat_logs_warning(
+def test_bridge_opt_out_compat_logs_warning(
     legacy_app: FastAPI,
     recorder: type[_RecordingDispatcher],
     monkeypatch: pytest.MonkeyPatch,
