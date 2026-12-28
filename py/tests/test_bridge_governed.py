@@ -50,7 +50,10 @@ def test_bridge_call_uses_governed_dispatcher(app_client, monkeypatch) -> None:
 
     resp = app_client.post(
         "/api/bridge/call",
-        json={"adapter": "kilo", "task": "review", "kwargs": {"workdir": "/tmp/w"}},
+        json={
+            "adapter": "kilo", "task": "review", "scopes": ["write"],
+            "kwargs": {"workdir": "/tmp/w"},
+        },
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["result"] == "bridge-ok"
@@ -86,6 +89,7 @@ def test_bridge_call_failure_is_502(app_client, monkeypatch) -> None:
     monkeypatch.setattr(loader_mod.ConfigLoader, "load", lambda self: {})
     monkeypatch.setattr(dc_mod, "Dispatcher", _FailedDispatcher)
     resp = app_client.post(
-        "/api/bridge/call", json={"adapter": "ghost", "task": "review"}
+        "/api/bridge/call",
+        json={"adapter": "kilo", "task": "review", "scopes": ["write"]},
     )
     assert resp.status_code == 502

@@ -14,8 +14,8 @@ logger = logging.getLogger(__name__)
 
 
 LEGACY_SCOPES_REQUIRED_DETAIL = (
-    "scopes is required when legacy scope enforcement is enabled "
-    "(MAOP_LEGACY_SCOPES_REQUIRED=1)"
+    "scopes is required for legacy DAG/bridge entrypoints; set "
+    "MAOP_LEGACY_SCOPES_REQUIRED=0 only to restore temporary compatibility"
 )
 
 

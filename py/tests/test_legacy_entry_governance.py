@@ -99,6 +99,9 @@ def test_legacy_dag_read_scope_uses_shadow_workdir(tmp_path) -> None:
 def test_legacy_dag_unscoped_is_explicitly_recorded(monkeypatch, tmp_path) -> None:
     import asyncio
 
+    from maop.config.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "legacy_scopes_required", False)
     events: list[dict[str, Any]] = []
     monkeypatch.setattr(
         "maop.core.run_events.record_run_event",
@@ -120,7 +123,8 @@ def test_bridge_populates_tenant_context_and_rejects_blocked_tenant(monkeypatch)
 
     app = _app()
     resp = asyncio.run(_post(
-        app, "/api/bridge/call", {"adapter": "kilo", "task": "review"},
+        app, "/api/bridge/call",
+        {"adapter": "kilo", "task": "review", "scopes": ["write"]},
         headers={"X-Test-Tenant": "acme"},
     ))
     assert resp.status_code == 200, resp.text
@@ -132,7 +136,8 @@ def test_bridge_populates_tenant_context_and_rejects_blocked_tenant(monkeypatch)
         lambda tenant_id: "tenant 'acme' is suspended",
     )
     denied = asyncio.run(_post(
-        app, "/api/bridge/call", {"adapter": "kilo", "task": "review"},
+        app, "/api/bridge/call",
+        {"adapter": "kilo", "task": "review", "scopes": ["write"]},
         headers={"X-Test-Tenant": "acme"},
     ))
     assert denied.status_code == 403

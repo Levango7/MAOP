@@ -449,14 +449,15 @@ class MAOPSettings(BaseSettings):
                     "Default off = inherit full environment.",
     )
 
-    # 旧 DAG / bridge 入口的 scopes 严格模式（2026-12-27）。默认 0 = 兼容旧的
-    # 省略 scopes 调用，仍记录 legacy_unscoped 后执行；置 1 时省略 scopes 直接 400。
+    # 旧 DAG / bridge 入口的 scopes 严格模式（2026-12-27 引入，2026-12-28 默认翻 1）。
+    # 省略 scopes 直接 400；显式设 0 才恢复旧兼容路径（记 legacy_unscoped 后执行）。
     # 只收紧“是否必须声明 scopes”，不改变 scopes 本身仍是准入声明的语义。
     legacy_scopes_required: bool = Field(
-        default=False,
+        default=True,
         description="Require explicit scopes on legacy /api/dag/execute and "
                     "/api/bridge/call requests (env: MAOP_LEGACY_SCOPES_REQUIRED). "
-                    "Default off preserves old callers; enabling rejects omitted scopes with 400.",
+                    "Default on rejects omitted scopes with 400; set 0 to restore "
+                    "the legacy compatibility path after observing warning/scorecard.",
     )
 
     # 自研 LLM 子 agent 开关（ADR-031）。默认 0 = 停用 MAOP 自带的 LLM 子 agent 执行路径，

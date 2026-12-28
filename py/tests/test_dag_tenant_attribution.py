@@ -57,9 +57,10 @@ class _RecordingDispatcher:
 def _dag_body() -> dict[str, Any]:
     return {
         "nodes": [
-            {"id": "n1", "type": "agent", "label": "跑一步", "config": {"agent": "echo"}}
+            {"id": "n1", "type": "agent", "label": "跑一步", "config": {"agent": "kilo"}}
         ],
         "edges": [],
+        "scopes": ["write"],
     }
 
 

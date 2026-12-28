@@ -489,7 +489,7 @@
 - [ ] `MAOP_TRUST_PROXY=1` — 反代后端须设置
 - [ ] `MAOP_TLS_ALLOW_DEPRECATED=0` — 禁止不安全 TLS（默认已启用）
 - [ ] `MAOP_AUTH_DISABLED_ADMIN=0` — 禁止匿名 admin（默认已启用）
-- [ ] `MAOP_LEGACY_SCOPES_REQUIRED=1` — 可选严格模式：旧 DAG / bridge 必须显式提供 `scopes`（默认 `0` 保持兼容；开启后省略直接 400，不执行）。省略 `scopes` 走兼容路径时会记 `run.policy(decision=legacy_unscoped)` 事件 + 一条 `[governance.scope] legacy_unscoped` WARNING 日志，并计入 `delegation_scorecard.py` 的 `legacy_unscoped` 计数（全局口径）；**计划下一个 minor 默认翻 1**（前置=记分牌计数显示旧入口调用为 0 或可接受）
+- [ ] `MAOP_LEGACY_SCOPES_REQUIRED=1` — 旧 DAG / bridge 必须显式提供 `scopes`（**2026-12-28 起默认 `1`**；省略在 Engine / Dispatcher 之前直接 400，不执行）。只有迁移/排障时设 `0` 才恢复兼容路径：省略时记 `run.policy(decision=legacy_unscoped)` + `[governance.scope] legacy_unscoped` WARNING，并计入 `delegation_scorecard.py`（全局口径）。本地可得记分牌在翻转前为 `0`；只要求声明，不是完整运行时沙箱或旧 DAG 审批。
 
 ### 推荐配置
 
