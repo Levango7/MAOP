@@ -66,9 +66,9 @@ packaging==26.4
     # via maop-orchestrator (pyproject.toml)
 pika==1.5.2
     # via maop-orchestrator (pyproject.toml)
-psycopg==3.3.10
+psycopg==3.3.11
     # via maop-orchestrator (pyproject.toml)
-psycopg-binary==3.3.10 ; implementation_name != 'pypy'
+psycopg-binary==3.3.11 ; implementation_name != 'pypy'
     # via psycopg
 psycopg-pool==3.3.4
     # via psycopg
