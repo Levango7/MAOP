@@ -3202,3 +3202,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **测试**：新增 5 例——dag/bridge 兼容路径各 1 条 WARNING 日志断言（caplog）、`load_legacy_unscoped_count` 只计窗口内 `run.policy/legacy_unscoped`（不同 kind/status/窗口外不算）、缺 `run_events` 表返回 `None`、报告与 markdown 渲染（n/a 与 **N** 次）；相关 19 passed，`test_legacy_entry_governance.py` 6 passed；ruff 通过；docs-gate/silent-exceptions/file-size/api-contract/config-drift/doc-reconcile/adr-index/frontend-size 全 0；mypy 无新增错误。
 - **边界**：只加可观测面，不改默认行为（`MAOP_LEGACY_SCOPES_REQUIRED` 仍默认 0）、不动 scopes 语义/影子执行/审批/租户隔离。
 - **收板口径**：DONE（#407 已 squash 合并进 master `cc5a0902`）。
+
+## CLAIM — 旧入口 scopes 默认严格模式（MAOP 治理层，2026-12-28）
+
+- **授权**：用户 2026-12-28 要求：条件允许且无其他线认领时，本线认领并规划实施。核对最新 `origin/master` = `303f7ca5`：#406/#407 已由 ZCode 合入；开放 PR 0、开放 issue 0；`AGENT-COORD.md` 无其他线对该默认翻转的 CLAIM。ROADMAP“下一步（v5.10.0 候选）”留出该候选。
+- **前置证据**：`delegation_scorecard.py --db F:\Nexus\MAOP\data\maop.db --days 3650 --json` 返回 `legacy_unscoped: 0`（本地唯一可读记分牌库，`run_events` 表可读）。不把本地 0 当成所有外部部署的证明；默认翻转按破坏性变更处理，保留显式逃生舱与回滚说明。
+- **范围**：`py/maop/config/settings.py`、`py/maop/dashboard/services/delegation_governance.py`（错误文案，如需）、受影响测试（`test_legacy_scope_strict_mode.py`、`test_legacy_entry_governance.py`、`test_dag_tenant_attribution.py`、`test_bridge_governed.py` 等）、`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`ROADMAP.md`、`AGENT-COORD.md` EOF。
+- **目标 / 契约**：`MAOP_LEGACY_SCOPES_REQUIRED` 默认 `0→1`；默认旧 DAG `/api/dag/execute` 与 `/api/bridge/call` 省略 `scopes` 在 Engine / Dispatcher 之前 HTTP 400，不记 `legacy_unscoped` 后执行；`MAOP_LEGACY_SCOPES_REQUIRED=0` 恢复旧兼容路径与 WARNING/记分牌。显式 scopes 的空数组 400、AgentCard 校验、read-only 影子不变。
+- **明确不做**：不把 scopes 变成完整沙箱/旧 DAG 审批/租户 ACL/quota/状态隔离；不发布版本、不改版本号；不碰 MAOS signed 文件。
+- **验收**：默认设置/默认两入口 400 未触达 Dispatcher；=0 兼容 200 + `legacy_unscoped`；显式 read 仍走影子；ruff 0.17.8、mypy、docs/config/API/env drift、silent-exception 与邻近 pytest 通过；PR CI 全绿合入，另笔 DONE 回执。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-legacy-scopes-default` / `feat/legacy-scopes-default-on`。
