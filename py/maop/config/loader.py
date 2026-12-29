@@ -45,6 +45,10 @@ class AgentDef(BaseModel):
     # 编队生产力（切片10）：task 经 stdin 传递而非 argv——长 task 不再撞
     # Windows CreateProcess 命令行上限（实测 kilo `echo task | kilo run` 生效）。
     task_via_stdin: bool = False
+    # 2026-12-30：agent 级 env 声明。此前被静默丢弃——AgentDef 无此
+    # 字段、extra=ignore 缺省，agent_resolver 的 getattr(defn,'env')
+    # 恒空（注释登记的「声明 agent 的 env 失效」由此修复）。
+    env: dict[str, str] = Field(default_factory=dict)
     # driver 类型：基础驱动（cli/powershell/wrapper/cmd/python）+
     # 桌面应用 / IDE 扩展 / Vibe Coding 三种新驱动（接入调度主链路）
     driver: str = "cli"  # cli | powershell | wrapper | desktop_app | ide_extension | vibe_coding

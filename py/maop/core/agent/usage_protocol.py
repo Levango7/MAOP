@@ -262,11 +262,93 @@ def _opencode_json_text(stdout: str | None) -> str | None:
     return "\n".join(texts) if texts else None
 
 
+def _cline_json_usage(stdout: str | None) -> dict[str, Any] | None:
+    """cline ``--json`` 事件流 → usage（含 model 名与 CLI 自报 cost）。
+
+    事件流最后一条 ``type=run_result`` 事件带：
+        "usage": {"inputTokens": N, "outputTokens": N,
+                  "cacheReadTokens": N, "cacheWriteTokens": N, "totalCost": 0}
+        "model": {"id": "deepseek/deepseek-v4.1-flash-1214-free",
+                  "provider": "tokenrouter"}
+        "text": <助手正文>
+    口径（与 opencode/copilot 一致）：
+      - prompt = inputTokens + cacheReadTokens + cacheWriteTokens
+      - completion = outputTokens
+      - provider_cost_usd = totalCost
+      - model = model.id（cline 事件流**带 model 名**——opencode/kilo
+        不带，这是 cline 独有，可直接进 models.yaml 定价查找）
+    多 run_result 取最后一条（最终权威）；无 run_result → None。
+    """
+    if not stdout:
+        return None
+    run_result = None
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:  # silent-ok: scan-continue — 非 JSON 行跳过
+            continue
+        if isinstance(ev, dict) and ev.get("type") == "run_result":
+            run_result = ev
+    if run_result is None:
+        return None
+    usage = run_result.get("usage")
+    if not isinstance(usage, dict):
+        return None
+    t_in = _int_count(usage.get("inputTokens"))
+    t_out = _int_count(usage.get("outputTokens"))
+    c_read = _int_count(usage.get("cacheReadTokens"))
+    c_write = _int_count(usage.get("cacheWriteTokens"))
+    prompt = t_in + c_read + c_write
+    completion = t_out
+    if prompt == 0 and completion == 0:
+        return None
+    result: dict[str, Any] = {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": prompt + completion,
+        "cache_read_tokens": c_read,
+        "cache_write_tokens": c_write,
+    }
+    total_cost = usage.get("totalCost")
+    if isinstance(total_cost, (int, float)) and not isinstance(total_cost, bool):
+        result["provider_cost_usd"] = round(float(total_cost), 6)
+    model = run_result.get("model")
+    if isinstance(model, dict) and isinstance(model.get("id"), str) and model["id"]:
+        result["model"] = model["id"]
+    return result
+
+
+def _cline_json_text(stdout: str | None) -> str | None:
+    """cline JSONL 事件流里最后一条 ``run_result`` 的 ``text`` 正文。"""
+    if not stdout:
+        return None
+    text = None
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:  # silent-ok: scan-continue — 非 JSON 行跳过
+            continue
+        if not isinstance(ev, dict) or ev.get("type") != "run_result":
+            continue
+        candidate = ev.get("text")
+        if isinstance(candidate, str):
+            text = candidate
+    return text
+
+
 _STDOUT_USAGE_PARSERS: dict[str, Callable[[str | None], dict[str, Any] | None]] = {
     "opencode_json": _opencode_json_usage,
+    "cline_json": _cline_json_usage,
 }
 _STDOUT_TEXT_EXTRACTORS: dict[str, Callable[[str | None], str | None]] = {
     "opencode_json": _opencode_json_text,
+    "cline_json": _cline_json_text,
 }
 
 

@@ -3391,3 +3391,28 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **内容**：kilo（OpenCode 系 v7.8.32）`--format json` 事件流与 opencode **同 schema**——`opencode_json` 解析器**零改动复用**。仅 `config/agents.yaml` kilo 块：`cli_args: run --format json '{task}'` + `usage_format: opencode_json`（`task_via_stdin` 不变，stdin 传 task 路径实测可用）。
 - **验证**：探针 `kilo run --format json` 真机输出过解析器得 usage（prompt 26453 / completion 3 / provider_cost 0.0 / text "OK"）；`_run_cli` 真机 E2E（stdin 传 task）：exit 0、usage prompt 23789 / completion 3 / total 23792 / provider_cost 0.0、stdout "OK"；相关 6 测试文件 87 passed。
 - **收板口径**：DONE（#422 已 squash 合并进 master `83d6d77b`）。
+
+## CLAIM — CLI adapter usage 接入第三例：cline（ZCode，2026-12-30）
+
+- **授权**：用户 2026-12-30「继续做」（opencode #417、kilo #422 已合后
+  的下一例）。
+- **探针实测**：`cline --json "Reply with exactly: OK"` 产出 JSONL
+  （agent_event/usage/done/run_result），**最后一条 `run_result` 事件
+  带 `usage{inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,
+  totalCost}` + `model{id,provider}` + `text`**——前两例（opencode/
+  kilo）的事件流不带 model 名，cline 独有，可进 models.yaml 定价查找。
+  另：cline 要求工作目录可信（`CLINE_TRUST_WORKSPACE=1`），否则
+  拒绝执行。
+- **范围**：`py/maop/core/agent/usage_protocol.py`（cline_json 解析 +
+  text 提取）、`py/maop/config/loader.py`（AgentDef 补 env 字段——
+  修既有配置缺陷：agents.yaml 的 agent 级 env 此前被 extra=ignore
+  静默丢弃，agent_resolver 的 getattr 恒空）、`py/maop/delegate/
+  agent_resolver.py`（注释订正）、`config/agents.yaml`（cline 块
+  cli_args 加 `--json` + usage_format + env）、对应 tests、CHANGELOG。
+- **目标 / 契约**：cline 委托 usage_json 非空（含 model 名）；
+  cline 需要可信工作目录的 env 声明经 config 生效。
+- **验收**：相关 6 测试文件 93 passed；真机 E2E 经 `_run_cli`
+  （CLINE_TRUST_WORKSPACE=1）：exit 0、usage prompt 19383 /
+  completion 74 / provider_cost 0.0 / **model
+  deepseek/deepseek-v4.1-flash-1214-free**、stdout 为最终正文。
+- **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-cline`。

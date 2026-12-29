@@ -45,11 +45,14 @@ agents:
     - fileops
     category: general
     cli: cline
-    cli_args: '{task}'
+    cli_args: --json '{task}'
     description: Cline CLI v3.0.75 (headless, English prompt)
     driver: cli
     model: auto
     timeout_s: 600
+    env:
+      CLINE_TRUST_WORKSPACE: "1"
+    usage_format: cline_json
     # T2.1: instruction-based dry-run (agentic CLI). Declaration
     # = eligible for the preamble; the verify gate arbitrates.
     dry_run_supported: true

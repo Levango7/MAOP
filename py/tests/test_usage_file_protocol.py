@@ -240,3 +240,35 @@ class TestRunCliOpencodeJson:
         assert result.usage["provider_cost_usd"] == 0.0
         # 事件流不能原样当正文（artifact/展示会变 JSONL）；text 事件的正文才是输出
         assert result.stdout == "OK"
+
+
+_CLINE_CLI = (
+    "import json,sys,os;"
+    "assert 'CLINE_TRUST_WORKSPACE' in os.environ;"
+    "print(json.dumps({'type':'run_result','usage':"
+    "{'inputTokens':10,'outputTokens':5,'cacheReadTokens':2,"
+    "'cacheWriteTokens':0,'totalCost':0},"
+    "'model':{'id':'m1'},'text':'OK'}))"
+)
+
+
+class TestRunCliClineJson:
+    """cline --json 事件流（2026-12-30）→ usage + model + 正文。"""
+
+    @pytest.mark.asyncio
+    async def test_usage_model_env_and_text(self, tmp_path):
+        """run_result 事件 → usage（含 model）+ env 透传 + 正文还原。"""
+        config = _config(
+            cli_args=f'-c "{_CLINE_CLI}" --json',
+            usage_format="cline_json",
+            env={"CLINE_TRUST_WORKSPACE": "1"},
+        )
+        result = await _run_cli(config, "hi", 30, str(tmp_path), "t-cline")
+        assert result.exit_code == 0
+        assert result.usage is not None
+        # prompt = input 10 + cache.read 2；completion = output 5
+        assert result.usage["prompt_tokens"] == 12
+        assert result.usage["completion_tokens"] == 5
+        assert result.usage["model"] == "m1"
+        assert result.usage["provider_cost_usd"] == 0.0
+        assert result.stdout == "OK"
