@@ -3327,3 +3327,18 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **明确不做**：不碰其它 13 个 adapter 的 usage/定价（等按真实用量排序再扩）；不登 models.yaml 新模型价（opencode 报 cost）；不改 sandbox/scopes/租户。
 - **验收**：相关 5 测试文件 77 passed；ruff、check_silent_exceptions、check_file_size 绿；真机 opencode 输出（探针文件）过解析器得 usage + text。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-pricing`。
+
+## #417 DONE — CLI adapter usage 接入 + 定价（opencode 首例）（ZCode，2026-12-29）
+
+- **PR**：[#417](https://github.com/Levango7/MAOP/pull/417)；head `d456f8c1`（rebase 到 `f304ad05`）；squash 合并 **master `4fa9d2cc`**（2026-12-29）。
+- **CI**：25 success + 7 skipped，0 红。首跑 5 条 pytest 腿红（`test_delegate_tenant_cost` 两例——fake 把 usage 挂在 result 级，正是旧 bug 读的位置，假绿；已把 fake 改到 step 级）；二跑（rebase 后）全绿。
+- **内容**：
+  - `usage_protocol.py` 新增 `opencode_json` stdout JSONL 事件流解析：`step_finish` 的 `tokens{input,output,reasoning,cache{read,write}}` + `cost` → `prompt=input+cache.read+cache.write`、`completion=output+reasoning`（同 copilot 口径）、多 step 累加、`provider_cost_usd`；`extract_stdout_text` 把 `text` 事件还原成助手正文。
+  - `cli_invocation.resolve_usage` 取值链加 stdout 事件流一环（文件 → stdout 事件流 → `[USAGE]` 行）；`drivers._run_cli` 两路径接 `extract_stdout_text`。
+  - `pricing.usage_cost_usd` 新增回落：models.yaml 未登记模型时用 `usage["provider_cost_usd"]`（opencode 自报 USD）；有登记仍现算优先；无效值 → None。
+  - `error_schema.MaopResult.usage` 类型放宽 `dict[str,int]` → `dict[str,Any]`。
+  - `config/agents.yaml` opencode：`cli_args: run --format json '{task}'` + `usage_format: opencode_json`。
+  - **修 bug**：`engine_router._execute_spec` 此前读 `getattr(result, "usage")`（`EngineResult` 无该字段）⇒ 单笔委托 usage_json 恒空（狗粮 usage_missing 硬因）；改读 `step_result.usage`。
+  - `usage_format` 契约测试支持 stdout 型（不再要求 `{usage_file}` 占位符）。
+- **测试**：相关 5 测试文件 77 passed + delegate_tenant_cost/endpoint 42 passed；真机 opencode 输出过解析器（prompt 22598 / completion 51 / provider_cost 0.0 / text "OK"）；ruff、check_silent_exceptions、check_file_size（drivers 804→800、engine_router 805→800 精简过线）、check_docs_consistency 绿。
+- **收板口径**：DONE（#417 已 squash 合并进 master `4fa9d2cc`）。
