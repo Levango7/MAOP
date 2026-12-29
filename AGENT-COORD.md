@@ -3350,3 +3350,18 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **目标 / 契约**：新增默认关闭 `MAOP_TENANT_QUOTA_ENFORCE`；开启且企业 `TENANT_ISOLATION` 时，`Dispatcher.dispatch` 在所有前门通过后、`_dispatch_impl`/driver 之前对 `current_tenant()` 调用既有 `billing_service.consume_quota(tenant_id, "dispatches", amount=1)`（QuotaManager 原子检查+计数），拒绝 exit 126 + `run.policy(gate=tenant_quota, decision=deny)`；空 tenant context / 配额层异常 fail-closed；无配额记录/hard_limit=0 放行并累计 dispatches.used；period=daily|total 沿用 QuotaManager；仅顶层 dispatch 一次，不重复扣 api_calls、不做失败退款、不接 Tenant.quota/core check_resource_quota 影子源；不改前端/不新增 API/不发布版本。
 - **验收**：默认 off no-op；hard_limit=2 前两次放行、第三次 driver 前拒绝且 used==2；无配额记录放行并计数；空 tenant/异常 fail-closed；被拒不计 agent 性能；既有 dispatcher/quota/tenant 套件与 ruff/mypy/docs/config/quality gates；PR CI 绿合入并 DONE。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-quota` / `feat/tenant-dispatch-quota`。
+
+## #420 DONE — 租户调度配额（QuotaManager · dispatches，MAOP 治理层，2026-12-29）
+
+- **PR**：[#420](https://github.com/Levango7/MAOP/pull/420)；head `9b5ffa7b`（合并 `origin/master` 的 #417 DONE `c50ce7ba`，保留双方台账条目）；squash 合并 **master `ce5f4a29`**（2026-12-29T07:39:24Z）。CLAIM 首笔提交 `bedadd5c` 已随 PR 合并。
+- **CI**：run `52467454836` **success** — **25 success + 7 skipped，0 红 0 cancelled**；9 腿 pytest 矩阵、Lint、Docs gate、Frontend、Playwright E2E 等全绿，`CI merge gate` success。
+- **内容**：新增 `MAOP_TENANT_QUOTA_ENFORCE`（默认 `0`）→ `MAOPSettings.tenant_quota_enforce`。开启且企业 `TENANT_ISOLATION` 可用时，中央 `Dispatcher.dispatch` 在所有前置门通过后、`_dispatch_impl` / driver 之前，对 `current_tenant()` 调用既有 `billing_service.consume_quota(tenant_id, "dispatches", amount=1)`，由现有 `QuotaManager` 原子检查+计数：
+  - 无配额记录 / `hard_limit=0`：放行但累计 `dispatches.used`；超硬限：返回退出码 `126` + `run.policy(gate=tenant_quota, decision=deny)`，不进入 `_dispatch_impl`、不计 agent 性能；
+  - 空 tenant context、配额层异常 fail-closed；个人版、`TENANT_ISOLATION` 未启用或开关关闭时不检查、不计数；
+  - 使用独立资源 `dispatches`，不复用 HTTP `QuotaMiddleware` 已扣的 `api_calls`；一次顶层 dispatch 只 consume 一次，failover 不重复扣，driver 失败不退款；
+  - 管理员用既有 `/api/quotas` 设置 `resource="dispatches"`（`period=daily|total`），查询/CRUD 复用既有接口；无新表、不改 MAOS signed 文件、不改前端、不新增 API。
+- **不混接**：不使用 `Tenant.quota.max_*` / `TenantManager.check_quota` / core `check_resource_quota` 这些没有生产扣减的影子数据源。
+- **回归**：新增 `test_tenant_dispatch_quota.py` **7 passed**（默认/环境变量、默认 off no-op、on 时 consume `("t1","dispatches",1)`、拒绝写 `run.policy`、空 tenant/异常 fail-closed、Dispatcher 前两次放行第三次 driver 前拒绝且不触达 `_dispatch_impl`、真实 QuotaManager `used==2` 后第三次拒绝）；tenant/dispatch/quota/scope/usage 全家族 **799 passed, 3 skipped**；合并 #417 DONE 后定向 **21 passed**。ruff 0.17.8、mypy、docs consistency、silent exceptions（baseline 不变）、config drift、API contract、doc reconcile、ADR index、frontend-size、file-size 全过。
+- **文档**：`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`。
+- **边界 / 风险**：只做 `dispatches`；不做并发槽位 / agent 数 / 存储配额，不做全端点 tenant isolation/RLS、LB / 路由 / 熔断器 / 数据文件。开启后无 tenant context 的派发被 fail-closed，已配 `dispatches` 硬限且达限的租户会拒绝所有经 Dispatcher 的顶层派发。设 `MAOP_TENANT_QUOTA_ENFORCE=0` 即回滚，无 schema。
+- **收板口径**：DONE（#420 已 squash 合并进 master；本地 master 已对齐 `ce5f4a29`，合并树与 CI 通过的 head 树一致）。
