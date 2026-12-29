@@ -41,6 +41,7 @@ from maop.core.security.dispatch_gate import (
 )
 from maop.core.security.scope_sandbox import active_sealed_scope
 from maop.core.security.tenant_acl import tenant_acl_block_reason
+from maop.core.security.tenant_quota import tenant_dispatch_quota_block_reason
 from maop.delegate.dispatch_impl import (
     DispatchImplMixin,
     _record_dispatcher_decision,
@@ -281,21 +282,31 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
                     # 结果，混进去会污染自适应路由/演化分析的统计）。
                     result = DispatchResult(result=gate_block, breaker_tripped=False)
                 else:
-                    result = await self._dispatch_impl(agent, task, routing_key=routing_key,
-                                                        workdir=workdir, timeout_seconds=timeout_seconds,
-                                                        trace_id=trace_id, streamer=streamer,
-                                                        priority=priority, deadline_ms=deadline_ms,
-                                                        dry_run=dry_run,
-                                                        _slot_reserved=_slot_reserved)
-                    # ADR-031：成本记账下沉到派发层。此前只挂在 MaopLoop 的
-                    # execute phase，于是 dashboard DAG / chat 回退 / A2A /
-                    # 调度器这些直派路径**根本不记账** —— 预算门看着在跑，
-                    # 账面上却是空的。MaopLoop 自己在 phase 层对聚合结果记账，
-                    # 所以那条路径传 reconcile_cost=False，避免重复计费。
-                    if reconcile_cost and result.result is not None:
-                        _reconcile_dispatch_cost(
-                            self._root_dir or "", result.result, trace_id or ""
+                    quota_block = tenant_dispatch_quota_block_reason(
+                        agent=agent, trace_id=trace_id, routing_key=routing_key,
+                    )
+                    if quota_block is not None:
+                        gate_block = new_result(
+                            agent=agent, task=task, exit_code=PERMISSION_DENIED_EXIT_CODE,
+                            error=quota_block, trace_id=trace_id, routing_key=routing_key,
                         )
+                        result = DispatchResult(result=gate_block, breaker_tripped=False)
+                    else:
+                        result = await self._dispatch_impl(agent, task, routing_key=routing_key,
+                                                            workdir=workdir, timeout_seconds=timeout_seconds,
+                                                            trace_id=trace_id, streamer=streamer,
+                                                            priority=priority, deadline_ms=deadline_ms,
+                                                            dry_run=dry_run,
+                                                            _slot_reserved=_slot_reserved)
+                        # ADR-031：成本记账下沉到派发层。此前只挂在 MaopLoop 的
+                        # execute phase，于是 dashboard DAG / chat 回退 / A2A /
+                        # 调度器这些直派路径**根本不记账** —— 预算门看着在跑，
+                        # 账面上却是空的。MaopLoop 自己在 phase 层对聚合结果记账，
+                        # 所以那条路径传 reconcile_cost=False，避免重复计费。
+                        if reconcile_cost and result.result is not None:
+                            _reconcile_dispatch_cost(
+                                self._root_dir or "", result.result, trace_id or ""
+                            )
 
             # Phase γ-4: set span attributes + persist decision record.
             # The dispatcher span is the PARENT of the routing chain —

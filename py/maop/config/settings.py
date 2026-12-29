@@ -478,6 +478,15 @@ class MAOPSettings(BaseSettings):
                     "empty tenant or unresolved model with a non-empty model list is denied.",
     )
 
+    # 租户调度配额（2026-12-29）。默认 0 = 不检查；设 1 且企业租户隔离开启时，
+    # Dispatcher 在 driver 前用现有 QuotaManager 的 dispatches 资源 consume（原子检查+计数）。
+    tenant_quota_enforce: bool = Field(
+        default=False,
+        description="Enforce per-tenant dispatch quota via existing QuotaManager resource "
+                    "'dispatches' (env: MAOP_TENANT_QUOTA_ENFORCE). Default off; no quota row means "
+                    "unlimited but still counts usage; failures fail closed when enabled.",
+    )
+
     # 自研 LLM 子 agent 开关（ADR-031）。默认 0 = 停用 MAOP 自带的 LLM 子 agent 执行路径，
     # 委派一律交给外部 CLI agent。设 1 可临时恢复（该路径已标记废弃）。
     subagent_llm: bool = Field(
