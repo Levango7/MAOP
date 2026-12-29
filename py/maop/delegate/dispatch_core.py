@@ -35,8 +35,12 @@ from maop.core.monitoring.otel import get_tracer
 from maop.core.monitoring.otel import span as otel_span
 from maop.core.reliability.dry_run import DRY_RUN_PREAMBLE
 from maop.core.reliability.error_schema import new_result
-from maop.core.security.dispatch_gate import check_dispatch_gate
+from maop.core.security.dispatch_gate import (
+    PERMISSION_DENIED_EXIT_CODE,
+    check_dispatch_gate,
+)
 from maop.core.security.scope_sandbox import active_sealed_scope
+from maop.core.security.tenant_acl import tenant_acl_block_reason
 from maop.delegate.dispatch_impl import (
     DispatchImplMixin,
     _record_dispatcher_decision,
@@ -259,8 +263,18 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
                 # core/security/dispatch_gate.py。这里是**唯一漏斗**，三个真实入口
                 # （CLI run / dashboard DAG / chat 回退）都经此，故门一次接线全覆盖。
                 # 默认关闭（MAOP_PERMISSION_ENFORCE 未设时立即返回 None，不改变行为）。
-                gate_block = await check_dispatch_gate(
-                    agent=agent, task=task, routing_key=routing_key, trace_id=trace_id,
+                tenant_gate_block = tenant_acl_block_reason(
+                    agent=agent, model=None, trace_id=trace_id, routing_key=routing_key,
+                )
+                gate_block = (
+                    new_result(
+                        agent=agent, task=task, exit_code=PERMISSION_DENIED_EXIT_CODE,
+                        error=tenant_gate_block, trace_id=trace_id, routing_key=routing_key,
+                    )
+                    if tenant_gate_block is not None
+                    else await check_dispatch_gate(
+                        agent=agent, task=task, routing_key=routing_key, trace_id=trace_id,
+                    )
                 )
                 if gate_block is not None:
                     # 被拒的派发没到过 driver：不记 agent 性能（那不是 agent 的执行
@@ -470,6 +484,21 @@ class Dispatcher(DispatchPriorityMixin, DispatchRecordingMixin, DispatchImplMixi
                     agent, routing_key, exc, config.model,
                 )
                 self._effective_model = None
+
+        tenant_model = ""
+        if self._effective_model is not None:
+            tenant_model = str(getattr(self._effective_model, "model_name", "") or "")
+        if not tenant_model:
+            tenant_model = str(getattr(config, "model", "") or "")
+        tenant_block = tenant_acl_block_reason(
+            agent=agent, model=tenant_model, trace_id=trace_id, routing_key=routing_key,
+        )
+        if tenant_block is not None:
+            result = new_result(
+                agent=agent, task=task, exit_code=PERMISSION_DENIED_EXIT_CODE,
+                error=tenant_block, trace_id=trace_id, routing_key=routing_key,
+            )
+            return DispatchResult(result=result, breaker_tripped=False)
 
         # 2. Circuit-breaker check
         if not await self._breaker.ais_available(agent):

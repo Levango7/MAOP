@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from maop.core.security.scope_sandbox import sealed_scope
+from maop.core.tenant.context import tenant_context
 
 logger = logging.getLogger(__name__)
 
@@ -175,7 +176,7 @@ async def run_with_scope_enforcement(
     try:
         with scoped_execution(
             workdir, scopes_list, trace_id, tenant_id, agent_names=agent_names
-        ) as effective:
+        ) as effective, tenant_context(tenant_id):
             return await engine.run(
                 steps=steps, context={}, workdir=effective, trace_id=trace_id
             )

@@ -56,6 +56,11 @@ class UpdateTenantRequest(BaseModel):
     max_storage_mb: int | None = None
 
 
+class UpdateTenantPolicyRequest(BaseModel):
+    allowed_agents: list[str] | None = None
+    allowed_models: list[str] | None = None
+
+
 def _require_tenant_isolation() -> None:
     """企业版特性开关守卫：Personal 版直接返回 404，避免 import maop.enterprise.* 抛 500。"""
     if not has_feature(FeatureFlag.TENANT_ISOLATION):
@@ -116,6 +121,24 @@ async def get_tenant(tenant_id: str, request: Request) -> dict[str, Any]:
             status_code=404,
             detail=f"Tenant '{tenant_id}' not found",
         )
+
+
+@router.put("/{tenant_id}/policy")
+@handle_api_errors
+async def update_tenant_policy(
+    tenant_id: str, body: UpdateTenantPolicyRequest, request: Request,
+) -> dict[str, Any]:
+    """Set tenant agent/model allowlists in metadata (None keeps a field; [] clears it)."""
+    require_admin(request)
+    _require_tenant_isolation()
+    try:
+        return tenant_service.update_tenant_policy(
+            tenant_id, body.allowed_agents, body.allowed_models
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail=f"Tenant '{tenant_id}' not found")
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/{tenant_id}/suspend", response_model=TenantEnvelopeSuspended)

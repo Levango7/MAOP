@@ -43,6 +43,16 @@
   的记录；admin/superadmin 全量；空 actor/owner 对非管理员不可见；不可见详情/DAG 404；
   列表先过滤再 limit。默认仍租户内全可见；不改提交/审批/取消权限，也不等价于全端点
   租户隔离。
+- **租户 agent/model ACL（2026-12-29）**：`py/tests/test_tenant_agent_model_acl.py`。
+  默认关闭 `MAOP_TENANT_ACL_ENFORCE`；开启且企业 `TENANT_ISOLATION` 时，中央
+  `Dispatcher` 在 driver 前按当前 `tenant_context()` 检查企业 Tenant 的
+  `metadata.allowed_agents` / `metadata.allowed_models`：非空列表外的 agent/model
+  拒绝（exit 126 + `run.policy(gate=tenant_acl, decision=deny)`），缺省/空列表不限制；
+  空 tenant、registry 不可用、未登记、非法策略、非空 model 名单但 model 无法解析均
+  fail-closed；model 取 `_effective_model.model_name` 否则 `config.model`，外部 CLI
+  自选模型不能保证可核验。策略通过管理员 `PUT /api/tenant/{tenant_id}/policy` 写
+  Tenant.metadata（`null` 不改 / `[]` 清限制）；`run_with_scope_enforcement` 传播
+  tenant_context。**仍不是配额或全端点 tenant isolation/RLS**。
 - **预算**：`py/tests/test_budget_gate.py`；默认 starter caps `budget_daily_call_limit=500`、
   `budget_daily_wall_seconds=14400`（可用 env / settings 改，0 关闭该维度）。USD 限额
   仍默认 0（不设 USD 上限）；一旦设 USD 限额，未登记价格的模型默认拒绝
@@ -79,7 +89,8 @@
   （chat 403，CLI `[BLOCK]` + 退出 1）；放行时 `tenant_context` 覆盖
   `ChatEngine.chat` / `chat_stream` 与 `MaopLoop.run`，结束后恢复。
   回归见 `test_tenant_entry_lifecycle_gates.py`。覆盖范围仍仅为这两条入口的
-  **生命周期门与身份传播**，不包含 per-agent/model ACL、quota 或状态隔离。
+  **生命周期门与身份传播**；quota 或状态隔离不在本段，per-agent/model ACL 见
+  2026-12-29 条。
   TenantManager 30s TTL 从 PG 重载（`MAOP_TENANT_RELOAD_TTL_S`）；**无 PG 时**在
   MAOP 侧自动挂 SQLite write-through fallback（`tenant_registry` 表，见
   `test_tenant_sqlite_fallback.py`），新 worker/重启后恢复租户状态，TTL 可见其它

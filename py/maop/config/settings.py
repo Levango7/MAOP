@@ -469,6 +469,15 @@ class MAOPSettings(BaseSettings):
                     "Default off preserves tenant-wide visibility; admin/superadmin see all.",
     )
 
+    # 租户级 agent/model ACL（2026-12-29）。默认 0 = 不检查；设 1 且企业租户隔离启用时，
+    # Dispatcher 在 driver 前按 current_tenant() 的 metadata.allowed_agents/allowed_models 拦截。
+    tenant_acl_enforce: bool = Field(
+        default=False,
+        description="Enforce per-tenant agent/model allowlists from Tenant.metadata "
+                    "(env: MAOP_TENANT_ACL_ENFORCE). Default off. Empty/missing list = unrestricted; "
+                    "empty tenant or unresolved model with a non-empty model list is denied.",
+    )
+
     # 自研 LLM 子 agent 开关（ADR-031）。默认 0 = 停用 MAOP 自带的 LLM 子 agent 执行路径，
     # 委派一律交给外部 CLI agent。设 1 可临时恢复（该路径已标记废弃）。
     subagent_llm: bool = Field(

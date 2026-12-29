@@ -3296,3 +3296,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`docs/configuration.md`、`docs/governance-action-rbac.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`。
 - **边界 / 风险**：开启后非管理员共享看板可见性收紧是显式 opt-in 行为；空 actor 无认证旧部署开启后非管理员看到空列表、管理员仍全量；设 `=0` 或 revert 即回滚。仍不做全端点 tenant isolation / ACL / quota / 状态隔离。
 - **收板口径**：DONE（#415 已 squash 合并进 master；本地 master 已对齐 `f4f53269`）。
+
+## CLAIM — 租户级 agent / model ACL（MAOP 治理层，2026-12-29）
+
+- **授权**：用户 2026-12-29「那么现在开始做？」授权在上一批 owner-only 可见性之后启动本线建议的租户 ACL 第一批。核对 `origin/master` = `5d8f9a05`；开放 PR 仅 Dependabot #410/#411；开放 issue 0；无其他人工 CLAIM。
+- **范围**：`py/maop/config/settings.py`、`.env.example`、`py/maop/dashboard/services/tenant_service.py`、`py/maop/dashboard/routers/tenant.py`、新增 `py/maop/core/security/tenant_acl.py`（或等价独立 helper）、`py/maop/delegate/dispatch_core.py`、`py/maop/dashboard/services/scope_enforcement.py`（tenant_context 传播）、对应测试、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`AGENT-COORD.md` EOF。
+- **目标 / 契约**：默认关闭 `MAOP_TENANT_ACL_ENFORCE`；策略存企业 Tenant `metadata.allowed_agents` / `allowed_models`（缺省/空列表不限制）；新增管理员 `PUT /api/tenant/{tenant_id}/policy`（None=不改、[]=清除限制）；开启且企业租户隔离开启时，Dispatcher 在 driver 前按当前 `tenant_context()` 与已解析 model 检查，拒绝 exit 126 + `run.policy(gate=tenant_acl, decision=deny)`，空 tenant/manager/未登记/非法策略/非空 model 名单但模型未知均 fail-closed；`run_with_scope_enforcement` 传播 tenant_context；不碰 MAOS signed 文件、不新增表。
+- **明确不做**：本轮不做 quota 计数/资源用量（另批）、不改前端、不默认开启、不做全端点 tenant isolation/RLS/状态隔离、不发布版本。
+- **验收**：默认 off 对照、企业 on 下 agent/model allow/deny、空名单、未知 model、空 tenant、未登记、manager none、非法 metadata、driver 前拒绝；API 写入读写 roundtrip 与管理员守卫；ruff/mypy/docs/config/quality + 相关 pytest；PR CI 绿后合入并 DONE。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-acl` / `feat/tenant-agent-model-acl`。

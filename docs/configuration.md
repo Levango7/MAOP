@@ -491,6 +491,7 @@
 - [ ] `MAOP_AUTH_DISABLED_ADMIN=0` — 禁止匿名 admin（默认已启用）
 - [ ] `MAOP_LEGACY_SCOPES_REQUIRED=1` — 旧 DAG / bridge 必须显式提供 `scopes`（**2026-12-28 起默认 `1`**；省略在 Engine / Dispatcher 之前直接 400，不执行）。只有迁移/排障时设 `0` 才恢复兼容路径：省略时记 `run.policy(decision=legacy_unscoped)` + `[governance.scope] legacy_unscoped` WARNING，并计入 `delegation_scorecard.py`（全局口径）。本地可得记分牌在翻转前为 `0`；只要求声明，不是完整运行时沙箱或旧 DAG 审批。
 - [ ] `MAOP_GOVERNANCE_OWNER_ONLY=1` — 可选对象级读可见性（**2026-12-29 默认 `0` 关闭**）：开启后 viewer/operator 对委托列表、详情+chain、DAG 查询与 stats 只读 `requested_by == 认证 actor` 的记录，空 actor/owner 不可见，不可见详情/DAG 返回 404；admin/superadmin 全量。默认 off 仍租户内全可见；不改提交/审批/取消权限，不等价于全端点租户隔离。
+- [ ] `MAOP_TENANT_ACL_ENFORCE=1` — 可选租户级 agent/model ACL（**2026-12-29 默认 `0` 关闭**）：开启且企业 `TENANT_ISOLATION` 时，Dispatcher 在 driver 前按当前 `tenant_context()` 读取企业 Tenant 的 `metadata.allowed_agents` / `metadata.allowed_models`（缺省或空列表 = 不限制；非空白名单外的 agent/model 拒绝；空 tenant、未登记租户、非法策略、非空 model 名单但模型无法解析均 fail-closed）。策略用管理员 `PUT /api/tenant/{tenant_id}/policy` 写入；不改配额，不等价全端点隔离。
 
 ### 推荐配置
 
@@ -600,8 +601,28 @@ agent_versions 等）据此过滤查询结果；`TenantManager` 另提供 `Tenan
   执行同一判定；被拒打印 `[BLOCK] tenant gate: ...` 并退出 1。放行时以
   `tenant_context(tenant_id)` 包住 loop 执行。operator 在 `spec.tenant` 非空时把
   它作为 `--tenant-id` 传给 `maop run`；为空保持旧命令形状。
-- **边界**：仍不做 per-agent/model ACL、资源配额、按租户隔离的负载均衡 / 路由评分 /
-  熔断器 / 数据文件，也不等于“所有端点 tenant isolation”。本批只钉生命周期门。
+- **边界**：本批只钉生命周期门；per-agent/model ACL 已于 2026-12-29 以默认关闭的 opt-in 补上（见下节）。仍不做资源配额、按租户隔离的负载均衡 / 路由评分 / 熔断器 / 数据文件，也不等于“所有端点 tenant isolation”。
+
+### 2026-12-29：可选租户 agent/model ACL 接线
+
+`MAOP_TENANT_ACL_ENFORCE=1`（默认 `0`）开启且企业版 `TENANT_ISOLATION` 可用时，中央
+`Dispatcher` 在进入 driver 前按 `tenant_context()` 对应企业 Tenant 的
+`metadata.allowed_agents` / `metadata.allowed_models` 做检查并写 `run.policy(gate=tenant_acl,
+decision=deny)`；拒绝退出码 `126`。白名单缺省或空列表 = 不限制；非空白名单外的
+agent/model 拒绝；空 tenant、tenant registry 不可用、未登记租户、非法策略值，以及
+**非空 model 白名单但本次无法解析出非空 model** 都按 fail-closed 拒绝。`model` 取
+`_effective_model.model_name`，否则 `config.model`；外部 CLI 自选模型若无法被 MAOP
+解析，可能被拒绝，这是显式 opt-in 的保守语义，不代表能核验 CLI 自报模型。
+
+策略存既有企业 Tenant 的 metadata（不新增表、不改 MAOS signed 文件），由管理员接口
+`PUT /api/tenant/{tenant_id}/policy`（受 `require_admin` + `TENANT_ISOLATION` 守卫）设置：
+`{"allowed_agents": ["kilo"], "allowed_models": ["m1"]}`；字段 `null`/缺省表示不改该字段，
+空列表 `[]` 表示清除该维度限制。`run_with_scope_enforcement` 现在设置并恢复
+`tenant_context`，所以 engine 的单委托 / DAG 路径也能被该中央门看到。
+
+边界：不替代全端点 tenant isolation/RLS；配额、资源用量、按租户的 LB/路由/熔断器/
+数据文件仍不在本批。个人版或 `TENANT_ISOLATION` 未启用时该开关不生效。回归见
+`test_tenant_agent_model_acl.py`。
 
 ---
 

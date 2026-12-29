@@ -41,6 +41,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 可选租户 agent/model ACL（2026-12-29）：新增 `MAOP_TENANT_ACL_ENFORCE`（默认 `0`）。
+  开启且企业 `TENANT_ISOLATION` 时，中央 Dispatcher 在 driver 前按当前
+  `tenant_context()` 检查企业 Tenant 的 `metadata.allowed_agents` /
+  `metadata.allowed_models`：非空列表外的 agent/model 拒绝（exit 126 + run.policy
+  gate=tenant_acl deny），缺省/空列表不限制；空 tenant、registry 不可用、未登记、
+  非法策略、非空 model 名单但模型无法解析均 fail-closed。管理员
+  `PUT /api/tenant/{tenant_id}/policy` 写 metadata（null 不改 / [] 清限制）；
+  `run_with_scope_enforcement` 传播 tenant_context。默认 off 不变；不做 quota、
+  不做全端点 tenant isolation/RLS，不碰 MAOS signed 文件。
 - 可选委托 / DAG 对象级读可见性（2026-12-29）：新增 `MAOP_GOVERNANCE_OWNER_ONLY`
   （默认 `0`）。开启后 viewer/operator 调用 `/api/engine/delegations`（list /
   detail+chain / stats）与 `/api/engine/delegate-dags/{id}` 只读
