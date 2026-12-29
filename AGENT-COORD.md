@@ -3305,3 +3305,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **明确不做**：本轮不做 quota 计数/资源用量（另批）、不改前端、不默认开启、不做全端点 tenant isolation/RLS/状态隔离、不发布版本。
 - **验收**：默认 off 对照、企业 on 下 agent/model allow/deny、空名单、未知 model、空 tenant、未登记、manager none、非法 metadata、driver 前拒绝；API 写入读写 roundtrip 与管理员守卫；ruff/mypy/docs/config/quality + 相关 pytest；PR CI 绿后合入并 DONE。
 - **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-acl` / `feat/tenant-agent-model-acl`。
+
+## #418 DONE — 租户 agent/model ACL（MAOP 治理层，2026-12-29）
+
+- **PR**：[#418](https://github.com/Levango7/MAOP/pull/418)；head `99dc826d`；squash 合并 **`de2afb25`**（2026-12-29T01:34:57Z）。CLAIM 见本台账上一段（`57f26bf1`，已随 PR 合并）。
+- **CI**：run `52416596337` **success** — **25 success + 7 skipped，0 红 0 cancelled**；9 腿 pytest 矩阵、Lint、Docs gate、Frontend、Playwright E2E 等全绿，`CI merge gate` success。
+- **内容**：新增 `MAOP_TENANT_ACL_ENFORCE`（默认 `0`）→ `MAOPSettings.tenant_acl_enforce`。开启且企业 `TENANT_ISOLATION` 可用时，中央 `Dispatcher` 在 driver 前按当前 `tenant_context()` 检查企业 Tenant 的 `metadata.allowed_agents` / `metadata.allowed_models`：非空白名单外的 agent/model 拒绝（exit 126 + `run.policy(gate=tenant_acl, decision=deny)`），缺省/空列表不限制；空 tenant、registry 不可用、未登记、非法策略、非空 model 名单但模型无法解析均 fail-closed。model 取 `_effective_model.model_name` 否则 `config.model`。
+- **策略与 API**：`tenant_service.update_tenant_policy` 规范化为去重字符串列表并写 `Tenant.metadata`（复用已有 `update_tenant` 与 SQLite fallback，不新增表）；管理员 `PUT /api/tenant/{tenant_id}/policy` 受 `require_admin` + `TENANT_ISOLATION` 守卫，`None`=不改字段、`[]`=清除限制。`run_with_scope_enforcement` 设置并恢复 `tenant_context`，使 engine 单委托/DAG 路径也可被中央门看到。个人版/未启租户隔离或默认 off 时不改变派发。
+- **回归**：新增 `test_tenant_agent_model_acl.py` **10 passed**（设置默认/环境变量、关闭/非企业 noop、agent/model allowlist、空名单、未知 model、空 tenant/未登记/manager none/非法 metadata、策略规范化与 admin API roundtrip、agent 拒绝不进入 `_dispatch_impl`、model 解析后拒绝、scope 上下文传播）；tenant/dispatch/scope 全家族 **484 passed, 3 skipped**；ruff 0.17.8、mypy、docs consistency、silent exceptions、config drift、API contract、doc reconcile、ADR index、frontend-size、file-size 全过。
+- **文档**：`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`。
+- **边界 / 风险**：本批只做 ACL；不做 quota 计数/资源用量，不做全端点 tenant isolation/RLS、LB/路由/熔断器/数据文件，不改前端、不发布版本；外部 CLI 自选模型无法核验，非空 model 白名单在无法解析时 fail-closed。开启后无 tenant_context 的派发会被拒，属显式 opt-in 语义。
+- **收板口径**：DONE（#418 已 squash 合并进 master；本地 master 已对齐 `de2afb25`）。
