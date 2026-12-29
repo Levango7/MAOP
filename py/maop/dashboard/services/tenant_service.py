@@ -138,6 +138,96 @@ def execution_block_reason(tenant_id: str) -> str | None:
     return None
 
 
+def _normalize_allowlist(field: str, values: list[str] | None) -> list[str] | None:
+    if values is None:
+        return None
+    if not isinstance(values, list):
+        raise TypeError(f"{field} must be a list of strings")
+    normalized: list[str] = []
+    for value in values:
+        if not isinstance(value, str):
+            raise TypeError(f"{field} must contain only strings")
+        name = value.strip()
+        if not name:
+            continue
+        if len(name) > 200:
+            raise ValueError(f"{field} entries must be at most 200 characters")
+        if name not in normalized:
+            normalized.append(name)
+    return normalized
+
+
+def update_tenant_policy(
+    tenant_id: str,
+    allowed_agents: list[str] | None = None,
+    allowed_models: list[str] | None = None,
+) -> dict[str, Any]:
+    """Set agent/model allowlists in Tenant.metadata; None keeps a field, [] clears it."""
+    mgr = _get_manager()
+    tenant = mgr.get_tenant(tenant_id)
+    if tenant is None:
+        raise KeyError(tenant_id)
+    metadata = getattr(tenant, "metadata", None)
+    if not isinstance(metadata, dict):
+        raise TypeError("tenant metadata must be a JSON object")
+    next_metadata = dict(metadata)
+    agents = _normalize_allowlist("allowed_agents", allowed_agents)
+    models = _normalize_allowlist("allowed_models", allowed_models)
+    if agents is not None:
+        next_metadata["allowed_agents"] = agents
+    if models is not None:
+        next_metadata["allowed_models"] = models
+    updated = mgr.update_tenant(tenant_id, metadata=next_metadata)
+    return {"status": "ok", "tenant": updated.model_dump()}
+
+
+def _allowlist_block_reason(
+    tenant_id: str, kind: str, actual: str, allowed: Any,
+) -> str | None:
+    if allowed is None:
+        return None
+    if not isinstance(allowed, list) or any(not isinstance(item, str) for item in allowed):
+        return f"tenant '{tenant_id}' has invalid allowed_{kind}s policy"
+    names = {item.strip() for item in allowed if item.strip()}
+    if not names:
+        return None
+    if kind == "model" and not actual:
+        return f"tenant '{tenant_id}' has a model allowlist but the dispatch model is unknown"
+    if actual not in names:
+        return f"tenant '{tenant_id}' is not allowed to use {kind} '{actual}'"
+    return None
+
+
+def tenant_policy_block_reason(
+    tenant_id: str, agent: str, model: str | None = None,
+) -> str | None:
+    """Return a denial reason for per-tenant agent/model ACL; None means allowed."""
+    from maop.config.edition import FeatureFlag, has_feature
+    from maop.config.settings import get_settings
+
+    if not getattr(get_settings(), "tenant_acl_enforce", False):
+        return None
+    if not has_feature(FeatureFlag.TENANT_ISOLATION):
+        return None
+    if not tenant_id:
+        return "tenant context is required when tenant ACL enforcement is enabled"
+    mgr = try_get_manager()
+    if mgr is None:
+        return "tenant registry is unavailable when tenant ACL enforcement is enabled"
+    tenant = mgr.get_tenant(tenant_id)
+    if tenant is None:
+        return f"tenant '{tenant_id}' is not registered"
+    metadata = getattr(tenant, "metadata", None)
+    if not isinstance(metadata, dict):
+        return f"tenant '{tenant_id}' has invalid metadata"
+    reason = _allowlist_block_reason(tenant_id, "agent", agent, metadata.get("allowed_agents"))
+    if reason:
+        return reason
+    if model is None:
+        return None
+    return _allowlist_block_reason(tenant_id, "model", model, metadata.get("allowed_models"))
+
+
 # ════════════════════════════════════════════════════════════════════════════
 # Tenant CRUD + lifecycle
 # ════════════════════════════════════════════════════════════════════════════
