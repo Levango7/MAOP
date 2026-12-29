@@ -3383,3 +3383,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   stdout "OK"；ruff 的 2 个 DTZ011 在 `py/maop/cli.py`（未改文件，本地 ruff
   0.16.10 与 CI 钉 0.17.8 的规则差异，非本 PR 引入）。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-kilo`。
+
+## #422 DONE — CLI adapter usage 接入第二例：kilo（ZCode，2026-12-30）
+
+- **PR**：[#422](https://github.com/Levango7/MAOP/pull/422)；head `12c60e65`；squash 合并 **master `83d6d77b`**（2026-12-30）。
+- **CI**：32 check-run = **25 success + 7 skipped**，0 红。
+- **内容**：kilo（OpenCode 系 v7.8.32）`--format json` 事件流与 opencode **同 schema**——`opencode_json` 解析器**零改动复用**。仅 `config/agents.yaml` kilo 块：`cli_args: run --format json '{task}'` + `usage_format: opencode_json`（`task_via_stdin` 不变，stdin 传 task 路径实测可用）。
+- **验证**：探针 `kilo run --format json` 真机输出过解析器得 usage（prompt 26453 / completion 3 / provider_cost 0.0 / text "OK"）；`_run_cli` 真机 E2E（stdin 传 task）：exit 0、usage prompt 23789 / completion 3 / total 23792 / provider_cost 0.0、stdout "OK"；相关 6 测试文件 87 passed。
+- **收板口径**：DONE（#422 已 squash 合并进 master `83d6d77b`）。
