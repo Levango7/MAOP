@@ -62,3 +62,49 @@ def test_usage_cost_usd_registry_error_is_unpriced(
     monkeypatch.setattr("maop.model.registry.ModelRegistry", _boom)
     # 读定价失败 → 未计价（None），不是异常、不是 $0。
     assert usage_cost_usd({"prompt_tokens": 1, "model": "m1"}) is None
+
+
+def test_usage_cost_usd_falls_back_to_provider_cost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """models.yaml 查不到模型 → 回落 CLI 自报成本（provider_cost_usd）。
+
+    opencode ``--format json`` 的事件流不带 model 名（model 是 ``auto``）——
+    它的 ``step_finish.cost`` 是唯一可用定价来源（2026-12-29 实测）。
+    """
+    monkeypatch.setattr(
+        "maop.model.registry.ModelRegistry",
+        _fake_registry(_PRICED, missing=("unknown", "auto")),
+    )
+    assert usage_cost_usd(
+        {"prompt_tokens": 100, "model": "unknown", "provider_cost_usd": 0.0}
+    ) == 0.0
+    assert usage_cost_usd(
+        {"prompt_tokens": 100, "model": "auto", "provider_cost_usd": 0.012}
+    ) == pytest.approx(0.012)
+
+
+def test_usage_cost_usd_registry_price_wins_over_provider_cost(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """models.yaml 有的模型按现算走（CLI 自报成本只在登记缺失时兜底）。"""
+    monkeypatch.setattr("maop.model.registry.ModelRegistry", _fake_registry(_PRICED))
+    usage = {
+        "prompt_tokens": 1000, "completion_tokens": 500,
+        "model": "m1", "provider_cost_usd": 99.0,
+    }
+    assert usage_cost_usd(usage) == pytest.approx(0.002)
+
+
+def test_usage_cost_usd_invalid_provider_cost_is_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """provider_cost_usd 无效（bool/字符串/负数）不得充当定价。"""
+    monkeypatch.setattr(
+        "maop.model.registry.ModelRegistry",
+        _fake_registry(_PRICED, missing=("unknown",)),
+    )
+    for bad in (True, "0.5", -1, None):
+        assert usage_cost_usd(
+            {"prompt_tokens": 1, "model": "unknown", "provider_cost_usd": bad}
+        ) is None

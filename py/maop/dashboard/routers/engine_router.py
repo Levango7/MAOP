@@ -382,10 +382,9 @@ async def _execute_spec(spec: Any, ledger: Any, tenant_id: str = "") -> dict[str
             spec.trace_id or spec.delegation_id, tenant_id)
         step_result = result.steps[0]
         output = step_result.output or step_result.error or ""
-        # usage 快照带 model（成本换算按模型定价）；为空时保持空，不落只有 model 的空快照。
-        usage_payload: dict[str, Any] = dict(getattr(result, "usage", None) or {})
-        if usage_payload and getattr(result, "model", None):
-            usage_payload["model"] = result.model
+        # usage 快照取 step_result.usage（_default_step_executor 已并入 model）；
+        # 2026-12-29 修：原读 result.usage —— EngineResult 没有该字段 ⇒ 恒空。
+        usage_payload: dict[str, Any] = dict(getattr(step_result, "usage", None) or {})
         ledger.mark_status(
             spec.delegation_id,
             "completed" if result.success else "failed",

@@ -216,11 +216,12 @@ agents:
     - fileops
     category: general
     cli: opencode
-    cli_args: run '{task}'
+    cli_args: run --format json '{task}'
     description: OpenCode CLI v2.4.2 (seaglass-alpha-free 实测 2026-11-27, headless run)
     driver: cli
     model: auto
     timeout_s: 600
+    usage_format: opencode_json
   pi:
     capabilities:
     - codegen

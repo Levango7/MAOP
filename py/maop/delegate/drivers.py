@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from maop.core.agent.usage_protocol import parse_usage_line
+from maop.core.agent.usage_protocol import extract_stdout_text, parse_usage_line
 from maop.core.reliability.error_schema import MaopResult, new_result
 from maop.core.security.scope_sandbox import active_sealed_scope, wrap_cli_command
 from maop.delegate.cli_invocation import (
@@ -147,13 +147,15 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
                 duration_ms = streamer.duration_ms
                 # GAP-2 方案 A：协议行 → usage 回填（取值链 provider→协议行→启发式
                 # 的第二环）；无协议行时 parse 返回 None，行为与既往逐字节一致。
+                raw_stream = streamer.stdout or ""
+                out_text = extract_stdout_text(raw_stream, usage_format)
                 return new_result(
                     agent=config.name, task=prompt,
                     exit_code=exit_code,
-                    stdout=streamer.stdout, stderr=streamer.stderr,
+                    stdout=out_text if out_text is not None else raw_stream, stderr=streamer.stderr,
                     duration_ms=duration_ms, trace_id=trace_id,
                     driver="cli", model=config.model,
-                    usage=resolve_usage(usage_file, usage_format, streamer.stdout),
+                    usage=resolve_usage(usage_file, usage_format, raw_stream),
                 )
 
         if stdin_data is not None:
@@ -168,10 +170,11 @@ async def _run_cli(config: AgentConfig, prompt: str, timeout: int,
         ansi_re = re.compile(r"\x1b\[[0-9;]*m")
         out = ansi_re.sub("", stdout.decode("utf-8", errors="replace")).strip()
         err = ansi_re.sub("", stderr.decode("utf-8", errors="replace")).strip()
+        out_text = extract_stdout_text(out, usage_format)
         return new_result(
             agent=config.name, task=prompt,
             exit_code=proc.returncode or 0,
-            stdout=out, stderr=err,
+            stdout=out_text if out_text is not None else out, stderr=err,
             duration_ms=duration_ms, trace_id=trace_id,
             driver="cli", model=config.model,
             usage=resolve_usage(usage_file, usage_format, out),

@@ -150,3 +150,142 @@ def parse_usage_file(path: str | None, fmt: str = "") -> dict[str, int] | None:
     if not isinstance(data, dict):
         return None
     return parser(data)
+
+
+# ── stdout JSONL 事件流解析（opencode ``run --format json``）────────────────
+#
+# 第三条取值链：CLI 的机器可读 stdout 事件流（前两条：原生 usage 文件、
+# ``[USAGE]`` 协议行）。opencode 的 ``--format json`` 逐行输出事件 JSON，其中
+# ``step_finish`` 事件带 ``part.tokens`` 与 ``part.cost``（opencode v2.6.7
+# 2026-12-29 实测）::
+#
+#   {"type":"step_finish","part":{"type":"step-finish","tokens":{
+#     "input":21062,"output":3,"reasoning":48,
+#     "cache":{"read":1536,"write":0}},"cost":0}}
+#
+# **事件流里没有 model 名**——``cost`` 是 opencode 按自家价目表算的 USD（它
+# 不认识的 provider 报 0）。模型名缺位时定价走 ``provider_cost_usd`` 兜底
+# （见 ``delegation/pricing.py::usage_cost_usd``）。
+#
+# 同一次 run 的 JSONL 里还混着 step_start / text / retry 等事件；``text``
+# 事件的 ``part.text`` 才是助手正文——``extract_stdout_text`` 用它把 stdout
+# 还原成可展示文本（接在 ``drivers._run_cli`` 的 result.stdout 上）。
+
+
+def _int_count(value: Any) -> int:
+    """token 计数守卫：bool / 字符串 / 负数都不算。"""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 0
+    return max(int(value), 0)
+
+
+def _opencode_json_usage(stdout: str | None) -> dict[str, Any] | None:
+    """opencode ``--format json`` 的 JSONL 事件流 → usage 快照。
+
+    口径（与 copilot 一致）：
+      - prompt = input + cache.read + cache.write（缓存读写计入提示侧消耗）
+      - completion = output + reasoning（推理 token 按输出计费）
+      - provider_cost_usd = 全部 step_finish 的 cost 之和（USD，CLI 自报）
+    多 step（多轮 tool 调用）逐 step 累加；无 step_finish / 全零 → None
+    （不冒充实测）。
+    """
+    if not stdout:
+        return None
+    t_in = t_out = t_reason = c_read = c_write = 0
+    provider_cost = 0.0
+    saw_cost = False
+    seen_step = False
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:  # silent-ok: scan-continue — 非 JSON 行跳过（事件流混有普通日志行）
+            continue
+        if not isinstance(ev, dict) or ev.get("type") != "step_finish":
+            continue
+        part = ev.get("part")
+        if not isinstance(part, dict):
+            continue
+        tokens = part.get("tokens")
+        if not isinstance(tokens, dict):
+            continue
+        seen_step = True
+        t_in += _int_count(tokens.get("input"))
+        t_out += _int_count(tokens.get("output"))
+        t_reason += _int_count(tokens.get("reasoning"))
+        cache = tokens.get("cache")
+        if isinstance(cache, dict):
+            c_read += _int_count(cache.get("read"))
+            c_write += _int_count(cache.get("write"))
+        raw_cost = part.get("cost")
+        if isinstance(raw_cost, (int, float)) and not isinstance(raw_cost, bool):
+            saw_cost = True
+            provider_cost += max(float(raw_cost), 0.0)
+    if not seen_step:
+        return None
+    prompt = t_in + c_read + c_write
+    completion = t_out + t_reason
+    if prompt == 0 and completion == 0:
+        return None
+    usage: dict[str, Any] = {
+        "prompt_tokens": prompt,
+        "completion_tokens": completion,
+        "total_tokens": prompt + completion,
+        "cache_read_tokens": c_read,
+        "cache_write_tokens": c_write,
+    }
+    if saw_cost:
+        usage["provider_cost_usd"] = round(provider_cost, 6)
+    return usage
+
+
+def _opencode_json_text(stdout: str | None) -> str | None:
+    """opencode JSONL 事件流里 ``text`` 事件的正文拼接（无 text → None）。"""
+    if not stdout:
+        return None
+    texts: list[str] = []
+    for line in stdout.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:  # silent-ok: scan-continue — 非 JSON 行跳过（事件流混有普通日志行）
+            continue
+        if not isinstance(ev, dict) or ev.get("type") != "text":
+            continue
+        part = ev.get("part")
+        if isinstance(part, dict) and isinstance(part.get("text"), str):
+            texts.append(part["text"])
+    return "\n".join(texts) if texts else None
+
+
+_STDOUT_USAGE_PARSERS: dict[str, Callable[[str | None], dict[str, Any] | None]] = {
+    "opencode_json": _opencode_json_usage,
+}
+_STDOUT_TEXT_EXTRACTORS: dict[str, Callable[[str | None], str | None]] = {
+    "opencode_json": _opencode_json_text,
+}
+
+
+def parse_stdout_usage(stdout: str | None, fmt: str = "") -> dict[str, Any] | None:
+    """按声明格式解析 stdout 事件流里的 usage（未注册格式 / 无匹配 → None）。"""
+    parser = _STDOUT_USAGE_PARSERS.get((fmt or "").strip().lower())
+    if parser is None:
+        return None
+    return parser(stdout)
+
+
+def extract_stdout_text(stdout: str | None, fmt: str = "") -> str | None:
+    """按声明格式从 stdout 事件流取出可展示正文（非事件流格式 → None）。"""
+    extractor = _STDOUT_TEXT_EXTRACTORS.get((fmt or "").strip().lower())
+    if extractor is None:
+        return None
+    return extractor(stdout)
+
+
+def is_stdout_usage_format(fmt: str) -> bool:
+    """该 usage 格式是否从 stdout 事件流解析（而非 ``{usage_file}`` 落盘文件）。"""
+    return (fmt or "").strip().lower() in _STDOUT_USAGE_PARSERS

@@ -210,3 +210,33 @@ class TestRunCliUsageFile:
         result = await _run_cli(config, "hi", 30, str(tmp_path), "t-priority")
         assert result.usage is not None
         assert result.usage["total_tokens"] == 19858
+
+
+_OPENCODE_CLI = (
+    "import json;"
+    "print(json.dumps({'type':'text','part':{'type':'text','text':'OK'}}));"
+    "print(json.dumps({'type':'step_finish','part':{'type':'step-finish',"
+    "'cost':0,'tokens':{'input':100,'output':5,'reasoning':2,"
+    "'cache':{'read':10,'write':0}}}}))"
+)
+
+
+class TestRunCliOpencodeJson:
+    """stdout 事件流型 usage（opencode --format json，2026-12-29）。"""
+
+    @pytest.mark.asyncio
+    async def test_usage_and_text_from_jsonl(self, tmp_path):
+        """JSONL 事件流 → usage（tokens + 自报 cost）+ 还原助手正文。"""
+        config = _config(
+            cli_args=f'-c "{_OPENCODE_CLI}"',
+            usage_format="opencode_json",
+        )
+        result = await _run_cli(config, "hi", 30, str(tmp_path), "t-opencode")
+        assert result.exit_code == 0
+        assert result.usage is not None
+        # prompt = input 100 + cache.read 10；completion = output 5 + reasoning 2
+        assert result.usage["prompt_tokens"] == 110
+        assert result.usage["completion_tokens"] == 7
+        assert result.usage["provider_cost_usd"] == 0.0
+        # 事件流不能原样当正文（artifact/展示会变 JSONL）；text 事件的正文才是输出
+        assert result.stdout == "OK"
