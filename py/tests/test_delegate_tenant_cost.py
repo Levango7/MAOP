@@ -45,8 +45,13 @@ class _FakeEngine:
     async def run(self, **kwargs: Any) -> _FakeResult:
         self.calls += 1
         steps = kwargs.get("steps") or []
+        # 真契约：usage 在 StepResult.usage 上（engine_router._execute_spec 读
+        # step_result.usage）；model 由 _default_step_executor 并入 usage。
+        step_usage = {**self.usage, "model": "m1"} if self.usage else None
         step_results = [
-            SimpleNamespace(id=s.id, output=f"{s.id}-out", error="", exit_code=0)
+            SimpleNamespace(
+                id=s.id, output=f"{s.id}-out", error="", exit_code=0, usage=step_usage,
+            )
             for s in steps
         ]
         return _FakeResult(step_results, usage=self.usage)

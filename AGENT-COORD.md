@@ -3316,3 +3316,14 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`。
 - **边界 / 风险**：本批只做 ACL；不做 quota 计数/资源用量，不做全端点 tenant isolation/RLS、LB/路由/熔断器/数据文件，不改前端、不发布版本；外部 CLI 自选模型无法核验，非空 model 白名单在无法解析时 fail-closed。开启后无 tenant_context 的派发会被拒，属显式 opt-in 语义。
 - **收板口径**：DONE（#418 已 squash 合并进 master；本地 master 已对齐 `de2afb25`）。
+
+## CLAIM — CLI adapter usage 接入 + 定价（opencode 首例，ZCode，2026-12-29）
+
+- **授权**：用户 2026-12-29「可以，做吧」（接「15 adapter 定价（缺 usage 数据）怎么做」提问后的指认）。核对 `origin/master` = `5d8f9a05`；无其他线对该项的 CLAIM。
+- **背景（探针实测）**：`opencode run --format json` stdout 是 JSONL 事件流，`step_finish` 事件带 `tokens{input,output,reasoning,cache{read,write}}` 与 `cost`（opencode v2.6.7，2026-12-29 实测，cost=0 为免费模型）；**事件流不带 model 名**。
+- **范围**：`py/maop/core/agent/usage_protocol.py`（opencode_json 解析 + text 提取）、`py/maop/delegate/cli_invocation.py`（resolve_usage 取值链加 stdout 事件流一环）、`py/maop/delegate/drivers.py`（_run_cli 两路径 stdout 还原 + usage）、`py/maop/core/agent/delegation/pricing.py`（provider_cost_usd 兜底）、`py/maop/core/reliability/error_schema.py`（usage 类型放宽 dict[str,Any]）、`py/maop/dashboard/routers/engine_router.py`（单笔委托 usage 读 step_result.usage 修复）、`config/agents.yaml`（opencode cli_args + usage_format）、对应 tests、CHANGELOG。
+- **目标 / 契约**：opencode 委托 usage_json 非空（prompt=input+cache.read+cache.write；completion=output+reasoning）；models.yaml 未登记模型时 `usage_cost_usd` 回落 `provider_cost_usd`（opencode 自报）；有登记仍现算优先；事件流 stdout 还原成助手正文（text 事件）。
+  **顺带修 bug**：`engine_router._execute_spec` 读 `EngineResult.usage`（无此字段）→ 单笔委托 usage_json 恒空（狗粮 usage_missing 硬因）→ 改读 `step_result.usage`。
+- **明确不做**：不碰其它 13 个 adapter 的 usage/定价（等按真实用量排序再扩）；不登 models.yaml 新模型价（opencode 报 cost）；不改 sandbox/scopes/租户。
+- **验收**：相关 5 测试文件 77 passed；ruff、check_silent_exceptions、check_file_size 绿；真机 opencode 输出（探针文件）过解析器得 usage + text。
+- **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-pricing`。

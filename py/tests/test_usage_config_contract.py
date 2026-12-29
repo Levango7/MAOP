@@ -22,7 +22,11 @@ import json
 from pathlib import Path
 
 from maop.config.loader import load_config
-from maop.core.agent.usage_protocol import parse_usage_file
+from maop.core.agent.usage_protocol import (
+    is_stdout_usage_format,
+    parse_stdout_usage,
+    parse_usage_file,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -37,19 +41,40 @@ def _agents():
 
 
 def test_usage_declarations_are_complete():
-    """``{usage_file}`` 与 ``usage_format`` 必须同时出现或同时缺席。"""
-    broken = [
-        (name, "{usage_file}" in (d.cli_args or ""), bool((d.usage_format or "").strip()))
-        for name, d in _agents().items()
-        if ("{usage_file}" in (d.cli_args or "")) != bool((d.usage_format or "").strip())
-    ]
+    """``{usage_file}`` 与 ``usage_format`` 的配套关系必须自洽。
+
+    两类格式（2026-12-29 起）：
+    - 文件型（如 ``copilot``）：``usage_format`` ⇔ ``cli_args`` 里有 ``{usage_file}``
+      （CLI 要知道把 usage JSON 写到哪）；
+    - stdout 型（如 ``opencode_json``）：``usage_format`` 声明后 **不得** 有
+      ``{usage_file}``——没有文件可写，留占位符只会白建临时目录。
+    """
+    broken = []
+    for name, d in _agents().items():
+        fmt = (d.usage_format or "").strip()
+        has_placeholder = "{usage_file}" in (d.cli_args or "")
+        if is_stdout_usage_format(fmt):
+            if has_placeholder:
+                broken.append((name, "stdout 格式不应有 {usage_file}", fmt))
+            continue
+        if has_placeholder != bool(fmt):
+            broken.append((name, has_placeholder, fmt))
     assert broken == [], f"usage 声明不完整 (name, 有占位符, 有格式): {broken}"
+
+
+_OPENCODE_SAMPLE_STDOUT = (
+    '{"type":"step_start","part":{"type":"step-start"}}\n'
+    '{"type":"step_finish","part":{"type":"step-finish","reason":"stop",'
+    '"cost":0,"tokens":{"input":10,"output":5,"reasoning":0,'
+    '"cache":{"read":0,"write":0}}}}\n'
+)
 
 
 def test_declared_usage_format_actually_parses(tmp_path: Path):
     """声明的格式名必须真的有解析器 —— 拼错等于没写。
 
-    用行为判据而不是查内部字典：给一份合法的 ``tokenDetails``，能解析出来才算数。
+    用行为判据而不是查内部字典：文件型给一份合法的 ``tokenDetails``、stdout
+    事件流型给一份合法 JSONL，能解析出 prompt=10 / completion=5 才算数。
     """
     payload = {"tokenDetails": {"input": {"tokenCount": 10}, "output": {"tokenCount": 5}}}
     path = tmp_path / "usage.json"
@@ -65,7 +90,10 @@ def test_declared_usage_format_actually_parses(tmp_path: Path):
 
     broken = []
     for name, fmt in declared.items():
-        parsed = parse_usage_file(str(path), fmt)
+        if is_stdout_usage_format(fmt):
+            parsed = parse_stdout_usage(_OPENCODE_SAMPLE_STDOUT, fmt)
+        else:
+            parsed = parse_usage_file(str(path), fmt)
         if not parsed or parsed.get("prompt_tokens") != 10 or parsed.get("completion_tokens") != 5:
             broken.append((name, fmt, parsed))
     assert broken == [], f"usage_format 没有可用解析器 (agent, format, 实际解析结果): {broken}"

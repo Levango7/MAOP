@@ -23,7 +23,11 @@ import shutil
 import tempfile
 from typing import Any
 
-from maop.core.agent.usage_protocol import parse_usage_file, parse_usage_line
+from maop.core.agent.usage_protocol import (
+    parse_stdout_usage,
+    parse_usage_file,
+    parse_usage_line,
+)
 
 __all__ = [
     "USAGE_FILE_TOKEN",
@@ -145,10 +149,18 @@ def resolve_usage(
     usage_file: str,
     usage_format: str,
     raw_stdout: str | None,
-) -> dict[str, int] | None:
-    """取值链：原生 usage 文件（实测）→ 协议行（agent 自报）→ None（启发式）。"""
+) -> dict[str, Any] | None:
+    """取值链：原生 usage 文件（实测）→ stdout 事件流（实测）→ 协议行 → None。
+
+    2026-12-29 加第三环：stdout 事件流型格式（``opencode_json``，opencode
+    ``--format json``）没有落盘文件，usage 就在 stdout 的 JSONL 里——由
+    ``parse_stdout_usage`` 按 ``usage_format`` 分派。
+    """
     if usage_file:
         parsed = parse_usage_file(usage_file, usage_format)
         if parsed:
             return parsed
+    parsed = parse_stdout_usage(raw_stdout, usage_format)
+    if parsed:
+        return parsed
     return parse_usage_line(raw_stdout)

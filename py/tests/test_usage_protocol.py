@@ -6,7 +6,13 @@
 """
 from __future__ import annotations
 
-from maop.core.agent.usage_protocol import parse_usage_line
+import json
+
+from maop.core.agent.usage_protocol import (
+    extract_stdout_text,
+    parse_stdout_usage,
+    parse_usage_line,
+)
 
 
 def test_full_split_schema_wins() -> None:
@@ -93,3 +99,73 @@ def test_loop_level_prefixed_line_still_matches() -> None:
 def test_turns_field_is_required() -> None:
     """无 turns= 的行不匹配（协议行龙头字段缺失视为非协议行）。"""
     assert parse_usage_line("[USAGE] tokens=100 source=measured") is None
+
+
+# ── stdout JSONL 事件流（opencode --format json，2026-12-29）──────────────
+
+
+def _oc_step_finish(tokens: dict, cost: object = 0) -> str:
+    return json.dumps(
+        {"type": "step_finish",
+         "part": {"type": "step-finish", "reason": "stop",
+                  "cost": cost, "tokens": tokens}}
+    )
+
+
+def _oc_stream() -> str:
+    return "\n".join([
+        json.dumps({"type": "step_start", "part": {"type": "step-start"}}),
+        '{"type":"retry","attempt":2}',
+        json.dumps({"type": "text", "part": {"type": "text", "text": "OK"}}),
+        _oc_step_finish({"input": 21062, "output": 3, "reasoning": 48,
+                         "cache": {"read": 1536, "write": 0}}),
+    ])
+
+
+def test_opencode_json_usage_maps_tokens() -> None:
+    """prompt = input + cache.read + cache.write；completion = output + reasoning。"""
+    u = parse_stdout_usage(_oc_stream(), "opencode_json")
+    assert u is not None
+    assert u["prompt_tokens"] == 21062 + 1536
+    assert u["completion_tokens"] == 3 + 48
+    assert u["total_tokens"] == u["prompt_tokens"] + u["completion_tokens"]
+    assert u["cache_read_tokens"] == 1536
+    assert u["provider_cost_usd"] == 0.0  # opencode 自报 0 = 免费
+
+
+def test_opencode_json_usage_sums_multiple_steps() -> None:
+    """多 step（多轮 tool 调用）逐 step 累加 tokens 与自报成本。"""
+    text = "\n".join([
+        _oc_step_finish({"input": 100, "output": 10}, cost=0.001),
+        _oc_step_finish({"input": 50, "output": 5, "reasoning": 5}, cost=0.002),
+    ])
+    u = parse_stdout_usage(text, "opencode_json")
+    assert u is not None
+    assert u["prompt_tokens"] == 150
+    assert u["completion_tokens"] == 20
+    assert u["provider_cost_usd"] == 0.003
+
+
+def test_opencode_json_usage_no_step_finish_returns_none() -> None:
+    assert parse_stdout_usage(
+        '{"type":"text","part":{"type":"text","text":"hi"}}', "opencode_json"
+    ) is None
+
+
+def test_opencode_json_usage_all_zero_returns_none() -> None:
+    """全零不冒充实测。"""
+    zero = _oc_step_finish({"input": 0, "output": 0, "cache": {"read": 0, "write": 0}})
+    assert parse_stdout_usage(zero, "opencode_json") is None
+
+
+def test_parse_stdout_usage_unknown_or_empty_format_is_none() -> None:
+    assert parse_stdout_usage(_oc_stream(), "nope") is None
+    assert parse_stdout_usage(_oc_stream(), "") is None
+
+
+def test_extract_stdout_text_opencode_json_returns_text_events() -> None:
+    assert extract_stdout_text(_oc_stream(), "opencode_json") == "OK"
+
+
+def test_extract_stdout_text_other_format_is_none() -> None:
+    assert extract_stdout_text("plain text", "copilot") is None

@@ -50,7 +50,9 @@ class MaopResult(BaseModel):
     structured_output: dict[str, Any] | None = None
     # M3.1: 实测 token 用量（LLM 直连路径回填；键 prompt_tokens/completion_tokens/
     # total_tokens）。None = 未知（CLI 子进程路径不产出 token，成本侧走启发式估算）。
-    usage: dict[str, int] | None = None
+    # 2026-12-29: 放宽 dict[str,int] → dict[str,Any]——CLI 自报成本
+    # （provider_cost_usd，float USD）也放在这份 usage 快照里。
+    usage: dict[str, Any] | None = None
 
     # ── helpers ──────────────────────────────────────────────
 
@@ -89,7 +91,7 @@ def new_result(
     driver: str | None = None,
     model: str | None = None,
     structured_output: dict[str, Any] | None = None,
-    usage: dict[str, int] | None = None,
+    usage: dict[str, Any] | None = None,
 ) -> MaopResult:
     """Create a MaopResult with ``ok`` derived from exit_code + error."""
     ok = exit_code == 0 and not error

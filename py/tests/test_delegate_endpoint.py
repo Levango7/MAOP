@@ -353,6 +353,27 @@ def test_delegate_dag_node_without_usage_is_unpriced(harness) -> None:
     assert node["cost_usd"] is None
 
 
+def test_delegate_single_records_step_usage(harness) -> None:
+    """单笔委托的 usage_json 必须落账。
+
+    2026-12-29 修：``_execute_spec`` 此前读 ``getattr(result, "usage")`` ——
+    ``EngineResult`` 没有 usage/model 字段，单笔委托的 usage_json 恒为空
+    （狗粮 usage_missing 的硬因）。现改为取步骤结果的 ``step_result.usage``。
+    """
+    import json as _json
+
+    client, ledger, engine = harness
+    engine.step_usage = {
+        "model": "priced-model", "prompt_tokens": 1000, "completion_tokens": 500,
+    }
+    resp = client.post("/api/engine/delegate", json=_body())
+    assert resp.status_code == 200, resp.text
+    row = ledger.get(resp.json()["delegation_id"])
+    usage = _json.loads(row["usage_json"])
+    assert usage["prompt_tokens"] == 1000
+    assert usage["model"] == "priced-model"
+
+
 def test_delegate_dag_approve_rejected_node_is_409(harness) -> None:
     """单节点拒绝后，dag approve 不得执行该被拒节点（审批状态机不可绕过）。"""
     client, ledger, engine = harness

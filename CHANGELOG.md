@@ -56,6 +56,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `requested_by == 认证 actor` 的记录；admin/superadmin 全量；空 actor 或空
   owner 对非管理员不可见（详情/DAG 404、列表空、stats 0）；列表先过滤再 limit。
   默认 off 仍租户内全可见；不改写权限/SoD，也不等价于全端点租户隔离。
+- CLI adapter 用量与定价接线（2026-12-29，opencode 首例）：
+  - `usage_protocol.py` 新增 stdout JSONL 事件流解析 `opencode_json`——opencode
+    `--format json` 的 `step_finish` 事件带 `tokens{input,output,reasoning,cache}`
+    与 `cost`；口径 prompt=input+cache.read+cache.write、completion=output+reasoning
+    （同 copilot 口径），多 step 累加；`extract_stdout_text` 把事件流还原成 `text`
+    事件的助手正文（否则 artifact 会存原始 JSONL）。
+  - `config/agents.yaml` 的 opencode：`cli_args: run --format json '{task}'` +
+    `usage_format: opencode_json`；`resolve_usage` 取值链加「stdout 事件流」一环
+    （文件 → stdout 事件流 → `[USAGE]` 协议行）。
+  - `pricing.usage_cost_usd` 新增回落：models.yaml 查不到模型定价时用
+    `usage["provider_cost_usd"]`（opencode 自报 USD——事件流不带 model 名）；
+    models.yaml 有登记仍是现算优先。
+  - 修：`engine_router._execute_spec`（单笔委托）此前读 `getattr(result, "usage")`
+    ——`EngineResult` 没有 usage 字段 ⇒ 单笔委托 `usage_json` 恒空
+    （狗粮 usage_missing 的硬因）；改取 `StepResult.usage`。
+  - `MaopResult.usage` 类型放宽 `dict[str,int]` → `dict[str,Any]`（容纳 float 成本键）。
+  - `usage_format` 契约测试支持 stdout 型（不再要求 `{usage_file}` 占位符）。
 - 委托自动收敛审计（2026-12-28）：启动对账（`reconcile_dispatched_on_startup` /
   `reconcile_ready_on_startup`）与超时清扫（`sweep_stale_dispatched` /
   `sweep_stale_ready`）把委托行自动改为 `failed` / `canceled` 时，逐条写
