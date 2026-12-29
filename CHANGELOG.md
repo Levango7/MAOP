@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CLI adapter usage 接入第二例（2026-12-30）：`kilo`（OpenCode 系）与
+  opencode 共享 `--format json` 事件流 schema（`step_finish` 的
+  tokens + cost），**复用** `opencode_json` 解析器；`config/agents.yaml`
+  的 kilo 改 `cli_args: run --format json '{task}'` +
+  `usage_format: opencode_json`。真机 E2E 经 `_run_cli`（stdin 传 task）：
+  usage prompt 23789 / completion 3 / provider_cost 0.0、stdout "OK"。
 - 可选租户调度配额（2026-12-29）：新增 `MAOP_TENANT_QUOTA_ENFORCE`（默认 `0`）。开启且
   企业 `TENANT_ISOLATION` 时，`Dispatcher.dispatch` 在所有前置门通过后、driver 前对当前
   `tenant_context()` 调用既有 `billing_service.consume_quota(tenant_id, "dispatches", 1)`

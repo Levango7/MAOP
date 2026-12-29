@@ -3365,3 +3365,21 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **文档**：`.env.example`、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`。
 - **边界 / 风险**：只做 `dispatches`；不做并发槽位 / agent 数 / 存储配额，不做全端点 tenant isolation/RLS、LB / 路由 / 熔断器 / 数据文件。开启后无 tenant context 的派发被 fail-closed，已配 `dispatches` 硬限且达限的租户会拒绝所有经 Dispatcher 的顶层派发。设 `MAOP_TENANT_QUOTA_ENFORCE=0` 即回滚，无 schema。
 - **收板口径**：DONE（#420 已 squash 合并进 master；本地 master 已对齐 `ce5f4a29`，合并树与 CI 通过的 head 树一致）。
+
+## CLAIM — CLI adapter usage 接入第二例：kilo（ZCode，2026-12-30）
+
+- **授权**：用户 2026-12-30「那就继续做吧」（接「15 adapter 定价」后续——
+  opencode 首例 #417 已合 `4fa9d2cc` 后的下一例）。
+- **探针实测**：`kilo run --format json`（kilo v7.8.32，OpenCode 系）
+  事件流与 opencode **同 schema**：`step_finish` 的 `part.tokens{input,
+  output,reasoning,cache{read,write}}` + `cost`（外加 metrics/vercelID，
+  解析不依赖）；stdin 传 task 路径同样可用（已实测）。事件流不带 model 名。
+- **方案**：`opencode_json` 解析器**零改动复用**——仅 `config/agents.yaml`
+  kilo 块：`cli_args: run --format json '{task}'` + `usage_format: opencode_json`。
+  无代码改动、无新解析器、无测试改动（契约测试遍历全部声明格式，kilo
+  随之被钉住）。
+- **验收**：相关 6 测试文件 87 passed；真机 E2E 经 `_run_cli`（stdin 传 task）：
+  exit 0、usage prompt 23789 / completion 3 / total 23792 / provider_cost 0.0、
+  stdout "OK"；ruff 的 2 个 DTZ011 在 `py/maop/cli.py`（未改文件，本地 ruff
+  0.16.10 与 CI 钉 0.17.8 的规则差异，非本 PR 引入）。
+- **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-kilo`。

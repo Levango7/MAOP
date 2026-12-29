@@ -155,12 +155,13 @@ agents:
     - explain
     category: general
     cli: kilo
-    cli_args: run '{task}'
+    cli_args: run --format json '{task}'
     description: Kilo CLI v7.8.32 (OpenCode, reflection/beam-free)
     driver: cli
     model: auto
     timeout_s: 600
     task_via_stdin: true
+    usage_format: opencode_json
   lh:
     capabilities:
     - codegen
