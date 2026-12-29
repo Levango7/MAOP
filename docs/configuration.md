@@ -492,6 +492,7 @@
 - [ ] `MAOP_LEGACY_SCOPES_REQUIRED=1` — 旧 DAG / bridge 必须显式提供 `scopes`（**2026-12-28 起默认 `1`**；省略在 Engine / Dispatcher 之前直接 400，不执行）。只有迁移/排障时设 `0` 才恢复兼容路径：省略时记 `run.policy(decision=legacy_unscoped)` + `[governance.scope] legacy_unscoped` WARNING，并计入 `delegation_scorecard.py`（全局口径）。本地可得记分牌在翻转前为 `0`；只要求声明，不是完整运行时沙箱或旧 DAG 审批。
 - [ ] `MAOP_GOVERNANCE_OWNER_ONLY=1` — 可选对象级读可见性（**2026-12-29 默认 `0` 关闭**）：开启后 viewer/operator 对委托列表、详情+chain、DAG 查询与 stats 只读 `requested_by == 认证 actor` 的记录，空 actor/owner 不可见，不可见详情/DAG 返回 404；admin/superadmin 全量。默认 off 仍租户内全可见；不改提交/审批/取消权限，不等价于全端点租户隔离。
 - [ ] `MAOP_TENANT_ACL_ENFORCE=1` — 可选租户级 agent/model ACL（**2026-12-29 默认 `0` 关闭**）：开启且企业 `TENANT_ISOLATION` 时，Dispatcher 在 driver 前按当前 `tenant_context()` 读取企业 Tenant 的 `metadata.allowed_agents` / `metadata.allowed_models`（缺省或空列表 = 不限制；非空白名单外的 agent/model 拒绝；空 tenant、未登记租户、非法策略、非空 model 名单但模型无法解析均 fail-closed）。策略用管理员 `PUT /api/tenant/{tenant_id}/policy` 写入；不改配额，不等价全端点隔离。
+- [ ] `MAOP_TENANT_QUOTA_ENFORCE=1` — 可选租户调度配额（**2026-12-29 默认 `0` 关闭**）：开启且企业 `TENANT_ISOLATION` 时，Dispatcher 在所有前门通过后、driver 前对当前 `tenant_context()` 的现有 `QuotaManager` 资源 `dispatches` 原子 `consume`（检查+计数）；无配额记录/hard_limit=0 = 不限但仍计数，达硬限 exit 126 + `run.policy(gate=tenant_quota)`；空 tenant context / 配额层异常 fail-closed。用既有 `/api/quotas` 设置 `resource="dispatches"`（daily/total）。
 
 ### 推荐配置
 
@@ -623,6 +624,29 @@ agent/model 拒绝；空 tenant、tenant registry 不可用、未登记租户、
 边界：不替代全端点 tenant isolation/RLS；配额、资源用量、按租户的 LB/路由/熔断器/
 数据文件仍不在本批。个人版或 `TENANT_ISOLATION` 未启用时该开关不生效。回归见
 `test_tenant_agent_model_acl.py`。
+
+### 2026-12-29：可选租户调度配额（QuotaManager · dispatches）
+
+`MAOP_TENANT_QUOTA_ENFORCE=1`（默认 `0`）开启且企业 `TENANT_ISOLATION` 可用时，
+中央 `Dispatcher.dispatch` 会在所有前置门通过后、`_dispatch_impl` / driver 之前，
+对当前 `tenant_context()` 调用既有 `billing_service.consume_quota(tenant_id,
+resource="dispatches", amount=1)`。这是 `maop.enterprise.quota.QuotaManager` 的
+**原子检查+计数**（单条条件 UPDATE），不是 `Tenant.quota.max_*` / core
+`TenantManager.check_resource_quota` 的影子字段，也不读取 core 的另一套 SQLite。
+`dispatches` 是独立资源，不复用 HTTP `QuotaMiddleware` 已扣的 `api_calls`，避免重复计数。
+
+管理员在既有 `/api/quotas` 为租户设置 `resource="dispatches"`：`hard_limit=0` 或无配额
+记录 = 不限制，但仍累计 `dispatches.used`；`period` 可用 `daily` / `total`；超过
+`hard_limit` 返回退出码 `126` 的 DispatchResult 并写 `run.policy(gate=tenant_quota,
+decision=deny)`，不进入 `_dispatch_impl`/driver、不计 agent 性能。没有 tenant context
+或配额层异常按 fail-closed；个人版 / `TENANT_ISOLATION` 未启用或开关关闭时 no-op。
+一次顶层 `dispatch()` 只 consume 一次；内部 failover 不重复扣 `dispatches`；driver 执行
+失败不退款（与 HTTP 配额 middleware 的扣减口径一致）。配额用量在 `/api/quotas` 的
+usage 查询可见，`/api/tenant/{id}/usage` 的 TenantUsage 不承载该计数。
+
+边界：仍不做并发槽位、agent 数、存储等其它资源配额，不做按租户 LB/路由/熔断器/
+数据文件，不替代全端点 tenant isolation/RLS，不改前端、不发布版本。回归见
+`test_tenant_dispatch_quota.py`。
 
 ---
 

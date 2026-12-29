@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- 可选租户调度配额（2026-12-29）：新增 `MAOP_TENANT_QUOTA_ENFORCE`（默认 `0`）。开启且
+  企业 `TENANT_ISOLATION` 时，`Dispatcher.dispatch` 在所有前置门通过后、driver 前对当前
+  `tenant_context()` 调用既有 `billing_service.consume_quota(tenant_id, "dispatches", 1)`
+  （QuotaManager 原子检查+计数）：无配额记录/hard_limit=0 放行但仍计数；超硬限返回
+  exit 126 并写 `run.policy(gate=tenant_quota, decision=deny)`；空 tenant context 或配额层
+  异常 fail-closed。用既有 `/api/quotas` 设置 `resource="dispatches"`（daily/total）；
+  一次顶层 dispatch 只 consume 一次，不重复扣 `api_calls`，失败不退款。默认 off 不变；
+  只做 dispatches 资源，不做并发槽位/agent/存储配额或全端点隔离。
 - 可选租户 agent/model ACL（2026-12-29）：新增 `MAOP_TENANT_ACL_ENFORCE`（默认 `0`）。
   开启且企业 `TENANT_ISOLATION` 时，中央 Dispatcher 在 driver 前按当前
   `tenant_context()` 检查企业 Tenant 的 `metadata.allowed_agents` /

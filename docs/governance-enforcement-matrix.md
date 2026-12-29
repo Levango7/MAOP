@@ -53,6 +53,14 @@
   自选模型不能保证可核验。策略通过管理员 `PUT /api/tenant/{tenant_id}/policy` 写
   Tenant.metadata（`null` 不改 / `[]` 清限制）；`run_with_scope_enforcement` 传播
   tenant_context。**仍不是配额或全端点 tenant isolation/RLS**。
+- **租户调度配额（2026-12-29）**：`py/tests/test_tenant_dispatch_quota.py`。默认关闭
+  `MAOP_TENANT_QUOTA_ENFORCE`；开启且企业 `TENANT_ISOLATION` 时，Dispatcher 在所有
+  前置门通过后、driver 前对当前 `tenant_context()` 调用既有 `billing_service.consume_quota(
+  tenant_id, "dispatches", 1)`（QuotaManager 原子检查+计数）：无配额/hard_limit=0 放行
+  但计数，超硬限 exit 126 + `run.policy(gate=tenant_quota, decision=deny)`；空 tenant /
+  配额层异常 fail-closed；一次顶层 dispatch 只扣一次，不重复扣 `api_calls`、失败不退款。
+  **只做调度的 `dispatches` 资源，不是全量资源配额**；不接 `Tenant.quota` / core
+  `check_resource_quota` 影子源，不做并发槽位/agent 数/存储配额或全端点隔离。
 - **预算**：`py/tests/test_budget_gate.py`；默认 starter caps `budget_daily_call_limit=500`、
   `budget_daily_wall_seconds=14400`（可用 env / settings 改，0 关闭该维度）。USD 限额
   仍默认 0（不设 USD 上限）；一旦设 USD 限额，未登记价格的模型默认拒绝
