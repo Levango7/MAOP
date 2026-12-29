@@ -3327,3 +3327,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **明确不做**：不碰其它 13 个 adapter 的 usage/定价（等按真实用量排序再扩）；不登 models.yaml 新模型价（opencode 报 cost）；不改 sandbox/scopes/租户。
 - **验收**：相关 5 测试文件 77 passed；ruff、check_silent_exceptions、check_file_size 绿；真机 opencode 输出（探针文件）过解析器得 usage + text。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-pricing`。
+
+## CLAIM — 租户调度配额（QuotaManager · dispatches，MAOP 治理层，2026-12-29）
+
+- **授权**：用户 2026-12-29 同意在 #417（usage 接入）合并后继续下一批；监控确认 #417 已合并 `4fa9d2cc`，`origin/master` = 本地 = `4fa9d2cc`，开放 PR 仅 Dependabot #410/#411，开放 issue 0，无其他人工 CLAIM。
+- **范围**：`py/maop/config/settings.py`、`.env.example`、新增 `py/maop/core/security/tenant_quota.py`、`py/maop/delegate/dispatch_core.py`、对应新测试、`docs/configuration.md`、`docs/governance-enforcement-matrix.md`、`CHANGELOG.md`、`AGENT-COORD.md` EOF。
+- **目标 / 契约**：新增默认关闭 `MAOP_TENANT_QUOTA_ENFORCE`；开启且企业 `TENANT_ISOLATION` 时，`Dispatcher.dispatch` 在所有前门通过后、`_dispatch_impl`/driver 之前对 `current_tenant()` 调用既有 `billing_service.consume_quota(tenant_id, "dispatches", amount=1)`（QuotaManager 原子检查+计数），拒绝 exit 126 + `run.policy(gate=tenant_quota, decision=deny)`；空 tenant context / 配额层异常 fail-closed；无配额记录/hard_limit=0 放行并累计 dispatches.used；period=daily|total 沿用 QuotaManager；仅顶层 dispatch 一次，不重复扣 api_calls、不做失败退款、不接 Tenant.quota/core check_resource_quota 影子源；不改前端/不新增 API/不发布版本。
+- **验收**：默认 off no-op；hard_limit=2 前两次放行、第三次 driver 前拒绝且 used==2；无配额记录放行并计数；空 tenant/异常 fail-closed；被拒不计 agent 性能；既有 dispatcher/quota/tenant 套件与 ruff/mypy/docs/config/quality gates；PR CI 绿合入并 DONE。
+- **worktree / branch**：`F:\Nexus\MAOP-wt-tenant-quota` / `feat/tenant-dispatch-quota`。
