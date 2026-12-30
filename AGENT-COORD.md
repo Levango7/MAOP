@@ -3459,3 +3459,10 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   - `nanobot` / `cloudbase` / `codewhale` / `doc-pipeline` 顶层 help 无 machine-readable usage 出口。
 - **未做**：models.yaml 新模型价目登记（opencode/kilo 走 provider_cost_usd 自报兜底；cline/codebuddy 带 model 名可进定价查找——**待 owner 拍板是否登价**）。
 - **收板口径**：批次 DONE；4/14 已接入，其余按上述探针结论不接（若未来某家 CLI 新增 usage 导出，再按同模板接入）。
+
+## #425 DONE — CLI adapter usage 接入批次收口（ZCode，2026-12-30）
+
+- **PR**：[#425](https://github.com/Levango7/MAOP/pull/425)；head `b1ff672b`；squash 合并 **master `eaf7a749`**（2026-12-30）。
+- **CI**：24 check-run = **6 success + 18 skipped**（docs-only），0 红。
+- **内容**：四例 adapter usage 接入（#417 opencode / #422 kilo / #423 cline / #424 codebuddy）的批次收口记录——覆盖狗粮 12/12 记录用量；剩余 10 例不接的探针结论逐条列明；待 owner 拍板：cline/codebuddy 带 model 名是否登 models.yaml 价目（当前走 provider_cost_usd 自报兜底）。
+- **收板口径**：DONE（#425 已 squash 合并进 master `eaf7a749`）。
