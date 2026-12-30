@@ -3416,3 +3416,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   completion 74 / provider_cost 0.0 / **model
   deepseek/deepseek-v4.1-flash-1214-free**、stdout 为最终正文。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-cline`。
+
+## #423 DONE — CLI adapter usage 接入第三例：cline（ZCode，2026-12-30）
+
+- **PR**：[#423](https://github.com/Levango7/MAOP/pull/423)；head `38220a97`；squash 合并 **master `c9f69670`**（2026-12-30）。
+- **CI**：32 check-run = **25 success + 7 skipped**，0 红。
+- **内容**：cline `--json` 事件流的 `run_result` 事件同时带 `usage{inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,totalCost}` + **`model{id,provider}`** + `text`——前两例（opencode/kilo）的事件流不带 model 名，cline 独有，usage 快照可直接进 models.yaml 定价查找。新增 `cline_json` 解析器 + text 提取。
+- **顺带修既有配置缺陷**：agents.yaml 的 agent 级 `env` 声明此前被 loader 静默丢弃（`AgentDef` 无 env 字段、extra=ignore；`agent_resolver` 的 getattr 恒空）——本次补 `env: dict[str,str]` 字段（cline 需要 `CLINE_TRUST_WORKSPACE=1` 才接受工作目录）。
+- **验证**：相关 6 测试文件 93 passed；真机 E2E 经 `_run_cli`：exit 0、usage prompt 19383 / completion 74 / provider_cost 0.0 / **model deepseek/deepseek-v4.1-flash-1214-free**、stdout 还原为最终正文；ruff、check_silent_exceptions、check_file_size、docs consistency 绿。
+- **收板口径**：DONE（#423 已 squash 合并进 master `c9f69670`）。
