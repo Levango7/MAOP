@@ -7,7 +7,7 @@
 
 ## 当前状态
 
-- **已发布**：v5.9.0（2026-12-25，PyPI）— minor：治理 v1 硬化——scope 语义与只读影子/OS 沙箱、RBAC 并集与 GovernanceAction、租户 SQLite 兜底与配额/预算门、审批 SoD 与归属、审计哈希链、legacy surface 默认 410 可逆下线（ADR-032）、DAG 逐节点 usage/成本、委托记分牌生成器、nightly verdict 记账口径、金丝雀硬化；上一版 v5.8.0（2026-12-16，PyPI）— minor：治理控制平面一整批——审批 CAS + DAG 幂等、委托成本 USD 现算、dashboard 提交 DAG、warmup 导入死锁修复、导航收窄（治理组 + 主线 12 + 折叠组）、stale dispatched 三入口收敛、一键 demo 脚本、产品内记分牌（`GET /delegations/stats`）；上一版 v5.6.1（2026-11-06，PyPI）— patch：GAP-5 修复（并行分支成本台账静默缺行，见 5.6.0 节后的修复说明）；上一版 v5.6.0（2026-11-05，PyPI）— GAP-2/GAP-4 计量与编码收口 + M-X1 M1 三通道密钥解析 + E2-b dashboard workflow 提交面 + B2 Facade 异步入口 + M-SIM M1 双腿（kind/Temporal）+ chart 三修复；上一版 v5.5.0（2026-10-27）— 社区版阶段三超前全落地
+- **已发布**：v5.10.0（2026-12-31，PyPI）— minor：legacy scopes 默认收紧——`MAOP_LEGACY_SCOPES_REQUIRED` 默认 `1`（旧 DAG/bridge 省略 `scopes` 直接 400，`=0` 逃生舱保留）+ `legacy_unscoped` 可观测（WARNING + 记分牌计数）；CLI adapter usage/pricing 接入四例（opencode/kilo/cline/codebuddy——stdout 事件流解析三形态，models.yaml 未登记的模型走 CLI 自报成本 `provider_cost_usd` 兜底）+ 修单笔委托 usage 恒空（改读 `StepResult.usage`）+ `AgentDef.env` 字段补齐；可选租户治理三开关（agent/model ACL、dispatch 配额、owner-only 委托可见性，默认 off）；委托自动收敛（启动对账/超时清扫）逐条审计进哈希链；dashboard 旧入口两视图补 scopes 声明输入；ADR 索引 + 前端 800 行规模两道 CI 门禁；tenant lifecycle 门覆盖 chat/CLI + SQLite fallback 跨进程写锁；上一版 v5.9.0（2026-12-25，PyPI）— minor：治理 v1 硬化——scope 语义与只读影子/OS 沙箱、RBAC 并集与 GovernanceAction、租户 SQLite 兜底与配额/预算门、审批 SoD 与归属、审计哈希链、legacy surface 默认 410 可逆下线（ADR-032）、DAG 逐节点 usage/成本、委托记分牌生成器、nightly verdict 记账口径、金丝雀硬化；上一版 v5.8.0（2026-12-16，PyPI）— minor：治理控制平面一整批——审批 CAS + DAG 幂等、委托成本 USD 现算、dashboard 提交 DAG、warmup 导入死锁修复、导航收窄（治理组 + 主线 12 + 折叠组）、stale dispatched 三入口收敛、一键 demo 脚本、产品内记分牌（`GET /delegations/stats`）；上一版 v5.6.1（2026-11-06，PyPI）— patch：GAP-5 修复（并行分支成本台账静默缺行，见 5.6.0 节后的修复说明）；上一版 v5.6.0（2026-11-05，PyPI）— GAP-2/GAP-4 计量与编码收口 + M-X1 M1 三通道密钥解析 + E2-b dashboard workflow 提交面 + B2 Facade 异步入口 + M-SIM M1 双腿（kind/Temporal）+ chart 三修复；上一版 v5.5.0（2026-10-27）— 社区版阶段三超前全落地
   （Operator M0-M2.2 / Marketplace 签名 M0+首签 / 成本归因 M-X3 /
   Temporal M0+E2-a），范围见下方 v5.5.0 节与 CHANGELOG。
 - **上一版**：v5.4.0（2026-10-12，minor）— M2.2 首批：多模态记忆
@@ -21,7 +21,7 @@
 - **双版架构**：自 2026-07-20 起采用单代码库 + 运行时 Edition 检测（详见 [ADR-016](docs/adr/016-dual-edition-architecture.md)）。
 - **阶段二**：2026-09-05 起进入阶段二"智能增强"，首版 v5.2.0 = 自演化闭环 MVP。2026-09-15 自演化闭环验收达成（见 git `3747805`）。详见下方 v5.2.0 节与 [PRD](docs/prd-three-phase-roadmap.md) / [HLD](docs/hld-three-phase-roadmap.md)。
 - **治理聚焦（ADR-032，2026-12-21）**：旧记忆 / 向量检索 / 知识图谱 / 自我演化 / 工具市场 UI 与 API **默认 410 可逆下线**；下方「阶段二·智能增强」的多模态记忆、知识图谱推理、Plan 质量学习等里程碑随之**冻结**（不再作为路线图目标；回滚开关保留，见 [ADR-032](docs/adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)）。
-- **下一步（v5.10.0 候选，已合入 master 待发布）**：`MAOP_LEGACY_SCOPES_REQUIRED` 默认 `0`→`1`（2026-12-28）——旧 DAG / bridge 默认省略 `scopes` 直接 400（显式 scopes 的空数组 / AgentCard 校验 / read-only 影子语义不变）；`=0` 保留临时兼容逃生舱。前置证据=本地可得记分牌 `legacy_unscoped=0`（非所有外部部署的证明；发布前继续观察 WARNING/记分牌）。
+- **下一步（ADR-032 第二阶段观察）**：v5.10.0 起 `MAOP_LEGACY_SCOPES_REQUIRED` 默认 `1`——省略 `scopes` 的旧调用在 Engine/Dispatcher 之前直接 400；只有显式设 `=0` 的部署才走兼容路径并产生 `legacy_unscoped` WARNING/记分牌计数。观察窗口内该计数持续为 0 ⇒ 具备移除 `=0` 逃生舱与旧入口兼容路径的条件（ADR-032 可逆下线收尾）；有计数 ⇒ 先定位仍依赖的调用方迁移，再收口。
 
 ## v4.4.2 (patch) — 已发布 2026-08-06
 
