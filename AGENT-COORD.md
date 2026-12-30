@@ -3442,3 +3442,20 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **内容**：codebuddy `-p --output-format json` 返回**顶层 JSON 消息数组**——`result` 消息带 `usage{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` + `total_cost_usd`；**model 名在 assistant 消息的 `providerData.model`**（result 消息本身不带）。新增 `codebuddy_json` 解析器 + text 提取。
 - **验证**：usage 三件套 98 passed + contract 复跑 3 passed；真机 E2E 经 `_run_cli`：exit 0、usage prompt 29576 / completion 14 / provider_cost 0.0 / model hy4-flash-free、stdout "OK"；silent-exceptions、file-size、ruff 绿。
 - **收板口径**：DONE（#424 已 squash 合并进 master `fe1a3873`）。
+
+## 批次收口 — CLI adapter usage 接入（opencode/kilo/cline/codebuddy 四例）（ZCode，2026-12-30）
+
+- **背景**：「15 adapter 定价（缺 usage 数据）」——狗粮 12 笔委托 usage_json 全空（记分牌 `usage_missing 12`）。
+- **已接入 4 例**（覆盖狗粮 12/12 记录用量：opencode 11 笔、kilo 1 笔）：
+  - #417 opencode（`--format json`，opencode_json 解析器）；
+  - #422 kilo（与 opencode 同 schema，解析器零改动复用）；
+  - #423 cline（`run_result` 事件带 usage + **model 名** + 正文 + cost；顺带修 AgentDef 无 env 字段的既有缺陷）；
+  - #424 codebuddy（`-p --output-format json` 数组；result 消息带 usage/cost，model 名在 assistant 消息 providerData）。
+- **探针结论（剩余 10 例不接的理由）**：
+  - `crush` 有 `stats`/`usage` 子命令但都是**历史聚合/配额**，`run` 无单次 machine-readable usage 导出；
+  - `forge` 是 JSONL 数据处理 CLI，非 agent runner；
+  - `lh`（LobeHub device CLI）/ `qwenpaw`（桌面应用 CLI）是设备/应用面，非单次 run；
+  - `omniroute` / `pi` 需要上游 server / provider 鉴权配置才能探针（omniroute 静默 exit 1、pi 150s 超时挂死）；
+  - `nanobot` / `cloudbase` / `codewhale` / `doc-pipeline` 顶层 help 无 machine-readable usage 出口。
+- **未做**：models.yaml 新模型价目登记（opencode/kilo 走 provider_cost_usd 自报兜底；cline/codebuddy 带 model 名可进定价查找——**待 owner 拍板是否登价**）。
+- **收板口径**：批次 DONE；4/14 已接入，其余按上述探针结论不接（若未来某家 CLI 新增 usage 导出，再按同模板接入）。
