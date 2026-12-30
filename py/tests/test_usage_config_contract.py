@@ -69,6 +69,19 @@ _OPENCODE_SAMPLE_STDOUT = (
     '"cache":{"read":0,"write":0}}}}\n'
 )
 
+_CLINE_SAMPLE_STDOUT = (
+    '{"type":"agent_event","event":{"type":"iteration_start","iteration":1}}\n'
+    '{"type":"run_result","usage":{"inputTokens":10,"outputTokens":5,'
+    '"cacheReadTokens":0,"cacheWriteTokens":0,"totalCost":0},'
+    '"model":{"id":"m1"},"text":"OK"}\n'
+)
+
+
+def _stdout_sample(fmt: str) -> str:
+    """stdout 型格式的样本事件流（按格式名分派）。"""
+    return _CLINE_SAMPLE_STDOUT if fmt.strip().lower() == "cline_json" \
+        else _OPENCODE_SAMPLE_STDOUT
+
 
 def test_declared_usage_format_actually_parses(tmp_path: Path):
     """声明的格式名必须真的有解析器 —— 拼错等于没写。
@@ -91,7 +104,7 @@ def test_declared_usage_format_actually_parses(tmp_path: Path):
     broken = []
     for name, fmt in declared.items():
         if is_stdout_usage_format(fmt):
-            parsed = parse_stdout_usage(_OPENCODE_SAMPLE_STDOUT, fmt)
+            parsed = parse_stdout_usage(_stdout_sample(fmt), fmt)
         else:
             parsed = parse_usage_file(str(path), fmt)
         if not parsed or parsed.get("prompt_tokens") != 10 or parsed.get("completion_tokens") != 5:

@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CLI adapter usage 接入第三例（2026-12-30）：`cline`（`--json`
+  事件流，run_result 事件带 usage + **model 名** + 正文 + cost；
+  前两例 opencode/kilo 的事件流不带 model 名，cline 独有）。
+  新增 `cline_json` 解析器；agent 级 `env` 声明此前被 loader 静默
+  丢弃（`AgentDef` 无 env 字段、extra=ignore）——本次补上
+  （cline 需要 `CLINE_TRUST_WORKSPACE=1` 才接受工作目录）。
 - CLI adapter usage 接入第二例（2026-12-30）：`kilo`（OpenCode 系）与
   opencode 共享 `--format json` 事件流 schema（`step_finish` 的
   tokens + cost），**复用** `opencode_json` 解析器；`config/agents.yaml`

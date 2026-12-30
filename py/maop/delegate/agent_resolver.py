@@ -256,7 +256,9 @@ class AgentResolver:
             # 2026-10-11: 补齐漏透传的已声明字段——此前这里逐字段重建，
             # agents.yaml 里声明的 env / supports_vision / image_arg_template /
             # dry_run_supported 在解析后全部丢失（T2.1 的 dispatch 注入
-            # 因此对声明 agent 无效，agent 级 env 声明同样失效）。
+            # 因此对声明 agent 无效）。
+            # 2026-12-30: AgentDef 补 env 字段后，agent 级 env 声明
+            # 不再失效（loader 此前 extra=ignore 静默丢弃）。
             env=dict(getattr(defn, 'env', None) or {}),
             supports_vision=bool(getattr(defn, 'supports_vision', False)),
             image_arg_template=str(getattr(defn, 'image_arg_template', None) or ""),

@@ -169,3 +169,70 @@ def test_extract_stdout_text_opencode_json_returns_text_events() -> None:
 
 def test_extract_stdout_text_other_format_is_none() -> None:
     assert extract_stdout_text("plain text", "copilot") is None
+
+
+# ── cline --json 事件流（2026-12-30）────────────────────
+
+
+def _cline_line(event: str, part: dict) -> str:
+    """真实 cline --json：agent_event 嵌套在 ``event`` 下，
+    run_result 的字段在顶层（无嵌套）。"""
+    if event == "run_result":
+        return json.dumps({"type": event, **part})
+    return json.dumps({"type": event, "event": part})
+
+
+def _cline_stream() -> str:
+    return "\n".join([
+        _cline_line("agent_event", {"type": "iteration_start", "iteration": 1}),
+        '{"type":"agent_event","event":{"type":"error","message":"x"}}',
+        _cline_line("run_result", {
+            "finishReason": "completed",
+            "iterations": 2,
+            "usage": {"inputTokens": 275528, "outputTokens": 118,
+                      "cacheReadTokens": 1536, "cacheWriteTokens": 0,
+                      "totalCost": 0},
+            "aggregateUsage": {"inputTokens": 275528, "outputTokens": 118},
+            "durationMs": 70891,
+            "text": "OK",
+            "model": {"id": "deepseek/deepseek-v4.1-flash-1214-free",
+                      "provider": "tokenrouter"},
+        }),
+    ])
+
+
+def test_cline_json_usage_includes_model_and_cost() -> None:
+    """run_result 事件 → usage + model 名 + 自报 cost（cline 独有 model）。"""
+    u = parse_stdout_usage(_cline_stream(), "cline_json")
+    assert u is not None
+    assert u["prompt_tokens"] == 275528 + 1536
+    assert u["completion_tokens"] == 118
+    assert u["total_tokens"] == u["prompt_tokens"] + u["completion_tokens"]
+    assert u["cache_read_tokens"] == 1536
+    assert u["provider_cost_usd"] == 0.0
+    assert u["model"] == "deepseek/deepseek-v4.1-flash-1214-free"
+
+
+def test_cline_json_usage_no_run_result_returns_none() -> None:
+    stream = "\n".join([
+        _cline_line("agent_event", {"type": "iteration_start", "iteration": 1}),
+    ])
+    assert parse_stdout_usage(stream, "cline_json") is None
+
+
+def test_cline_json_usage_zero_tokens_returns_none() -> None:
+    stream = _cline_line(
+        "run_result",
+        {"usage": {"inputTokens": 0, "outputTokens": 0}, "model": {"id": "m"}},
+    )
+    assert parse_stdout_usage(stream, "cline_json") is None
+
+
+def test_extract_stdout_text_cline_json() -> None:
+    assert extract_stdout_text(_cline_stream(), "cline_json") == "OK"
+
+
+def test_extract_stdout_text_cline_json_no_result_none() -> None:
+    assert extract_stdout_text(
+        '{"type":"agent_event","event":{}}', "cline_json"
+    ) is None
