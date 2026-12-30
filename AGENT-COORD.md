@@ -3434,3 +3434,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **目标 / 契约**：codebuddy 委托 usage_json 非空（含 model 名 hy4-flash-free 与自报 cost）。
 - **验收**：usage 三件套 98 passed + contract 复跑 3 passed；真机 E2E 经 `_run_cli`：exit 0、usage prompt 29576 / completion 14 / provider_cost 0.0 / model hy4-flash-free、stdout "OK"；silent-exceptions、file-size、ruff 绿。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-codebuddy`。
+
+## #424 DONE — CLI adapter usage 接入第四例：codebuddy（ZCode，2026-12-30）
+
+- **PR**：[#424](https://github.com/Levango7/MAOP/pull/424)；head `07da26e7`；squash 合并 **master `fe1a3873`**（2026-12-30）。
+- **CI**：32 check-run = **25 success + 7 skipped**，0 红。
+- **内容**：codebuddy `-p --output-format json` 返回**顶层 JSON 消息数组**——`result` 消息带 `usage{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` + `total_cost_usd`；**model 名在 assistant 消息的 `providerData.model`**（result 消息本身不带）。新增 `codebuddy_json` 解析器 + text 提取。
+- **验证**：usage 三件套 98 passed + contract 复跑 3 passed；真机 E2E 经 `_run_cli`：exit 0、usage prompt 29576 / completion 14 / provider_cost 0.0 / model hy4-flash-free、stdout "OK"；silent-exceptions、file-size、ruff 绿。
+- **收板口径**：DONE（#424 已 squash 合并进 master `fe1a3873`）。
