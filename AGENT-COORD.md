@@ -3425,3 +3425,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **顺带修既有配置缺陷**：agents.yaml 的 agent 级 `env` 声明此前被 loader 静默丢弃（`AgentDef` 无 env 字段、extra=ignore；`agent_resolver` 的 getattr 恒空）——本次补 `env: dict[str,str]` 字段（cline 需要 `CLINE_TRUST_WORKSPACE=1` 才接受工作目录）。
 - **验证**：相关 6 测试文件 93 passed；真机 E2E 经 `_run_cli`：exit 0、usage prompt 19383 / completion 74 / provider_cost 0.0 / **model deepseek/deepseek-v4.1-flash-1214-free**、stdout 还原为最终正文；ruff、check_silent_exceptions、check_file_size、docs consistency 绿。
 - **收板口径**：DONE（#423 已 squash 合并进 master `c9f69670`）。
+
+## CLAIM — CLI adapter usage 接入第四例：codebuddy（ZCode，2026-12-30）
+
+- **授权**：用户 2026-12-30「继续做」（opencode #417、kilo #422、cline #423 已合后的第四例）。
+- **探针实测**：`codebuddy -p --output-format json --model hy4flash-free`（默认 hy3 对 personal_free_user 禁用——agents.yaml 早已钉 hy4flash-free）返回**顶层 JSON 消息数组**：最后一条 `result` 消息带 `usage{input_tokens,output_tokens,cache_read_input_tokens,cache_creation_input_tokens}` + `total_cost_usd`；**model 名在 assistant 消息的 `providerData.model`**（result 消息不带）。
+- **范围**：`py/maop/core/agent/usage_protocol.py`（codebuddy_json 解析 + text 提取）、`config/agents.yaml`（codebuddy 块加 `--output-format json` + `usage_format: codebuddy_json`）、`py/tests/test_usage_config_contract.py`（样本按格式分派）、对应 tests、CHANGELOG。
+- **目标 / 契约**：codebuddy 委托 usage_json 非空（含 model 名 hy4-flash-free 与自报 cost）。
+- **验收**：usage 三件套 98 passed + contract 复跑 3 passed；真机 E2E 经 `_run_cli`：exit 0、usage prompt 29576 / completion 14 / provider_cost 0.0 / model hy4-flash-free、stdout "OK"；silent-exceptions、file-size、ruff 绿。
+- **worktree / branch**：`F:\Nexus\MAOP-op` / `feat/adapter-usage-codebuddy`。

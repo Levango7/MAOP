@@ -272,3 +272,35 @@ class TestRunCliClineJson:
         assert result.usage["model"] == "m1"
         assert result.usage["provider_cost_usd"] == 0.0
         assert result.stdout == "OK"
+
+
+_CODEBUDDY_CLI = (
+    "import json,sys;"
+    "print(json.dumps(["
+    "{'type':'message','role':'assistant',"
+    "'providerData':{'model':'m1'},'content':[]},"
+    "{'type':'result','result':'OK','usage':"
+    "{'input_tokens':10,'output_tokens':5,"
+    "'cache_read_input_tokens':2,'cache_creation_input_tokens':0},"
+    "'total_cost_usd':0.0}]))"
+)
+
+
+class TestRunCliCodebuddyJson:
+    """codebuddy --output-format json 数组 → usage + model + 正文。"""
+
+    @pytest.mark.asyncio
+    async def test_usage_model_and_text(self, tmp_path):
+        config = _config(
+            cli_args=f'-c "{_CODEBUDDY_CLI}" -p --output-format json',
+            usage_format="codebuddy_json",
+        )
+        result = await _run_cli(config, "hi", 30, str(tmp_path), "t-codebuddy")
+        assert result.exit_code == 0
+        assert result.usage is not None
+        # prompt = input 10 + cache.read 2；completion = output 5
+        assert result.usage["prompt_tokens"] == 12
+        assert result.usage["completion_tokens"] == 5
+        assert result.usage["model"] == "m1"
+        assert result.usage["provider_cost_usd"] == 0.0
+        assert result.stdout == "OK"
