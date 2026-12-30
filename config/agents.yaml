@@ -81,12 +81,13 @@ agents:
     - chat
     category: specialized
     cli: codebuddy
-    cli_args: -p --model hy4flash-free '{task}'
+    cli_args: -p --output-format json --model hy4flash-free '{task}'
     task_via_stdin: true
     description: CodeBuddy CLI v2.187.0 (腾讯, hy4flash-free 免费模型实测可用, headless -p)
     driver: cli
     model: auto
     timeout_s: 600
+    usage_format: codebuddy_json
   codewhale:
     capabilities:
     - codegen

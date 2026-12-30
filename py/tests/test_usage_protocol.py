@@ -236,3 +236,48 @@ def test_extract_stdout_text_cline_json_no_result_none() -> None:
     assert extract_stdout_text(
         '{"type":"agent_event","event":{}}', "cline_json"
     ) is None
+
+
+# ── codebuddy --output-format json（2026-12-30）────────────
+
+
+_CODEBUDDY_ARRAY = [
+    {"type": "message", "role": "user",
+     "content": [{"type": "input_text", "text": "hi"}]},
+    {"type": "message", "role": "assistant",
+     "content": [{"type": "output_text", "text": "OK"}],
+     "providerData": {"model": "hy4-flash-free"}},
+    {"type": "result", "result": "OK",
+     "usage": {"input_tokens": 26074, "output_tokens": 17,
+               "cache_creation_input_tokens": 0,
+               "cache_read_input_tokens": 1536},
+     "total_cost_usd": 0.0, "num_turns": 3, "is_error": False},
+]
+
+
+def test_codebuddy_json_usage_includes_model_and_cost() -> None:
+    """result 消息 → usage + cost；model 名在 assistant 消息里。"""
+    u = parse_stdout_usage(json.dumps(_CODEBUDDY_ARRAY), "codebuddy_json")
+    assert u is not None
+    assert u["prompt_tokens"] == 26074 + 1536
+    assert u["completion_tokens"] == 17
+    assert u["cache_read_tokens"] == 1536
+    assert u["provider_cost_usd"] == 0.0
+    assert u["model"] == "hy4-flash-free"
+
+
+def test_codebuddy_json_usage_no_result_returns_none() -> None:
+    stream = json.dumps([{"type": "message", "role": "user"}])
+    assert parse_stdout_usage(stream, "codebuddy_json") is None
+
+
+def test_extract_stdout_text_codebuddy_json() -> None:
+    assert extract_stdout_text(
+        json.dumps(_CODEBUDDY_ARRAY), "codebuddy_json"
+    ) == "OK"
+
+
+def test_extract_stdout_text_codebuddy_json_no_result_none() -> None:
+    assert extract_stdout_text(
+        json.dumps([{"type": "message"}]), "codebuddy_json"
+    ) is None

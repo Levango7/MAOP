@@ -76,11 +76,24 @@ _CLINE_SAMPLE_STDOUT = (
     '"model":{"id":"m1"},"text":"OK"}\n'
 )
 
+_CODEBUDDY_SAMPLE_STDOUT = (
+    '[{"type":"message","role":"assistant",'
+    '"providerData":{"model":"m1"},"content":[]},'
+    '{"type":"result","result":"OK",'
+    '"usage":{"input_tokens":10,"output_tokens":5,'
+    '"cache_creation_input_tokens":0,"cache_read_input_tokens":0},'
+    '"total_cost_usd":0}]'
+)
+
 
 def _stdout_sample(fmt: str) -> str:
     """stdout 型格式的样本事件流（按格式名分派）。"""
-    return _CLINE_SAMPLE_STDOUT if fmt.strip().lower() == "cline_json" \
-        else _OPENCODE_SAMPLE_STDOUT
+    low = fmt.strip().lower()
+    if low == "cline_json":
+        return _CLINE_SAMPLE_STDOUT
+    if low == "codebuddy_json":
+        return _CODEBUDDY_SAMPLE_STDOUT
+    return _OPENCODE_SAMPLE_STDOUT
 
 
 def test_declared_usage_format_actually_parses(tmp_path: Path):

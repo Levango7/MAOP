@@ -41,6 +41,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CLI adapter usage 接入第四例（2026-12-30）：`codebuddy`（`-p
+  --output-format json` 的消息数组——`result` 消息带 usage +
+  total_cost_usd，model 名在 assistant 消息的 `providerData.model`）。
+  新增 `codebuddy_json` 解析器 + text 提取。
 - CLI adapter usage 接入第三例（2026-12-30）：`cline`（`--json`
   事件流，run_result 事件带 usage + **model 名** + 正文 + cost；
   前两例 opencode/kilo 的事件流不带 model 名，cline 独有）。

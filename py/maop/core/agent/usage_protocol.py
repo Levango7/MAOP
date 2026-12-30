@@ -342,13 +342,95 @@ def _cline_json_text(stdout: str | None) -> str | None:
     return text
 
 
+def _codebuddy_json_usage(stdout: str | None) -> dict[str, Any] | None:
+    """codebuddy ``--output-format json`` 的 JSON 数组 → usage。
+
+    顶层是一条消息数组（Claude Code 式）：
+    - 最后一条 ``type=result`` 消息带 ``usage{input_tokens,
+      output_tokens,cache_read_input_tokens,cache_creation_input_tokens}``
+      与 ``total_cost_usd``；
+    - model 名在最后一条 assistant 消息的 ``providerData.model``
+      （result 消息本身不带 model）。
+    口径：prompt = input + cache_read + cache_creation（与 copilot/
+    opencode/cline 一致）；completion = output。
+    """
+    if not stdout:
+        return None
+    try:
+        data = json.loads(stdout)
+    except ValueError:
+        return None
+    if not isinstance(data, list):
+        return None
+    usage = None
+    total_cost = None
+    model = None
+    for m in data:
+        if not isinstance(m, dict):
+            continue
+        mtype = m.get("type")
+        if mtype == "result":
+            usage = m.get("usage")
+            total_cost = m.get("total_cost_usd")
+        elif (
+            mtype == "message"
+            and m.get("role") == "assistant"
+            and isinstance(m.get("providerData"), dict)
+        ):
+            candidate = m["providerData"].get("model")
+            if isinstance(candidate, str) and candidate:
+                model = candidate
+    if not isinstance(usage, dict):
+        return None
+    t_in = _int_count(usage.get("input_tokens"))
+    c_read = _int_count(usage.get("cache_read_input_tokens"))
+    c_write = _int_count(usage.get("cache_creation_input_tokens"))
+    t_out = _int_count(usage.get("output_tokens"))
+    prompt = t_in + c_read + c_write
+    if prompt == 0 and t_out == 0:
+        return None
+    result: dict[str, Any] = {
+        "prompt_tokens": prompt,
+        "completion_tokens": t_out,
+        "total_tokens": prompt + t_out,
+        "cache_read_tokens": c_read,
+        "cache_write_tokens": c_write,
+    }
+    if isinstance(total_cost, (int, float)) and not isinstance(total_cost, bool):
+        result["provider_cost_usd"] = round(float(total_cost), 6)
+    if model:
+        result["model"] = model
+    return result
+
+
+def _codebuddy_json_text(stdout: str | None) -> str | None:
+    """codebuddy JSON 数组里最后一条 ``result`` 消息的 ``result`` 正文。"""
+    if not stdout:
+        return None
+    try:
+        data = json.loads(stdout)
+    except ValueError:
+        return None
+    if not isinstance(data, list):
+        return None
+    text = None
+    for m in data:
+        if isinstance(m, dict) and m.get("type") == "result":
+            candidate = m.get("result")
+            if isinstance(candidate, str):
+                text = candidate
+    return text
+
+
 _STDOUT_USAGE_PARSERS: dict[str, Callable[[str | None], dict[str, Any] | None]] = {
     "opencode_json": _opencode_json_usage,
     "cline_json": _cline_json_usage,
+    "codebuddy_json": _codebuddy_json_usage,
 }
 _STDOUT_TEXT_EXTRACTORS: dict[str, Callable[[str | None], str | None]] = {
     "opencode_json": _opencode_json_text,
     "cline_json": _cline_json_text,
+    "codebuddy_json": _codebuddy_json_text,
 }
 
 
