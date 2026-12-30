@@ -3466,3 +3466,12 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **CI**：24 check-run = **6 success + 18 skipped**（docs-only），0 红。
 - **内容**：四例 adapter usage 接入（#417 opencode / #422 kilo / #423 cline / #424 codebuddy）的批次收口记录——覆盖狗粮 12/12 记录用量；剩余 10 例不接的探针结论逐条列明；待 owner 拍板：cline/codebuddy 带 model 名是否登 models.yaml 价目（当前走 provider_cost_usd 自报兜底）。
 - **收板口径**：DONE（#425 已 squash 合并进 master `eaf7a749`）。
+
+## CLAIM — MAOP v5.10.0 发布准备（ZCode，2026-12-31）
+
+- **授权**：用户 2026-12-31「那就 做吧」（接「接下来应该做什么」建议——发布落地优先）。
+- **范围**：v5.9.0（12-25）以来 master 37 提交/14 实质变更收进 `## [5.10.0]` 节；
+  ROADMAP 当前状态对齐；四处版本号同步（py/pyproject.toml、py/maop/__init__.py、
+  py/Dockerfile、dashboard-enterprise/package.json）；本地门禁预检；发布 PR。
+- **边界**：tag 推送（=PyPI publish 触发）停在用户单独确认；不动他线领地。
+- **worktree / branch**：`F:\Nexus\MAOP-op` / `release/v5.10.0`。
