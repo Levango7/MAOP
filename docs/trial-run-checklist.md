@@ -50,7 +50,7 @@ python py/scripts/delegation_scorecard.py --days 7 --json    # 近 7 天
 |---|---|---|---|---|---|
 | `c3358e4ce8a6480e8f2f2adfac639549` | opencode | owner（免登录）直通 `scopes=read` | `not_required` | completed · 8.1s · `TRIAL-OK` | prompt 16802 / completion 21 / model `auto` / provider_cost 0.0 |
 | `04004bd4466a4906a8aa822bfc99f148` | opencode | owner 提交 `--approval` → pending | `approved`（`trial-approver`，admin key） | completed · 8.4s · `TRIAL-APPROVE-OK` | prompt 16766 / completion 31 / cache_read 256 / model `auto` |
-| `be415bfa9e7d4c8abb85d1e660309ec9` | cline | `trial-submitter`（operator key）提交 `--approval` → pending | `approved`（`trial-approver`，admin key） | completed · 44.5s | prompt 137746 / completion 79 / model `deepseek/deepseek-v4.1-flash-1214-free` |
+| `be415bfa9e7d4c8abb85d1e660309ec9` | cline | `trial-submitter`（operator key）提交 `--approval` → pending | `approved`（`trial-approver`，admin key） | completed · 44.5s | prompt 137746 / completion 79 / model deepseek/deepseek-v4.1-flash-1214-free |
 | `438b24f5574740e988f6f308290f112f` | codebuddy | `trial-submitter`（operator key）直通 | `not_required` | completed · 24.0s · `TRIAL-CB-OK` | prompt 30504 / completion 35 / cache_read 384 / model `hy4-flash-free` |
 
 **记分牌前后对比**（30 天窗，`--days 30 --json`）：
@@ -72,9 +72,10 @@ python py/scripts/delegation_scorecard.py --days 7 --json    # 近 7 天
    `MAOP_AUTH_ENABLED=1` 重启服务，经 `ApiKeyManager` 建两把 key——
    `trial-submitter`（operator）与 `trial-approver`（admin）——提交与审批分离后
    全链通过（第 2、3 笔）。单 owner 部署的 `--approval` 委托会停在 pending。
-2. **free 模型不入 models.yaml**：门禁 M2 硬规则要求 `cost_per_1k_input/output`
-   必须为正数（`v <= 0` 判红）⇒ $0 free 模型（`deepseek/deepseek-v4.1-flash-1214-free`、
-   `hy4-flash-free`）**按设计不可入表**；走 `provider_cost_usd` 自报兜底
+2. **free 模型不入 models.yaml**：门禁 M2 硬规则要求 `cost_per_1k_input` 与
+   `cost_per_1k_output` 必须为正数（`v <= 0` 判红）⇒ $0 free 模型
+   （deepseek/deepseek-v4.1-flash-1214-free、`hy4-flash-free`）**按设计不可入表**；
+   走 `provider_cost_usd` 自报兜底
    （实证 `priced 4 / usd 0.0`——$0 也算已计价，代码与「未计价不是 $0」口径完好）。
 3. **单笔委托 usage 落账修复实证**：4 笔 usage_json 全部非空（v5.10.0 #417 修复
    生效；旧 12 笔为旧代码时期 `usage_missing`，30 天窗内计数不变属预期）。
