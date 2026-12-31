@@ -50,6 +50,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 试运行启动（2026-12-31）
 
+- 2027-01-01 覆盖面补跑（2 笔）：kilo 直通（`TRIAL-KILO-OK`，50.5s；4 个 usage 适配器
+  全部在真实账本跑过）＋ 2 节点 DAG（node A opencode / node B kilo；B 未声明 scopes
+  ⇒ 整链 pending_approval → admin key 批准 → 拓扑执行完成；`GET /api/engine/delegate-dags/{id}`
+  逐节点 usage + cost_usd=0.0 非空——v5.9.0 逐节点 usage/cost 真机实证）。
+  记分牌补齐后：total 19、completed 12、failure_rate 0.368、priced 7、
+  dag {delegations: 2, dags: 1}、orphans 0、legacy_unscoped 0。
 - 新增《试运行清单》`docs/trial-run-checklist.md`（ROADMAP 当前状态 + docs 索引同步）：
   启动前置核对（全满足）、观察项与记分牌口径、2027-01-11 30 天复查 gate。
 - **首跑 4 笔真实委托全链贯通**（v5.10.0 代码 + `data/maop.db` 主账本 + 真实 dashboard，

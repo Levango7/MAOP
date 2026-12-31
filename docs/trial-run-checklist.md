@@ -80,21 +80,40 @@ python py/scripts/delegation_scorecard.py --days 7 --json    # 近 7 天
 3. **单笔委托 usage 落账修复实证**：4 笔 usage_json 全部非空（v5.10.0 #417 修复
    生效；旧 12 笔为旧代码时期 `usage_missing`，30 天窗内计数不变属预期）。
 
+## 三·补 2027-01-01 覆盖面补跑（kilo 适配器 + 2 节点 DAG）
+
+首跑后记分牌暴露两处覆盖空白：4 个 usage 适配器里 **kilo 没有真实账本记录**；`dag: {delegations: 0, dags: 0}`——**DAG 路径（v5.9.0 逐节点 usage/cost）从未真跑**。2027-01-01 补跑 2 笔（同环境同密钥）：
+
+| delegation_id | adapter | 路径 | 审批 | 结果 | usage |
+|---|---|---|---|---|---|
+| `54090f5dd1a541c19edf758b26945bea` | kilo | trial-submitter 直通 scopes=read | not_required | completed · 50.5s · `TRIAL-KILO-OK` | prompt 17063 / completion 10 / cache_read 2048 / model `auto` |
+
+**2 节点 DAG `235146ff75d245de8af72ebb7dbd90aa`**（node B 未声明 scopes ⇒ 整链 pending_approval → admin key 批准 → 按拓扑执行）：
+
+- node A（opencode，scopes=[read]，`not_required`）：completed；usage prompt 11767 / completion 18 / cache_read 1024。
+- node B（kilo，depends_on A，无 scopes → `approved`）：completed；usage prompt 17061 / completion 7 / cache_read 16896。
+- `GET /api/engine/delegate-dags/235146ff75d245de8af72ebb7dbd90aa` 返回逐节点 `usage` + `cost_usd=0.0`（两节点均非空）——**v5.9.0 逐节点 usage/cost 真机实证**；账本两行 `usage_json` 均非空。
+
+**记分牌补齐后（30 天窗）**：total **19**、completed 12、failed 7（failure_rate **0.368**）、approval approved 6、priced **7**（usd 0.0）、usage_missing 12（旧）、orphans 0、legacy_unscoped 0、**dag {delegations: 2, dags: 1}**；by_app：opencode 14（8 成 6 败）/ kilo 3（2 成 1 败）/ cline 1 / codebuddy 1。
+
+缺口仍存（不掩盖）：DAG 只跑了 1 个 2 节点链；无 rejected/取消/失败 DAG 样本；无多租户/企业面样本。
+
 ## 四、复查 gate（2027-01-11）
 
 - 复查物：`delegation_scorecard.py --days 30` 的快照 + 本清单第三节的扩展记录；
 - 建议判据（复查当日据实裁定）：
-  - 30 天窗内**真实委托**累计 ≥ 20 笔（当前 16 笔，其中 4 笔为本次首跑）；
+  - 30 天窗内**真实委托**累计 ≥ 20 笔（当前 19 笔，12-31 首跑 4 笔 + 01-01 补跑 1 笔 + DAG 2 节点）；
   - `orphans` 保持 0；`legacy_unscoped` 保持 0（若外部部署有计数，先定位调用方迁移）；
-  - `failure_rate` 相对 12 月初（58%）显著下降（当前 44%）；
+  - `failure_rate` 相对 12 月初（58%）显著下降（当前 37%）；
   - `cost.usage_missing` 不再增长（新委托均带 usage）；`priced` 覆盖全部新委托；
-  - 审批链至少有 1 笔 operator→admin 的真实双 actor 记录（当前 2 笔）。
+  - 审批链至少有 1 笔 operator→admin 的真实双 actor 记录（当前 2 笔：1 笔单笔 + 1 个 DAG 链）；
+  - `dag` 计数非零且逐节点 usage/cost 非空（当前 dags 1 / delegations 2）。
 - 复查结论三选一：**试运行通过（→ GA 级评估）** / **继续试运行（附缺口）** /
   **回滚或修复（列阻断项）**。
 
 ## 五、已知边界（不声称）
 
-- 本次 4 笔为**本机真实 CLI 调用**（非 mock），但不是生产负载/多节点证据；
+- 本清单 6 笔（12-31 首跑 4 笔 + 01-01 补跑 1 笔 + DAG 2 节点）为**本机真实 CLI 调用**（非 mock），但不是生产负载/多节点证据；
 - 30 天窗内旧 12 笔 `usage_missing`（旧代码时期）不回溯修复；
 - MAOS 企业面（多租户/SSO/审计链）本次未纳入首跑范围；
 - 本清单不构成对外「生产验证完成」的宣称。
