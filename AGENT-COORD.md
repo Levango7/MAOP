@@ -3485,3 +3485,11 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **节奏规范透明记录**：v5.9.0（12-25）→ 本次（12-31）6 天，低于「minor 两周一个」频控（先例 v5.8→v5.9 为 9 天，规范自 8 月未按字面执行）；PR 正文留了理由与推迟选项，owner「就推吧」拍板。
 - **发布**：tag `v5.10.0`（annotated，与 v5.9.0 同型）→ `828a8a09`；tag run 52870536089 **completed success**（31 job、0 红）；`Publish to PyPI` 作业**真实执行**（Release integrity precheck + Publish maop 步骤在场，非 skipped 假绿）；**PyPI 实证 latest=5.10.0**（maop_orchestrator-5.10.0-py3-none-any.whl 3,979,381B + tar.gz 5,165,954B）。
 - **收板口径**：DONE（v5.10.0 已发布；ADR-032 第二阶段 legacy_unscoped 外部观察窗开启）。
+
+## #427 DONE — 发布节奏规范补诚实账（ZCode，2026-12-31）
+
+- **PR**：[#427](https://github.com/Levango7/MAOP/pull/427)；head `33f02007`；squash 合并 **master `3cc69b89`**（2026-12-31）。
+- **CI**：docs-only——24 check-run = **6 pass + 18 skipping**，0 红。
+- **背景**：他线评估报告核实确认——「minor 每两周最多 1 个」频控与实际发布节奏冲突（v5.8.0→v5.9.0=9 天、v5.9.0→v5.10.0=6 天）且 CHANGELOG 内无豁免记录。本 PR 在**规范本体下**补「执行记录（诚实账）」blockquote：逐次记录两次偏差的天数/理由/owner 授权（v5.9.0「能快就快」；v5.10.0 在 #426 正文披露偏差后「就推吧」确认）；**不改规范表**——改「按需+频控参考」还是继续逐次豁免，留 owner 裁定；裁定前新 minor 默认仍对照本表并逐次留痕。
+- **顺带核实（同批他线报告，Levee 侧只读未动）**：A-5 72h soak 证据缺口属实——仓内 `docs/soak/soak-72h-2026-12-30.json` 仅最后进程段（10.8h/44 校验），归档 `state.json`（本机 `levee-soak-evidence/`）实读 `done=true、verify_checks=288、elapsed=259,167s≈72.0h`、final_count 2,578,394 与 72h 自洽——数据真、归档缺；修复属 Levee 线（其已请缨起草 PR）。
+- **收板口径**：DONE（#427 已 squash 合并进 master `3cc69b89`）。
