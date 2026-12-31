@@ -3520,3 +3520,15 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **记分牌 30 天窗前→后**：total 12→16、completed 5→9、failure_rate 0.5833→0.4375、approval approved 3→5、**priced 0→4**（usd 0.0）、usage_missing 12（旧代码时期不可回填）、orphans 0、legacy_unscoped 0。
 - **两个发现**：① **审批链须双 actor**——owner 单身份自批被 SoD 403 拦（治理生效），`MAOP_AUTH_ENABLED=1` + `trial-submitter`(operator)/`trial-approver`(admin) 两把 API key 后全链通过；单 owner 部署 `--approval` 委托停 pending。② **free 模型不入 models.yaml**——门禁 M2 成本须为正数（`v<=0` 判红），走 `provider_cost_usd` 自报兜底（$0 也算已计价）。
 - **收板口径**：DONE（#428 已 squash 合并进 master `9d8a2f3a`；试运行启动，复查 gate 2027-01-11）。
+
+## #429 DONE — 试运行补跑：kilo + 2 节点 DAG（ZCode，2027-01-01）
+
+- **PR**：[#429](https://github.com/Levango7/MAOP/pull/429)；head `6857a818`；squash 合并 **master `74b4e5c7`**（2027-01-01）。
+- **CI**：32 check = **25 pass + 7 skip**，0 红；trunk run `53050404491` = **31 job（27 success + 4 条件跳过）**，0 红。
+- **内容**：docs-only——`docs/trial-run-checklist.md`「三·补 2027-01-01 覆盖面补跑」节 + 复查 gate 数字刷新（19 笔/37%/dag 项）+ ROADMAP/CHANGELOG 补记。
+- **真跑 2 笔**（同环境：auth 模式 dashboard + `maop delegate` CLI；trial-submitter/trial-approver keys 在 `data/maop.db`）：
+  1. kilo 直通 `54090f5d…`：completed 50.5s `TRIAL-KILO-OK`；usage prompt 17063 / completion 10 / cache_read 2048 / model auto。
+  2. 2 节点 DAG `235146ff75d245de8af72ebb7dbd90aa`（A=opencode scopes=[read] not_required；B=kilo depends_on A 无 scopes → pending）：整链 pending_approval → admin key 批准 → 拓扑执行两节点 completed；逐节点 `usage_json` 非空（A 11767/18/cache 1024；B 17061/7/cache 16896）；`GET /api/engine/delegate-dags/{id}` 逐节点 usage + cost_usd=0.0——**v5.9.0 逐节点 usage/cost 真机实证**。
+- **记分牌（30 天窗）**：total **19**、completed 12、failed 7、failure_rate **0.368**、approved 6、priced **7**（0.0）、usage_missing 12（旧）、orphans 0、legacy_unscoped 0、**dag {delegations: 2, dags: 1}**；by_app opencode 14 / kilo 3 / cline 1 / codebuddy 1（**4 个 usage 适配器全有真实账本行**）。
+- **坑**：PR #429 首开**零 CI**——真因 mergeable=CONFLICTING（分支从 pre-squash tip 长出来；dirty PR 不建 merge ref → Actions 不建 run）→ close+reopen 无效 → diff 搬 master 顶端重建干净分支（tmp-clean）+ `--force-with-lease=refs/heads/docs/trial-run-round2:ee0160c2` 更新 PR 分支 → MERGEABLE、pull_request run 起。
+- **收板口径**：DONE（#429 已 squash 合并进 master `74b4e5c7`）。
