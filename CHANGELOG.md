@@ -48,6 +48,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### 试运行启动（2026-12-31）
+
+- 新增《试运行清单》`docs/trial-run-checklist.md`（ROADMAP 当前状态 + docs 索引同步）：
+  启动前置核对（全满足）、观察项与记分牌口径、2027-01-11 30 天复查 gate。
+- **首跑 4 笔真实委托全链贯通**（v5.10.0 代码 + `data/maop.db` 主账本 + 真实 dashboard，
+  经 `maop delegate` CLI）：opencode 直通（`TRIAL-OK`）、opencode `--approval`
+  owner 提交 → admin key 批准（`TRIAL-APPROVE-OK`）、cline operator 提交 → admin
+  批准（model `deepseek/deepseek-v4.1-flash-1214-free`）、codebuddy 直通（`TRIAL-CB-OK`，
+  model `hy4-flash-free`）——4 笔 `usage_json` 全部落账。
+- 记分牌（30 天窗）首跑前后：total 12→16、completed 5→9、failure_rate 0.5833→0.4375、
+  priced 0→4（usd 0.0，4 笔均 $0 free 模型）、orphans 0、legacy_unscoped 0。
+- 首跑发现：① 审批链须双 actor——owner 单身份自批被 SoD 403 拦（治理生效），
+  `MAOP_AUTH_ENABLED=1` + `trial-submitter`(operator)/`trial-approver`(admin) 两把
+  API key 后全链通过；② free 模型不入 `models.yaml`——门禁 M2 成本须为正数，
+  走 `provider_cost_usd` 自报兜底（$0 也算已计价）。
+
 ## [5.10.0] — 2026-12-31
 
 ### Added
