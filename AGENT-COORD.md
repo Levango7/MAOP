@@ -3506,3 +3506,17 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   ② free 模型不入 models.yaml（门禁 M2 成本须为正数），走 provider_cost_usd 兜底。
 - **边界**：不动 Levee；data/admin_password_once.txt 等本机凭据不入库。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `work/trial-run-start`（push 为 `docs/trial-run-checklist`）。
+
+## #428 DONE — 试运行清单 + 2026-12-31 首跑 4 笔真实委托（ZCode，2026-12-31）
+
+- **PR**：[#428](https://github.com/Levango7/MAOP/pull/428)；head `7a0c8ef5`；squash 合并 **master `9d8a2f3a`**（2026-12-31）。
+- **CI**：首轮 RED——docs-gate 把内联代码里带 `/` 的 token 当路径（`deepseek/deepseek-v4.1-flash-1214-free`、`cost_per_1k_input/output` 3 处假路径）+ 10 个 pytest 腿同因 `test_docs_consistency_gate::test_current_repo_docs_pass_the_gate`（11544 passed / 1 failed）→ 修 `7a0c8ef5`（模型名去反引号、成本字段拆两 token）→ 32 check = **25 pass + 7 skip**，0 红；trunk run `52997171629` = **31 job（27 success + 4 条件跳过），0 红**。
+- **内容**：新增 `docs/trial-run-checklist.md`（启动前置核对/观察项与记分牌口径/2026-12-31 首跑记录/2027-01-11 复查 gate/已知边界）+ ROADMAP 当前状态「试运行（2026-12-31 启动）」段 + docs/README 第3章索引 + CHANGELOG Unreleased 试运行段。
+- **首跑 4 笔真实委托**（v5.10.0 代码 + `data/maop.db` 主账本 + 本机 dashboard + `maop delegate` CLI）：
+  1. `c3358e4c…` opencode owner 直通 scopes=read → completed 8.1s `TRIAL-OK`；usage prompt 16802/completion 21/model auto/0.0。
+  2. `04004bd4…` opencode `--approval` owner 提交 → approved by trial-approver（admin API key）→ `TRIAL-APPROVE-OK` 8.4s；usage 16766/31/cache_read 256。
+  3. `be415bfa…` cline trial-submitter（operator key）提交 `--approval` → trial-approver 批准 → completed 44.5s；usage 137746/79/model deepseek/deepseek-v4.1-flash-1214-free。
+  4. `438b24f5…` codebuddy trial-submitter 直通 → `TRIAL-CB-OK` 24.0s；usage 30504/35/cache_read 384/model hy4-flash-free。
+- **记分牌 30 天窗前→后**：total 12→16、completed 5→9、failure_rate 0.5833→0.4375、approval approved 3→5、**priced 0→4**（usd 0.0）、usage_missing 12（旧代码时期不可回填）、orphans 0、legacy_unscoped 0。
+- **两个发现**：① **审批链须双 actor**——owner 单身份自批被 SoD 403 拦（治理生效），`MAOP_AUTH_ENABLED=1` + `trial-submitter`(operator)/`trial-approver`(admin) 两把 API key 后全链通过；单 owner 部署 `--approval` 委托停 pending。② **free 模型不入 models.yaml**——门禁 M2 成本须为正数（`v<=0` 判红），走 `provider_cost_usd` 自报兜底（$0 也算已计价）。
+- **收板口径**：DONE（#428 已 squash 合并进 master `9d8a2f3a`；试运行启动，复查 gate 2027-01-11）。
