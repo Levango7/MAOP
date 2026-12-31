@@ -22,7 +22,7 @@
 - **阶段二**：2026-09-05 起进入阶段二"智能增强"，首版 v5.2.0 = 自演化闭环 MVP。2026-09-15 自演化闭环验收达成（见 git `3747805`）。详见下方 v5.2.0 节与 [PRD](docs/prd-three-phase-roadmap.md) / [HLD](docs/hld-three-phase-roadmap.md)。
 - **治理聚焦（ADR-032，2026-12-21）**：旧记忆 / 向量检索 / 知识图谱 / 自我演化 / 工具市场 UI 与 API **默认 410 可逆下线**；下方「阶段二·智能增强」的多模态记忆、知识图谱推理、Plan 质量学习等里程碑随之**冻结**（不再作为路线图目标；回滚开关保留，见 [ADR-032](docs/adr/032-governance-surface-freeze-and-os-sandbox-boundary.md)）。
 - **下一步（ADR-032 第二阶段观察）**：v5.10.0 起 `MAOP_LEGACY_SCOPES_REQUIRED` 默认 `1`——省略 `scopes` 的旧调用在 Engine/Dispatcher 之前直接 400；只有显式设 `=0` 的部署才走兼容路径并产生 `legacy_unscoped` WARNING/记分牌计数。观察窗口内该计数持续为 0 ⇒ 具备移除 `=0` 逃生舱与旧入口兼容路径的条件（ADR-032 可逆下线收尾）；有计数 ⇒ 先定位仍依赖的调用方迁移，再收口。
-- **试运行（2026-12-31 启动）**：从建设期转入运营期——《试运行清单》见 [docs/trial-run-checklist.md](docs/trial-run-checklist.md)（启动前置全满足；2026-12-31 首跑 4 笔真实委托全链贯通：opencode 直通 + 双 actor 审批链（owner 提交 → admin 批准）+ cline/codebuddy 带 model usage 落账；记分牌 total 12→16、completed 5→9、priced 0→4、legacy_unscoped 0、orphans 0）。复查 gate=**2027-01-11**（30 天窗记分牌裁决）。
+- **试运行（2026-12-31 启动）**：从建设期转入运营期——《试运行清单》见 [docs/trial-run-checklist.md](docs/trial-run-checklist.md)（启动前置全满足；2026-12-31 首跑 4 笔真实委托全链贯通：opencode 直通 + 双 actor 审批链（owner 提交 → admin 批准）+ cline/codebuddy 带 model usage 落账；2027-01-01 补跑 kilo + 2 节点 DAG——记分牌 total 19、completed 12、priced 7、dag 2/1、legacy_unscoped 0、orphans 0）。复查 gate=**2027-01-11**（30 天窗记分牌裁决）。
 
 ## v4.4.2 (patch) — 已发布 2026-08-06
 
