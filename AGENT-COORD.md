@@ -3475,3 +3475,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   py/Dockerfile、dashboard-enterprise/package.json）；本地门禁预检；发布 PR。
 - **边界**：tag 推送（=PyPI publish 触发）停在用户单独确认；不动他线领地。
 - **worktree / branch**：`F:\Nexus\MAOP-op` / `release/v5.10.0`。
+
+## #426 DONE — MAOP v5.10.0 发布（ZCode，2026-12-31）
+
+- **PR**：[#426](https://github.com/Levango7/MAOP/pull/426)；head `ca876e0f`；squash 合并 **master `828a8a09`**（2026-12-31）。
+- **CI**：PR 32 check-run = 25 pass + 7 skip，0 红；trunk run 52857138676（828a8a09）**31 job = 27 success + 4 条件跳过**（publish 类在 push-to-master 下按 if 正确跳过），0 红。
+- **内容**：Unreleased 收进 `## [5.10.0] — 2026-12-31`（原文收编未重写）；ROADMAP 当前状态对齐 + 「下一步」改为 **ADR-032 第二阶段观察口径**（仅显式 `MAOP_LEGACY_SCOPES_REQUIRED=0` 的部署才产生 `legacy_unscoped` 计数；持续为 0 ⇒ 具备拆逃生舱条件）；四处版本号 5.9.0→5.10.0（`check_config_drift` 实证四处同步一致）。本地 9 道门禁预检全绿（ruff/mypy/config-drift/silent-exceptions/file-size/env-drift/docs-consistency/adr-index/api-contract）。
+- **依赖随发**：Dependabot #410（npm minor 组）/ #411（psycopg 3.3.10→3.3.11 补丁位）评估后合并，赶在 tag 前入库让 5.10.0 一并带上（沿 #401 依赖不入 changelog 先例）。
+- **节奏规范透明记录**：v5.9.0（12-25）→ 本次（12-31）6 天，低于「minor 两周一个」频控（先例 v5.8→v5.9 为 9 天，规范自 8 月未按字面执行）；PR 正文留了理由与推迟选项，owner「就推吧」拍板。
+- **发布**：tag `v5.10.0`（annotated，与 v5.9.0 同型）→ `828a8a09`；tag run 52870536089 **completed success**（31 job、0 红）；`Publish to PyPI` 作业**真实执行**（Release integrity precheck + Publish maop 步骤在场，非 skipped 假绿）；**PyPI 实证 latest=5.10.0**（maop_orchestrator-5.10.0-py3-none-any.whl 3,979,381B + tar.gz 5,165,954B）。
+- **收板口径**：DONE（v5.10.0 已发布；ADR-032 第二阶段 legacy_unscoped 外部观察窗开启）。
