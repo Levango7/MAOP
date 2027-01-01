@@ -20,28 +20,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 > PR #426 正文披露偏差与推迟选项，owner「就推吧」确认）。是改规范为「按需 +
 > 频控参考」还是继续逐次豁免，待 owner 裁定；裁定前新 minor 默认仍对照本表并
 > 逐次留痕。
+>
+> **2027-01-02 裁定**：owner 同意按「质量门 + 冷却期 + 超额留痕」修订本规范——
+> 原「日期配额」表自 2026-08 起未按字面执行，且与单维护者协作形态不符；质量保障
+> 由门禁与红线承接。修订表见下「发布频率约束（2027-01-02 修订）」；原表存档。
 
-### 发布频率约束
+### 发布频率约束（2027-01-02 修订，替代 2026-08-11 原表）
 
-| 版本类型 | 频率上限 | 触发条件 | 审批要求 |
-|---------|---------|---------|---------|
-| **patch**（x.y.Z） | 每周最多 1 个 | 紧急 bug 修复（P0/P1） | 1 名 reviewer 批准 |
-| **minor**（x.Y.0） | 每两周最多 1 个 | 新功能或非紧急修复 | 2 名 reviewer 批准 + CI 全绿 |
-| **major**（X.0.0） | 每季度最多 1 个 | 破坏性变更 | 架构评审 + 3 名 reviewer 批准 |
+| 版本类型 | 触发条件 | 约束 | 审批要求 |
+|---------|---------|------|---------|
+| **patch**（x.y.Z） | 紧急 bug 修复（P0/P1） | 无冷却 | CI 全绿 + owner 确认 |
+| **minor**（x.Y.0） | 新功能或非紧急修复 | 距上一版本 ≥ 3 天 | CI 全绿 + owner 确认 |
+| **major**（X.0.0） | 破坏性变更 | 距上一版本 ≥ 2 周 | 架构评审 + owner 确认 |
+
+- **超额发布登记（把诚实账制度化）**：短于冷却期的任何发布，须在 CHANGELOG 对应
+  版本段记一行 `超额发布：距上版 N 天；理由=…；授权=owner（日期）`。
+- **原 2026-08-11 表存档（不再作为约束）**：patch 每周最多 1 个 / minor 每两周最多
+  1 个 / major 每季度最多 1 个；审批 1–3 名 reviewer 批准。该表自 2026-08 起未按
+  字面执行（见上方诚实账）；质量保障由本表门禁/红线与 CI 门禁承接，不再用日历
+  配额约束。
 
 ### 发布前 checklist
 
 1. [ ] CI 全绿（lint + type check + unit + e2e + coverage 门禁）
 2. [ ] CHANGELOG.md 已更新本次版本段
 3. [ ] 版本号在 pyproject.toml / __init__.py / Dockerfile / package.json 同步
-4. [ ] 至少经过 1 个完整工作日的 staging 环境验证
+4. [ ] staging 环境存在时：至少 1 个完整工作日的 staging 验证；无 staging 的库
+   形态：本地 9 道门禁（ruff/mypy/config-drift/silent-exceptions/file-size/
+   env-drift/docs-consistency/adr-index/api-contract）+ PR 全量 CI 绿 + trunk 绿，
+   并在版本段注明
 5. [ ] 无未解决的 P0/P1 issue（紧急 hotfix 除外）
 6. [ ] 发布说明已撰写（含变更摘要 + 破坏性变更 + 迁移指引）
 
 ### 禁止行为
 
 - **禁止**同一天发布 2 个及以上版本（紧急安全 hotfix 除外，需附事后复盘）
-- **禁止**跳过 staging 验证直接发布到 production
+- **禁止**跳过验证直接发布到 production（验证 = checklist 第 4 条定义的当档验证）
 - **禁止**在 CI 红灯状态下发布
 
 ---
