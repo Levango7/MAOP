@@ -3532,3 +3532,15 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
 - **记分牌（30 天窗）**：total **19**、completed 12、failed 7、failure_rate **0.368**、approved 6、priced **7**（0.0）、usage_missing 12（旧）、orphans 0、legacy_unscoped 0、**dag {delegations: 2, dags: 1}**；by_app opencode 14 / kilo 3 / cline 1 / codebuddy 1（**4 个 usage 适配器全有真实账本行**）。
 - **坑**：PR #429 首开**零 CI**——真因 mergeable=CONFLICTING（分支从 pre-squash tip 长出来；dirty PR 不建 merge ref → Actions 不建 run）→ close+reopen 无效 → diff 搬 master 顶端重建干净分支（tmp-clean）+ `--force-with-lease=refs/heads/docs/trial-run-round2:ee0160c2` 更新 PR 分支 → MERGEABLE、pull_request run 起。
 - **收板口径**：DONE（#429 已 squash 合并进 master `74b4e5c7`）。
+
+## #430 DONE — 发布节奏规范 2027-01-02 修订（ZCode，2027-01-02）
+
+- **PR**：[#430](https://github.com/Levango7/MAOP/pull/430)；head `5a1b4941`；squash 合并 **master `7a190c4f`**（2027-01-02）。
+- **CI**：docs-only——24 check = **6 pass + 18 skip**，0 红；trunk run `53182970556`（7a190c4f）**completed success**。
+- **内容**（仅 CHANGELOG.md 规范节）：owner 2027-01-02「可以」裁定，按 #427 诚实账预留的选项修订——
+  - 发布频率约束表：日期配额（patch 每周 ≤1 / minor 每两周 ≤1 / major 每季度 ≤1；1–3 名 reviewer 批准）→ **质量门 + 冷却期**（patch 无冷却 / minor 距上版 ≥ 3 天 / major ≥ 2 周；审批 = CI 全绿 + owner 确认）；原表存档保留并注明自 2026-08 未按字面执行。
+  - **超额发布登记**：短于冷却期的任何发布须在版本段记一行 `超额发布：距上版 N 天；理由=…；授权=owner（日期）`——诚实账制度化。
+  - checklist 第 4 条对齐：staging 存在时 1 个工作日；无 staging 的库形态 = 本地 9 道门禁 + PR 全量 CI 绿 + trunk 绿，并在版本段注明。
+  - 禁止行为第 2 条：「跳过 staging 验证」→「跳过验证（checklist 第 4 条定义的当档验证）」直接发布。
+  - 裁定记录写入规范顶部 blockquote（2027-01-02）。
+- **收板口径**：DONE（#430 已 squash 合并进 master `7a190c4f`）。
