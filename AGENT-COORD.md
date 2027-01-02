@@ -3544,3 +3544,13 @@ API 建出的 tree `b13fa559…` 与本地 `git rev-parse 9c8f6857^{tree}` **完
   - 禁止行为第 2 条：「跳过 staging 验证」→「跳过验证（checklist 第 4 条定义的当档验证）」直接发布。
   - 裁定记录写入规范顶部 blockquote（2027-01-02）。
 - **收板口径**：DONE（#430 已 squash 合并进 master `7a190c4f`）。
+
+## #431 DONE — 2027-01-02 加厚样本 6 笔尝试（ZCode，2027-01-02）
+
+- **PR**：[#431](https://github.com/Levango7/MAOP/pull/431)；head `e367af4a`；squash 合并 **master `bac2db82`**（2027-01-02）。
+- **CI**：docs-only——24 check = **6 pass + 18 skip**，0 红；trunk run `53273455462`（bac2db82）completed success。
+- **内容**（docs-only）：`docs/trial-run-checklist.md` 新增「三·再补 2027-01-02 加厚样本」节；复查 gate 数字刷新（19→25 笔、37%→32%、已知边界 6→13 笔）；CHANGELOG [Unreleased] 试运行段补 2027-01-02 条。
+- **真跑 6 笔尝试**（owner 模式 dashboard + `maop delegate` CLI）：`78aabf90…` opencode completed 6.8s `TRIAL-20-OK`；`90295826…` opencode **failed**（上游 429 Throttling.ServiceOverloaded，重试 11 次全 429，90.5s，无 usage）；`a435a95e…` cline completed 29.7s；`8fb3534f…` codebuddy completed 12.2s；`4ec73ca3…` kilo completed 25.5s；`4e4439f9…` opencode completed 27.8s（限流缓解后恢复）。
+- **记分牌（30 天窗，加厚后）**：total **25**、completed 17、failed 8、failure_rate **0.32**、approval not_required 19 / approved 6、priced **12**、unpriced 0、usage_missing 13（旧 12 + 429 失败 1）、orphans 0、legacy_unscoped 0、dag {2,1}；by_app opencode 17 / kilo 4 / cline 2 / codebuddy 2。
+- **发现**：opencode 上游当日瞬时限流（429）——换 cline/codebuddy 不受影响，缓解后 kilo/opencode 恢复；失败被如实记账。
+- **收板口径**：DONE（#431 已 squash 合并进 master `bac2db82`）。
