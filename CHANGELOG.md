@@ -64,6 +64,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 试运行启动（2026-12-31）
 
+- 2027-01-02 加厚样本 6 笔尝试（5 成功 1 限流失败）：opencode 1 笔 `TRIAL-20-OK`；
+  1 笔 failed（上游 429 Throttling.ServiceOverloaded，重试 11 次全 429）；
+  cline/codebuddy/kilo/opencode 各 1 笔 success——1 笔 failed 如实记账。记分牌加厚后：
+  total 25、completed 17、failed 8、failure_rate 0.32、priced 12、usage_missing 13
+  （旧 12 + 429 失败 1）、orphans 0、legacy_unscoped 0、dag 2/1；by_app opencode 17 /
+  kilo 4 / cline 2 / codebuddy 2。
 - 2027-01-01 覆盖面补跑（2 笔）：kilo 直通（`TRIAL-KILO-OK`，50.5s；4 个 usage 适配器
   全部在真实账本跑过）＋ 2 节点 DAG（node A opencode / node B kilo；B 未声明 scopes
   ⇒ 整链 pending_approval → admin key 批准 → 拓扑执行完成；`GET /api/engine/delegate-dags/{id}`

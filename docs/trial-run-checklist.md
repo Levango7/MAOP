@@ -98,13 +98,30 @@ python py/scripts/delegation_scorecard.py --days 7 --json    # 近 7 天
 
 缺口仍存（不掩盖）：DAG 只跑了 1 个 2 节点链；无 rejected/取消/失败 DAG 样本；无多租户/企业面样本。
 
+## 三·再补 2027-01-02 加厚样本（6 笔尝试：5 成功 1 限流失败）
+
+复查前把样本从 19 加厚到 25：owner 模式 dashboard + `maop delegate` CLI 直通提交。
+
+| delegation_id | adapter | 结果 | usage |
+|---|---|---|---|
+| `78aabf9058ef45b987d7003364b80aa7` | opencode | completed · 6.8s · `TRIAL-20-OK` | prompt 12563 / completion 28 / cache_read 2048 / model `auto` |
+| `90295826d0c0410392d3f4f7248c3d1d` | opencode | **failed**（上游 429 Throttling.ServiceOverloaded，重试 11 次全 429，90.5s） | 无（失败无 usage） |
+| `a435a95e7e2649ef88a35b80ca1d91de` | cline | completed · 29.7s | usage ✓ |
+| `8fb3534f8f12403fbfe5927e9d503b2e` | codebuddy | completed · 12.2s | usage ✓ |
+| `4ec73ca33702474383124a5d564f2845` | kilo | completed · 25.5s | usage ✓ |
+| `4e4439f9f55b4026ba02725581e559b7` | opencode | completed · 27.8s | usage ✓ |
+
+**记分牌（30 天窗，加厚后）**：total **25**、completed 17、failed 8（failure_rate **0.32**）、approval not_required 19 / approved 6、priced **12**、unpriced 0、usage_missing **13**（旧 12 笔 + 本次 429 失败 1 笔）、orphans 0、legacy_unscoped 0、dag {delegations: 2, dags: 1}；by_app：opencode 17（10 成 7 败）/ kilo 4（3 成 1 败）/ cline 2（2 成 0 败）/ codebuddy 2（2 成 0 败）。
+
+**发现**：opencode 上游当日出现 429 限流（同源）；换 cline/codebuddy 不受影响，限流缓解后 opencode/kilo 恢复——provider 级瞬时限流，失败被如实记账（1 笔 failed 计入 failure_rate）。
+
 ## 四、复查 gate（2027-01-11）
 
 - 复查物：`delegation_scorecard.py --days 30` 的快照 + 本清单第三节的扩展记录；
 - 建议判据（复查当日据实裁定）：
-  - 30 天窗内**真实委托**累计 ≥ 20 笔（当前 19 笔，12-31 首跑 4 笔 + 01-01 补跑 1 笔 + DAG 2 节点）；
+  - 30 天窗内**真实委托**累计 ≥ 20 笔（当前 25 笔，12-31 首跑 4 + 01-01 补跑 1 + DAG 2 节点 + 01-02 加厚 6 笔尝试）；
   - `orphans` 保持 0；`legacy_unscoped` 保持 0（若外部部署有计数，先定位调用方迁移）；
-  - `failure_rate` 相对 12 月初（58%）显著下降（当前 37%）；
+  - `failure_rate` 相对 12 月初（58%）显著下降（当前 32%）；
   - `cost.usage_missing` 不再增长（新委托均带 usage）；`priced` 覆盖全部新委托；
   - 审批链至少有 1 笔 operator→admin 的真实双 actor 记录（当前 2 笔：1 笔单笔 + 1 个 DAG 链）；
   - `dag` 计数非零且逐节点 usage/cost 非空（当前 dags 1 / delegations 2）。
@@ -113,7 +130,7 @@ python py/scripts/delegation_scorecard.py --days 7 --json    # 近 7 天
 
 ## 五、已知边界（不声称）
 
-- 本清单 6 笔（12-31 首跑 4 笔 + 01-01 补跑 1 笔 + DAG 2 节点）为**本机真实 CLI 调用**（非 mock），但不是生产负载/多节点证据；
+- 本清单 13 笔（12-31 首跑 4 笔 + 01-01 补跑 1 笔 + DAG 2 节点 + 01-02 加厚 6 笔）为**本机真实 CLI 调用**（非 mock），但不是生产负载/多节点证据；
 - 30 天窗内旧 12 笔 `usage_missing`（旧代码时期）不回溯修复；
 - MAOS 企业面（多租户/SSO/审计链）本次未纳入首跑范围；
 - 本清单不构成对外「生产验证完成」的宣称。
